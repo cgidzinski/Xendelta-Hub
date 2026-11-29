@@ -8,4 +8,6 @@ export const communityKeys = {
   invites: () => [...communityKeys.all, "invites"] as const,
   /** Invitations a community has sent that nobody has answered yet. */
   pendingInvites: (id: string) => [...communityKeys.all, "pending-invites", id] as const,
+  /** The people a community has banned. */
+  bans: (id: string) => [...communityKeys.all, "bans", id] as const,
 };

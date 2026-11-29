@@ -1,6 +1,6 @@
 import { describe, it, expect } from "vitest";
 import type { Community } from "@shared/communities";
-import { canGrantClient, canManageRoleClient, rankOf, roleMemberCount } from "./communityRoles";
+import { canGrantClient, canManageRoleClient, canModerateClient, rankOf, roleMemberCount } from "./communityRoles";
 
 const role = (_id: string, position: number, everyone = false) => ({
   _id,
@@ -49,6 +49,14 @@ describe("role rules", () => {
     expect(canManageRoleClient(community, "b", adminRole)).toBe(false);
     const asAdmin = { ...community, permissions: ["manageRoles", "administrator"] } as Community;
     expect(canManageRoleClient(asAdmin, "b", adminRole)).toBe(true);
+  });
+
+  it("only offers removing or banning people below the viewer, never the owner or themselves", () => {
+    expect(canModerateClient(community, "a", "b")).toBe(true);
+    expect(canModerateClient(community, "a", "a")).toBe(false);
+    expect(canModerateClient(community, "b", "c")).toBe(true);
+    expect(canModerateClient(community, "b", "a")).toBe(false);
+    expect(canModerateClient(community, "c", "b")).toBe(false);
   });
 
   it("only offers permissions the viewer holds", () => {

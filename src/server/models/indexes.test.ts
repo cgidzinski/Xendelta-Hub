@@ -68,6 +68,14 @@ describe("model indexes", () => {
     expect(indexes.find((i) => i.expireAfterSeconds)?.key).toEqual({ createdAt: 1 });
   });
 
+  it("community bans are one per person per community, and listed newest first", async () => {
+    await import("./communityBan.js");
+    await mongoose.model("CommunityBan").init();
+    const indexes = await mongoose.model("CommunityBan").collection.indexes();
+    expect(indexes.find((i) => i.unique && i.key.communityId)?.key).toEqual({ communityId: 1, userId: 1 });
+    expect(await indexKeys("CommunityBan")).toContain("communityId,createdAt");
+  });
+
   it("notebook pages are indexed for the tree, backlinks, tags and search", async () => {
     await import("./xenNotePage.js");
     const keys = await indexKeys("XenNotePage");

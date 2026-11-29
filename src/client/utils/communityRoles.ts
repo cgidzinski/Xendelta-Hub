@@ -34,6 +34,17 @@ export function canSetNicknameClient(
   return community.permissions.includes("manageNicknames") && rankOf(community, targetId) < rankOf(community, viewerId);
 }
 
+/** May the viewer remove or ban this person? Never themselves or the owner; others only below the viewer's rank. */
+export function canModerateClient(
+  community: Pick<Community, "members" | "roles" | "ownerId">,
+  viewerId: string,
+  targetId: string,
+): boolean {
+  if (viewerId === targetId || community.ownerId === targetId) return false;
+  if (community.ownerId === viewerId) return true;
+  return rankOf(community, targetId) < rankOf(community, viewerId);
+}
+
 /** May the viewer give this permission to a role? Only ones they hold themselves. */
 export const canGrantClient = (community: Pick<Community, "permissions">, permission: CommunityPermission) =>
   community.permissions.includes(permission);

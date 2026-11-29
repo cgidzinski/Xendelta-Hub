@@ -1,5 +1,6 @@
 import { Community, type CommunityDocument } from "../models/community";
 import { CommunityInvite } from "../models/communityInvite";
+import { CommunityBan } from "../models/communityBan";
 import { AppError } from "../utils/http";
 import { loadPeople } from "../chat/service";
 import { realtime } from "../realtime";
@@ -80,10 +81,16 @@ export function announceCommunity(community: CommunityDocument, removed: string[
   if (removed.length > 0) realtime.toUsers(removed, "community:updated", { communityId: id, removed: true });
 }
 
+/** Whether `userId` is banned from the community: they can't be invited, or join, until the ban is lifted. */
+export async function isBannedFrom(communityId: string, userId: string): Promise<boolean> {
+  return !!(await CommunityBan.exists({ communityId, userId }).exec());
+}
+
 /** Delete a community with its channels and their messages. */
 export async function deleteCommunity(community: CommunityDocument): Promise<void> {
   await deleteChannelsOf(String(community._id));
   await deleteEmojiOf({ communityId: String(community._id) });
   await CommunityInvite.deleteMany({ communityId: String(community._id) }).exec();
+  await CommunityBan.deleteMany({ communityId: String(community._id) }).exec();
   await Community.deleteOne({ _id: community._id }).exec();
 }

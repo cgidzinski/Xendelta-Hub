@@ -124,6 +124,17 @@ export function canManageRole(community: CommunityLike, actor: string, role: Com
   );
 }
 
+/**
+ * May `actor` act on `target` as a moderator (remove, ban)? Never on yourself or the owner; the owner may act on anyone
+ * else, and others only on people ranked below their own highest role. Someone who isn't a member has no rank, so a
+ * person who already left can still be banned.
+ */
+export function canModerateMember(community: CommunityLike, actor: string, target: string): boolean {
+  if (actor === target || isCommunityOwner(community, target)) return false;
+  if (isCommunityOwner(community, actor)) return true;
+  return rankOf(community, target) < rankOf(community, actor);
+}
+
 /** May the person give these permissions to a role? Only ones they hold themselves (the owner holds all). */
 export function canGrantPermissions(community: CommunityLike, actor: string, permissions: readonly string[]): boolean {
   const mine = communityPermissions(community, actor);

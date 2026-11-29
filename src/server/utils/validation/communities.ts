@@ -13,6 +13,7 @@ import {
   COMMUNITY_NAME_MAX,
   COMMUNITY_NICKNAME_MAX,
   SLOWMODE_OPTIONS,
+  COMMUNITY_BAN_REASON_MAX,
 } from "../../../shared/communities";
 import { CALL_MAX_PARTICIPANTS, VOICE_BITRATE_OPTIONS } from "../../../shared/calls";
 
@@ -137,6 +138,11 @@ export const inviteCommunitySchema = z.object({
     .max(COMMUNITY_MAX_INVITES_AT_ONCE)
     .transform((list) => [...new Set(list)]),
 });
+/** Ban someone, with a reason the community's moderators see in the ban list. */
+export const communityBanSchema = z.object({
+  reason: z.string().trim().max(COMMUNITY_BAN_REASON_MAX).default(""),
+});
+
 /** Answer an invite: join (true) or turn it down (false). */
 export const respondInviteSchema = z.object({ accept: z.boolean() });
 

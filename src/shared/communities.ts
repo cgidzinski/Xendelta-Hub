@@ -32,6 +32,7 @@ export const COMMUNITY_PERMISSIONS = [
   "mentionEveryone",
   "invite",
   "kickMembers",
+  "banMembers",
   "manageEmoji",
   "manageNicknames",
   "manageChannels",
@@ -49,6 +50,7 @@ const COMMUNITY_WIDE: readonly CommunityPermission[] = [
   "manageChannels",
   "manageNicknames",
   "administrator",
+  "banMembers",
 ];
 
 /** The permissions a channel can allow or deny for a role. Running the community itself is never a channel matter. */
@@ -147,6 +149,20 @@ export interface CommunityChannel {
   overrides: ChannelOverride[];
   /** What the person asking may do in this channel: the community's permissions changed by the overrides. */
   permissions: CommunityPermission[];
+  createdAt: string;
+}
+
+/** The longest reason a ban can carry. */
+export const COMMUNITY_BAN_REASON_MAX = 200;
+/** How many people one community can have banned at once. */
+export const COMMUNITY_MAX_BANS = 1000;
+
+/** Someone banned from a community, as its moderators see them in its settings. */
+export interface CommunityBanInfo {
+  person: ChatPerson;
+  reason: string;
+  /** Who banned them (a user id), or empty if that person's account is gone. */
+  bannedBy: string;
   createdAt: string;
 }
 
