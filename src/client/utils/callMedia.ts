@@ -2,7 +2,7 @@
 // are laid out, and how long the call has gone on.
 import { CALL_BITRATE_BPS, type CallState } from "@shared/calls";
 
-export type TrackKind = "audio" | "video" | "screen";
+export type TrackKind = "audio" | "video" | "screen" | "screenAudio";
 
 export interface RemoteTrack {
   userId: string;
@@ -13,7 +13,7 @@ export interface RemoteTrack {
   key: string;
 }
 
-const KINDS: TrackKind[] = ["audio", "video", "screen"];
+const KINDS: TrackKind[] = ["audio", "video", "screen", "screenAudio"];
 
 /** A name for a track we publish; the others ask Cloudflare for it by this name. */
 export const newTrackName = (kind: TrackKind) => `${kind}-${Math.random().toString(36).slice(2, 10)}`;
@@ -68,6 +68,17 @@ export const canChooseSpeaker = () =>
 
 /** Whether this browser can share its screen (not iOS, and few phones). */
 export const canShareScreen = () => typeof navigator !== "undefined" && !!navigator.mediaDevices?.getDisplayMedia;
+
+/**
+ * Whether this browser can send a shared screen's sound too: Chrome and Edge on a computer (a tab's sound anywhere, the
+ * whole computer's on Windows and ChromeOS). Firefox and Safari share pictures only. Those browsers are told apart by a
+ * setting only they know, which keeps a shared tab's sound from also playing on the sharer's own speakers.
+ */
+export const canShareScreenSound = () => {
+  if (!canShareScreen()) return false;
+  const known = navigator.mediaDevices.getSupportedConstraints?.() as Record<string, boolean> | undefined;
+  return !!known?.suppressLocalAudioPlayback;
+};
 
 export const CALL_VIDEO_QUALITIES = {
   standard: { label: "Standard (720p)", width: 1280, height: 720, frameRate: 30, bitrate: CALL_BITRATE_BPS.video },

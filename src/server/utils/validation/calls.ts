@@ -35,7 +35,12 @@ export const callCloseTracksSchema = z.object({
 export const callStateSchema = z
   .object({
     tracks: z
-      .object({ audio: trackName.optional(), video: trackName.optional(), screen: trackName.optional() })
+      .object({
+        audio: trackName.optional(),
+        video: trackName.optional(),
+        screen: trackName.optional(),
+        screenAudio: trackName.optional(),
+      })
       .optional(),
     muted: z.boolean().optional(),
     deafened: z.boolean().optional(),

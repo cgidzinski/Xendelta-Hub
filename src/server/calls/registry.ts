@@ -25,11 +25,15 @@ interface ActiveCall {
   warned: Set<string>;
 }
 
-/** What one person publishes costs this much to deliver to each other person, in bits per second. */
-const sendBps = (p: Pick<CallParticipant, "muted" | "cameraOn" | "screenOn">) =>
+/**
+ * What one person publishes costs this much to deliver to each other person, in bits per second. A screen's sound counts
+ * while the screen is shared by someone who has ever sent its sound (an upper bound, like the rest).
+ */
+const sendBps = (p: Pick<CallParticipant, "muted" | "cameraOn" | "screenOn" | "tracks">) =>
   (p.muted ? 0 : CALL_BITRATE_BPS.audio) +
   (p.cameraOn ? CALL_BITRATE_BPS.video : 0) +
-  (p.screenOn ? CALL_BITRATE_BPS.screen : 0);
+  (p.screenOn ? CALL_BITRATE_BPS.screen : 0) +
+  (p.screenOn && p.tracks.screenAudio ? CALL_BITRATE_BPS.screenAudio : 0);
 
 /** A stall (the process was busy) must not bill a long gap at once. */
 const MAX_BILLED_GAP_SECONDS = 120;

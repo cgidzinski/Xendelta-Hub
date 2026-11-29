@@ -54,6 +54,7 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       "Make one person in a call louder or quieter, or mute them, just for yourself.",
       "Hear a short sound when someone joins or leaves your call, or switch it off.",
       "Turn your microphone or the whole call up or down, and test your microphone with a bar that moves as you talk.",
+      "Share your screen with its sound, so everyone hears the video or game you are showing (in Chrome or Edge on a computer).",
       "Mute a chat or channel for 15 minutes, an hour, eight hours, a day, or until you unmute it.",
       "Mark a message as unread to come back to it, or mark every channel in a community as read at once.",
       "Slow a busy channel down with a wait between each person's messages.",

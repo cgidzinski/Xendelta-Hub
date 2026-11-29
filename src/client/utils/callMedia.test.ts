@@ -8,6 +8,7 @@ import {
   callCameraConstraints,
   callClock,
   canShareScreen,
+  canShareScreenSound,
   DEFAULT_PROCESSING,
   gridColumns,
   heardVolume,
@@ -58,6 +59,10 @@ describe("tracksToPull", () => {
     const withScreen = call([{ userId: "b", sessionId: "s-b", tracks: { audio: "a", screen: "sc" } }]);
     expect(tracksToPull(withScreen, "me", new Set()).map((t) => t.kind)).toEqual(["audio", "screen"]);
   });
+  it("includes a shared screen's sound", () => {
+    const withSound = call([{ userId: "b", sessionId: "s-b", tracks: { screen: "sc", screenAudio: "sa" } }]);
+    expect(tracksToPull(withSound, "me", new Set()).map((t) => t.kind)).toEqual(["screen", "screenAudio"]);
+  });
 });
 
 describe("staleTracks", () => {
@@ -89,6 +94,22 @@ describe("track names and screen share", () => {
   });
   it("screen share is a question for the browser", () => {
     expect(typeof canShareScreen()).toBe("boolean");
+  });
+  it("offers a screen's sound only where the browser can capture it", () => {
+    const browser = (supported: Record<string, boolean>, getDisplayMedia: unknown = () => undefined) =>
+      vi.stubGlobal("navigator", { mediaDevices: { getDisplayMedia, getSupportedConstraints: () => supported } });
+    try {
+      browser({ suppressLocalAudioPlayback: true });
+      expect(canShareScreenSound()).toBe(true);
+      browser({ echoCancellation: true });
+      expect(canShareScreenSound()).toBe(false);
+      browser({ suppressLocalAudioPlayback: true }, null);
+      expect(canShareScreenSound()).toBe(false);
+      vi.stubGlobal("navigator", {});
+      expect(canShareScreenSound()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 

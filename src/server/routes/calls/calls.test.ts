@@ -3,7 +3,7 @@ import request from "supertest";
 import { startTestApp, createUser, type TestApp } from "../../testing/testApp";
 import { callRegistry } from "../../calls/registry";
 import { clearIceCache } from "../../calls/cloudflare";
-import { CALL_RING_SECONDS } from "@shared/calls";
+import { CALL_BITRATE_BPS, CALL_RING_SECONDS } from "@shared/calls";
 
 const SECRET = "app-secret-xyz";
 let t: TestApp;
@@ -390,6 +390,29 @@ describe("calls on the bill", () => {
     const total = ((AUDIO + VIDEO + AUDIO) / 8) * 60;
     expect(await usageOf({ type: "user", id: id(a) })).toBe(Math.round(total / 2));
     expect(await usageOf({ type: "user", id: id(b) })).toBe(Math.round(total / 2));
+  });
+
+  it("counts a shared screen's sound only while the screen is shared", async () => {
+    const [a, b] = [await createUser(), await createUser()];
+    const chat = await dm(a, b);
+    await join(a, chat);
+    await join(b, chat);
+    callRegistry.update(chat, id(a), { muted: true });
+    callRegistry.update(chat, id(b), { muted: true });
+    const state = (change: object) => request(t.app).put(`/api/calls/${chat}/state`).set(as(a)).send(change);
+    expect((await state({ tracks: { audio: "mic-a", screen: "scr-a", screenAudio: "snd-a" } })).status).toBe(200);
+    expect(callRegistry.get(chat)!.participants.get(id(a))!.tracks.screenAudio).toBe("snd-a");
+    const { meterCall } = await import("../../calls/usage.js");
+    callRegistry.get(chat)!.lastMeteredAt = Date.now() - 60_000;
+    await meterCall(chat);
+    expect(await usageOf({ type: "user", id: id(a) })).toBe(0);
+
+    await state({ screenOn: true });
+    callRegistry.get(chat)!.lastMeteredAt = Date.now() - 60_000;
+    await meterCall(chat);
+    const total = ((CALL_BITRATE_BPS.screen + CALL_BITRATE_BPS.screenAudio) / 8) * 60;
+    expect(await usageOf({ type: "user", id: id(a) })).toBe(Math.round(total / 2));
+    expect((await state({ tracks: { screenAudio: "not a name!" } })).status).toBe(400);
   });
 
   it("is nothing while one person is alone in the call, or everyone is muted with the camera off", async () => {

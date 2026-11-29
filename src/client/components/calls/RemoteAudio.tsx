@@ -3,22 +3,28 @@ import { useCall } from "../../contexts/CallContext";
 import { callAudioContext } from "../../utils/audioContext";
 import { AS_SENT, canChooseSpeaker, heardVolume } from "../../utils/callMedia";
 
-/** Plays everyone else's sound. Hidden: the pictures are drawn by the tiles, which stay muted so nothing plays twice. */
+/**
+ * Plays everyone else's sound, and the sound of a screen they share. Hidden: the pictures are drawn by the tiles, which
+ * stay muted so nothing plays twice.
+ */
 export default function RemoteAudio() {
   const { remote, speakerId, deafened, userAudio, outputVolume } = useCall();
   return (
     <>
-      {[...remote.entries()].map(([userId, streams]) => {
+      {[...remote.entries()].flatMap(([userId, streams]) => {
         const mine = userAudio[userId] ?? AS_SENT;
-        return streams.audio ? (
-          <AudioElement
-            key={userId}
-            stream={streams.audio}
-            speakerId={speakerId}
-            volume={heardVolume(mine, outputVolume)}
-            silent={deafened || mine.muted}
-          />
-        ) : null;
+        return (["audio", "screenAudio"] as const).map((kind) => {
+          const stream = streams[kind];
+          return stream ? (
+            <AudioElement
+              key={`${userId}/${kind}`}
+              stream={stream}
+              speakerId={speakerId}
+              volume={heardVolume(mine, outputVolume)}
+              silent={deafened || mine.muted}
+            />
+          ) : null;
+        });
       })}
     </>
   );

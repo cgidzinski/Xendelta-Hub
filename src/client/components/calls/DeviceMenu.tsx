@@ -16,6 +16,7 @@ import SettingsIcon from "@mui/icons-material/Settings";
 import {
   CALL_VIDEO_QUALITIES,
   canChooseSpeaker,
+  canShareScreenSound,
   MAX_USER_VOLUME,
   type AudioProcessing,
   type CallVideoQuality,
@@ -34,7 +35,7 @@ const PROCESSING: Array<[keyof AudioProcessing, string]> = [
 export default function DeviceMenu() {
   const { switchDevice, cameraOn, local, videoQuality, setVideoQuality } = useCall();
   const { speakerId, setSpeaker, processing, setProcessing, sounds, setSounds } = useCall();
-  const { inputVolume, setInputVolume, outputVolume, setOutputVolume, muted } = useCall();
+  const { inputVolume, setInputVolume, outputVolume, setOutputVolume, muted, screenSound, setScreenSound } = useCall();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const chosen = {
@@ -134,6 +135,13 @@ export default function DeviceMenu() {
           </MenuItem>
         ))}
         {!cameraOn && cameras.length > 0 && <MenuItem disabled>Turn the camera on to switch it</MenuItem>}
+        {canShareScreenSound() && <ListSubheader>Screen sharing</ListSubheader>}
+        {canShareScreenSound() && (
+          <MenuItem role="menuitemcheckbox" aria-checked={screenSound} onClick={() => setScreenSound(!screenSound)}>
+            <ListItemText secondary="Next time you share">Share sound too</ListItemText>
+            <Switch edge="end" size="small" checked={screenSound} tabIndex={-1} aria-hidden sx={{ ml: 2 }} />
+          </MenuItem>
+        )}
         <ListSubheader>Camera quality</ListSubheader>
         {(Object.keys(CALL_VIDEO_QUALITIES) as CallVideoQuality[]).map((quality) => (
           <MenuItem
