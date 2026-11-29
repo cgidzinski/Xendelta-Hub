@@ -12,6 +12,7 @@ const APPS_THAT_PUSH_EVENTS = [
   "communities",
   "emoji",
   "feed",
+  "people",
   "presence",
   "userNotifications",
   "xenbudget",

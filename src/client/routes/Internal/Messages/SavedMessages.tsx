@@ -2,7 +2,7 @@ import { Box, Button, Card, IconButton, Tooltip, Typography } from "@mui/materia
 import { alpha } from "@mui/material/styles";
 import BookmarksOutlinedIcon from "@mui/icons-material/BookmarksOutlined";
 import BookmarkRemoveOutlinedIcon from "@mui/icons-material/BookmarkRemoveOutlined";
-import { useNavigate } from "react-router-dom";
+import { useLocation, useNavigate } from "react-router-dom";
 import { useSnackbar } from "notistack";
 import { chatTitle } from "@shared/chat";
 import { plainMessageText } from "@shared/messageText";
@@ -24,6 +24,9 @@ export default function SavedMessages() {
   useTitle("Saved messages");
   const { user } = useAuth();
   const navigate = useNavigate();
+  const location = useLocation();
+  // Back to where you opened it from (Messages or a community); straight to Messages when this is the first page.
+  const goBack = () => (location.key !== "default" ? navigate(-1) : navigate("/internal/messages"));
   const { enqueueSnackbar } = useSnackbar();
   const conversations = useConversations();
   const { saved, people, isLoading, isError, hasNextPage, fetchNextPage, isFetchingNextPage } = useSavedMessages();
@@ -48,7 +51,7 @@ export default function SavedMessages() {
       <PageHeader
         title="Saved messages"
         subtitle="Messages you saved for later. Only you can see this list."
-        onBack={() => navigate("/internal/messages")}
+        onBack={goBack}
       />
 
       {isLoading ? (
