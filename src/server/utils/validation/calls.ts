@@ -38,6 +38,7 @@ export const callStateSchema = z
       .object({ audio: trackName.optional(), video: trackName.optional(), screen: trackName.optional() })
       .optional(),
     muted: z.boolean().optional(),
+    deafened: z.boolean().optional(),
     cameraOn: z.boolean().optional(),
     screenOn: z.boolean().optional(),
   })

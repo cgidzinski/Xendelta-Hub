@@ -5,6 +5,7 @@ import MenuIcon from "@mui/icons-material/Menu";
 import PeopleOutlineIcon from "@mui/icons-material/PeopleOutline";
 import VolumeUpOutlinedIcon from "@mui/icons-material/VolumeUpOutlined";
 import MicOffIcon from "@mui/icons-material/MicOff";
+import HeadsetOffIcon from "@mui/icons-material/HeadsetOff";
 import VideocamOutlinedIcon from "@mui/icons-material/VideocamOutlined";
 import type { Community, CommunityChannel } from "@shared/communities";
 import EmptyState from "../../../components/ui/EmptyState";
@@ -113,7 +114,13 @@ export default function VoiceRoom({
                         overlap="circular"
                         anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
                         invisible={!p.muted}
-                        badgeContent={<MicOffIcon sx={{ fontSize: 14 }} aria-label="Muted" />}
+                        badgeContent={
+                          p.deafened ? (
+                            <HeadsetOffIcon sx={{ fontSize: 14 }} aria-label="Deafened" />
+                          ) : (
+                            <MicOffIcon sx={{ fontSize: 14 }} aria-label="Muted" />
+                          )
+                        }
                         sx={{
                           "& .MuiBadge-badge": {
                             bgcolor: "background.paper",

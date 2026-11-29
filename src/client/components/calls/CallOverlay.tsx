@@ -1,5 +1,6 @@
 import { useCall } from "../../contexts/CallContext";
-import CallScreen, { RemoteAudio } from "./CallScreen";
+import CallScreen from "./CallScreen";
+import RemoteAudio from "./RemoteAudio";
 import CallPill from "./CallPill";
 import IncomingCallBanner from "./IncomingCallBanner";
 

@@ -74,6 +74,7 @@ export const callRegistry = {
       sessionId,
       tracks: {},
       muted: false,
+      deafened: false,
       cameraOn: false,
       screenOn: false,
       joinedAt: new Date().toISOString(),
@@ -86,12 +87,13 @@ export const callRegistry = {
   update(
     conversationId: string,
     userId: string,
-    change: Partial<Pick<CallParticipant, "muted" | "cameraOn" | "screenOn">> & { tracks?: CallTracks },
+    change: Partial<Pick<CallParticipant, "muted" | "deafened" | "cameraOn" | "screenOn">> & { tracks?: CallTracks },
   ): CallParticipant | undefined {
     const me = calls.get(conversationId)?.participants.get(userId);
     if (!me) return undefined;
     if (change.tracks) me.tracks = { ...change.tracks };
     if (change.muted !== undefined) me.muted = change.muted;
+    if (change.deafened !== undefined) me.deafened = change.deafened;
     if (change.cameraOn !== undefined) me.cameraOn = change.cameraOn;
     if (change.screenOn !== undefined) me.screenOn = change.screenOn;
     return me;

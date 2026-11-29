@@ -29,6 +29,8 @@ export interface CallParticipant {
   sessionId: string;
   tracks: CallTracks;
   muted: boolean;
+  /** They have turned off the call's sound for themselves (and so their microphone too). */
+  deafened: boolean;
   cameraOn: boolean;
   screenOn: boolean;
   joinedAt: string;

@@ -6,21 +6,35 @@ import type { ChatPerson } from "@shared/chat";
 import { api } from "../config/api";
 import { useAuth } from "./AuthContext";
 import { useRealtime } from "../hooks/useRealtime";
+import { useLocalStorageState } from "../hooks/useLocalStorageState";
 import { useSpeaking } from "../hooks/calls/useSpeaking";
 import { callKeys } from "../hooks/calls/keys";
 import { CallSession } from "../utils/callSession";
 import {
-  CALL_MIC_CONSTRAINTS,
+  afterDeafen,
+  afterMute,
   CALL_VIDEO_QUALITIES,
   callCameraConstraints,
+  DEFAULT_PROCESSING,
+  isProcessing,
+  isUserAudioMap,
+  LISTENING,
+  micConstraints,
   newTrackName,
   preferredVideoQuality,
   staleTracks,
   tracksToPull,
+  whoMoved,
+  withUserAudio,
+  type AudioProcessing,
   type CallVideoQuality,
+  type MyAudio,
   type TrackKind,
+  type UserAudio,
+  type UserAudioMap,
 } from "../utils/callMedia";
 import { mediaErrorText, type MediaWanted } from "../utils/mediaErrors";
+import { playCallSound } from "../utils/callSounds";
 
 export interface RemoteStreams {
   audio?: MediaStream;
@@ -44,6 +58,8 @@ interface CallContextType {
   local: { stream: MediaStream | null; screen: MediaStream | null };
   remote: Map<string, RemoteStreams>;
   muted: boolean;
+  /** I hear nothing from the call (and my microphone is off). */
+  deafened: boolean;
   cameraOn: boolean;
   screenOn: boolean;
   speaking: ReadonlySet<string>;
@@ -58,11 +74,28 @@ interface CallContextType {
   leave: (quiet?: boolean) => Promise<void>;
   decline: () => Promise<void>;
   toggleMute: () => void;
+  toggleDeafen: () => void;
   toggleCamera: () => Promise<void>;
   toggleScreen: () => Promise<void>;
   /** Use another microphone or camera (by device id) for the rest of the call. */
   switchDevice: (kind: "audio" | "video", deviceId: string) => Promise<void>;
+  /** The speaker calls play through (a device id; empty for the system's default). Remembered in this browser. */
+  speakerId: string;
+  setSpeaker: (deviceId: string) => void;
+  /** Noise suppression and the like for my microphone. Remembered in this browser. */
+  processing: AudioProcessing;
+  setProcessing: (next: AudioProcessing) => void;
+  /** How I hear particular people (by user id). Remembered in this browser. */
+  userAudio: UserAudioMap;
+  setUserAudio: (userId: string, change: Partial<UserAudio>) => void;
+  /** Whether a sound plays when someone joins or leaves my call. Remembered in this browser. */
+  sounds: boolean;
+  setSounds: (on: boolean) => void;
 }
+
+const isString = (v: unknown): v is string => typeof v === "string";
+const isBoolean = (v: unknown): v is boolean => typeof v === "boolean";
+const NOBODY_CHANGED: UserAudioMap = {};
 
 const CallContext = createContext<CallContextType | undefined>(undefined);
 
@@ -93,13 +126,27 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [active, setActive] = useState<CallContextType["active"]>(null);
   const [remote, setRemote] = useState<Map<string, RemoteStreams>>(new Map());
   const [local, setLocal] = useState<CallContextType["local"]>({ stream: null, screen: null });
-  const [muted, setMuted] = useState(false);
+  const [audio, setAudio] = useState<MyAudio>(LISTENING);
+  const { muted, deafened } = audio;
+  // The latest value, for steps that finish after a wait (switching a device, reconnecting).
+  const audioRef = useRef(audio);
   const [cameraOn, setCameraOn] = useState(false);
   const [screenOn, setScreenOn] = useState(false);
   const [incoming, setIncoming] = useState<IncomingCall | null>(null);
   const [expanded, setExpanded] = useState(true);
   const [videoQuality, setQuality] = useState(preferredVideoQuality);
   const quality = useRef(videoQuality);
+  const [speakerId, setSpeaker] = useLocalStorageState("call.speaker", "", isString);
+  const [processing, storeProcessing] = useLocalStorageState("call.processing", DEFAULT_PROCESSING, isProcessing);
+  const processingRef = useRef(processing);
+  // Microphone changes run one at a time: two at once would leave one of them open.
+  const micQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const [sounds, setSounds] = useLocalStorageState("call.sounds", true, isBoolean);
+  const [userAudio, storeUserAudio] = useLocalStorageState("call.users", NOBODY_CHANGED, isUserAudioMap);
+  const setUserAudio = useCallback(
+    (userId: string, change: Partial<UserAudio>) => storeUserAudio(withUserAudio(userAudio, userId, change)),
+    [storeUserAudio, userAudio],
+  );
   const speaking = useSpeaking([
     { id: user.id, stream: muted ? null : local.stream },
     ...[...remote].map(([id, streams]) => ({ id, stream: streams.audio })),
@@ -155,7 +202,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
     cameraBusy.current = null;
     screenBusy.current = null;
     setLocal({ stream: null, screen: null });
-    setMuted(false);
+    audioRef.current = LISTENING;
+    setAudio(LISTENING);
     setCameraOn(false);
     setScreenOn(false);
     setActive(null);
@@ -217,6 +265,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
     // Say when someone leaves, and in a two-person call end it when the other person has gone.
     const before = activeRef.current?.call;
     if (before) {
+      const moved = whoMoved(before, call, user.id);
+      if (sounds && !audioRef.current.deafened) {
+        if (moved.left) void playCallSound("leave", speakerId);
+        else if (moved.joined) void playCallSound("join", speakerId);
+      }
       const nowIn = new Set(call.participants.map((p) => p.userId));
       const people = queryClient.getQueryData<{ people: ChatPerson[] }>(callKeys.chat(conversationId))?.people ?? [];
       for (const p of before.participants) {
@@ -337,6 +390,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
         await s.publish("screen", share, names.current.screen);
       }
       if (session.current !== s) return;
+      // The microphone may have been reopened while this was publishing.
+      const sent = mic.current!.getAudioTracks()[0];
+      if (sent !== audio) await s.replace("audio", sent);
+      if (session.current !== s) return;
 
       const camOn = cam?.readyState === "live";
       const sharing = share?.readyState === "live";
@@ -345,10 +402,16 @@ export function CallProvider({ children }: { children: ReactNode }) {
       setCameraOn(camOn);
       setScreenOn(sharing);
       setLocal({
-        stream: new MediaStream([audio, ...(cam && camOn ? [cam] : [])]),
+        stream: new MediaStream([sent, ...(cam && camOn ? [cam] : [])]),
         screen: sharing ? screen.current : null,
       });
-      await say(id, { tracks: { ...names.current }, muted: !audio.enabled, cameraOn: camOn, screenOn: sharing });
+      await say(id, {
+        tracks: { ...names.current },
+        muted: !sent.enabled,
+        deafened: audioRef.current.deafened,
+        cameraOn: camOn,
+        screenOn: sharing,
+      });
       if (session.current !== s) return;
       setActive((a) => a && { ...a, call: a.call ?? joined.call, connecting: false });
       void sync(queryClient.getQueryData<{ call: CallState | null }>(callKeys.chat(id))?.call ?? joined.call);
@@ -371,7 +434,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       setIncoming(null);
       setExpanded(true);
       try {
-        const audio = await navigator.mediaDevices.getUserMedia({ audio: CALL_MIC_CONSTRAINTS });
+        const audio = await navigator.mediaDevices.getUserMedia({ audio: micConstraints(processingRef.current) });
         if (attempt.current !== ticket) {
           audio.getTracks().forEach((track) => track.stop());
           return;
@@ -444,28 +507,83 @@ export function CallProvider({ children }: { children: ReactNode }) {
     [enqueueSnackbar],
   );
 
+  /**
+   * Open the microphone afresh (another device, or other processing) and send that instead. The old one is closed first:
+   * browsers keep the processing a device was first opened with for as long as it stays open.
+   */
+  const reopenMic = useCallback((deviceId?: string) => {
+    const run = micQueue.current.then(async () => {
+      const ticket = attempt.current;
+      const old = mic.current?.getAudioTracks()[0];
+      if (!ticket || !old) return;
+      const previous = old.getSettings().deviceId;
+      old.stop();
+      const open = (id?: string) =>
+        navigator.mediaDevices.getUserMedia({ audio: micConstraints(processingRef.current, id) });
+      let next: MediaStream;
+      let failure: unknown;
+      try {
+        next = await open(deviceId ?? previous);
+      } catch (e) {
+        // Go back to the one that was working.
+        failure = e;
+        next = await open(previous);
+      }
+      // The call ended while the browser was opening it. (A reconnect keeps the same call, and picks this one up.)
+      if (attempt.current !== ticket) {
+        next.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      const track = next.getAudioTracks()[0];
+      track.enabled = !audioRef.current.muted;
+      mic.current = next;
+      setLocal((l) => ({
+        ...l,
+        stream: new MediaStream([...next.getTracks(), ...(camera.current?.getTracks() ?? [])]),
+      }));
+      const s = session.current;
+      await s?.replace("audio", track).catch((e) => {
+        // A connection replaced meanwhile sends the new microphone itself.
+        if (session.current === s) throw e;
+      });
+      if (failure) throw failure;
+    });
+    micQueue.current = run.catch(() => undefined);
+    return run;
+  }, []);
+
+  const setProcessing = useCallback(
+    (next: AudioProcessing) => {
+      processingRef.current = next;
+      storeProcessing(next);
+      void reopenMic().catch((e) =>
+        enqueueSnackbar(errorText(e, "Couldn't change the microphone", "microphone"), { variant: "error" }),
+      );
+    },
+    [enqueueSnackbar, reopenMic, storeProcessing],
+  );
+
   const switchDevice = useCallback(
     async (kind: "audio" | "video", deviceId: string) => {
+      if (kind === "audio") {
+        await reopenMic(deviceId).catch((e) =>
+          enqueueSnackbar(errorText(e, "Couldn't switch to that device", "microphone"), { variant: "error" }),
+        );
+        return;
+      }
       const s = session.current;
-      const source = kind === "audio" ? mic : camera;
-      if (!s || !source.current) return;
-      const device = { deviceId: { exact: deviceId } };
+      if (!s || !camera.current) return;
       let next: MediaStream | undefined;
       try {
-        next = await navigator.mediaDevices.getUserMedia(
-          kind === "audio"
-            ? { audio: { ...CALL_MIC_CONSTRAINTS, ...device } }
-            : { video: { ...callCameraConstraints(quality.current), ...device } },
-        );
-        if (session.current !== s || !source.current) return;
-        const track = next.getTracks()[0];
-        if (kind === "audio") track.enabled = source.current.getAudioTracks()[0].enabled;
-        await s.replace(kind, track);
-        if (session.current !== s || !source.current) return;
-        if (kind === "audio") track.enabled = source.current.getAudioTracks()[0].enabled;
-        source.current.getTracks().forEach((t) => t.stop());
-        source.current = next;
-        if (kind === "video") cameraDevice.current = deviceId;
+        next = await navigator.mediaDevices.getUserMedia({
+          video: { ...callCameraConstraints(quality.current), deviceId: { exact: deviceId } },
+        });
+        if (session.current !== s || !camera.current) return;
+        await s.replace("video", next.getVideoTracks()[0]);
+        if (session.current !== s || !camera.current) return;
+        camera.current.getTracks().forEach((t) => t.stop());
+        camera.current = next;
+        cameraDevice.current = deviceId;
         next = undefined;
         setLocal((l) => ({
           ...l,
@@ -473,24 +591,29 @@ export function CallProvider({ children }: { children: ReactNode }) {
         }));
       } catch (e) {
         if (session.current === s)
-          enqueueSnackbar(errorText(e, "Couldn't switch to that device", kind === "audio" ? "microphone" : "camera"), {
-            variant: "error",
-          });
+          enqueueSnackbar(errorText(e, "Couldn't switch to that device", "camera"), { variant: "error" });
       } finally {
         next?.getTracks().forEach((track) => track.stop());
       }
     },
-    [enqueueSnackbar],
+    [enqueueSnackbar, reopenMic],
   );
 
-  const toggleMute = useCallback(() => {
-    const id = conversation.current;
-    const track = mic.current?.getAudioTracks()[0];
-    if (!id || !track) return;
-    track.enabled = !track.enabled;
-    setMuted(!track.enabled);
-    void say(id, { muted: !track.enabled });
-  }, [say]);
+  /** Set my microphone and hearing, and tell the others. */
+  const applyAudio = useCallback(
+    (next: MyAudio) => {
+      const id = conversation.current;
+      const track = mic.current?.getAudioTracks()[0];
+      if (!id || !track) return;
+      track.enabled = !next.muted;
+      audioRef.current = next;
+      setAudio(next);
+      void say(id, { muted: next.muted, deafened: next.deafened });
+    },
+    [say],
+  );
+  const toggleMute = useCallback(() => applyAudio(afterMute(audioRef.current)), [applyAudio]);
+  const toggleDeafen = useCallback(() => applyAudio(afterDeafen(audioRef.current)), [applyAudio]);
 
   const toggleCamera = useCallback(async () => {
     const id = conversation.current;
@@ -600,6 +723,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       local,
       remote,
       muted,
+      deafened,
       cameraOn,
       screenOn,
       speaking,
@@ -612,9 +736,18 @@ export function CallProvider({ children }: { children: ReactNode }) {
       leave,
       decline,
       toggleMute,
+      toggleDeafen,
       toggleCamera,
       toggleScreen,
       switchDevice,
+      speakerId,
+      setSpeaker,
+      processing,
+      setProcessing,
+      userAudio,
+      setUserAudio,
+      sounds,
+      setSounds,
     }),
     [
       status.data,
@@ -622,6 +755,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       local,
       remote,
       muted,
+      deafened,
       cameraOn,
       screenOn,
       speaking,
@@ -633,9 +767,18 @@ export function CallProvider({ children }: { children: ReactNode }) {
       leave,
       decline,
       toggleMute,
+      toggleDeafen,
       toggleCamera,
       toggleScreen,
       switchDevice,
+      speakerId,
+      setSpeaker,
+      processing,
+      setProcessing,
+      userAudio,
+      setUserAudio,
+      sounds,
+      setSounds,
     ],
   );
   return <CallContext.Provider value={value}>{children}</CallContext.Provider>;

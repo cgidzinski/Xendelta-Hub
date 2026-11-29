@@ -1,7 +1,8 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Box, Typography } from "@mui/material";
 import GraphicEqIcon from "@mui/icons-material/GraphicEq";
 import MicOffIcon from "@mui/icons-material/MicOff";
+import HeadsetOffIcon from "@mui/icons-material/HeadsetOff";
 import ScreenShareIcon from "@mui/icons-material/ScreenShare";
 import type { Cosmetics } from "@shared/cosmetics";
 import { RADIUS } from "../../theme";
@@ -16,15 +17,29 @@ interface Props {
   /** The picture to show (a camera or a screen). Without it, the person's avatar. */
   stream?: MediaStream | null;
   muted?: boolean;
+  deafened?: boolean;
   speaking?: boolean;
   /** Your own tile: mirrored, and never played back (you would hear yourself). */
   self?: boolean;
   /** A shared screen rather than a camera: shown whole instead of cropped. */
   screen?: boolean;
+  /** Buttons for this person, shown in the tile's corner. */
+  actions?: ReactNode;
 }
 
 /** One person in the call: their video (or avatar), their name, whether they are muted, and a ring when they are talking. */
-export default function CallTile({ name, avatar, cosmetics, stream, muted, speaking, self, screen }: Props) {
+export default function CallTile({
+  name,
+  avatar,
+  cosmetics,
+  stream,
+  muted,
+  deafened,
+  speaking,
+  self,
+  screen,
+  actions,
+}: Props) {
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     if (video.current) video.current.srcObject = stream ?? null;
@@ -51,7 +66,7 @@ export default function CallTile({ name, avatar, cosmetics, stream, muted, speak
         justifyContent: "center",
         aspectRatio: screen ? undefined : "16 / 10",
       }}
-      aria-label={`${name}${speaking ? ", speaking" : ""}${muted ? ", muted" : ""}`}
+      aria-label={`${name}${speaking ? ", speaking" : ""}${muted ? ", muted" : ""}${deafened ? ", deafened" : ""}`}
       role="group"
     >
       {showVideo ? (
@@ -82,6 +97,7 @@ export default function CallTile({ name, avatar, cosmetics, stream, muted, speak
           {name[0]?.toUpperCase()}
         </UserAvatar>
       )}
+      {actions && <Box sx={{ position: "absolute", top: 8, right: 8 }}>{actions}</Box>}
       <Box
         sx={{
           position: "absolute",
@@ -101,6 +117,7 @@ export default function CallTile({ name, avatar, cosmetics, stream, muted, speak
         {screen && <ScreenShareIcon sx={{ fontSize: 14 }} aria-hidden />}
         {speaking && <GraphicEqIcon sx={{ fontSize: 14, color: "success.main" }} aria-hidden />}
         {muted && <MicOffIcon sx={{ fontSize: 14 }} color="error" aria-hidden />}
+        {deafened && <HeadsetOffIcon sx={{ fontSize: 14 }} color="error" aria-hidden />}
         <Typography variant="caption" noWrap>
           {self ? "You" : <UserName user={{ username: name, cosmetics }} />}
         </Typography>

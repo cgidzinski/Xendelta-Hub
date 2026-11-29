@@ -3,6 +3,8 @@ import { Alert, Box, Button, Dialog, IconButton, Tooltip, Typography, useMediaQu
 import { useTheme } from "@mui/material/styles";
 import MicIcon from "@mui/icons-material/Mic";
 import MicOffIcon from "@mui/icons-material/MicOff";
+import HeadsetIcon from "@mui/icons-material/Headset";
+import HeadsetOffIcon from "@mui/icons-material/HeadsetOff";
 import VideocamIcon from "@mui/icons-material/Videocam";
 import VideocamOffIcon from "@mui/icons-material/VideocamOff";
 import ScreenShareIcon from "@mui/icons-material/ScreenShare";
@@ -18,28 +20,7 @@ import { callClock, canShareScreen, gridColumns } from "../../utils/callMedia";
 import { RADIUS } from "../../theme";
 import CallTile from "./CallTile";
 import DeviceMenu from "./DeviceMenu";
-
-/** Plays everyone else's sound. Hidden: the pictures are drawn by the tiles, which stay muted so nothing plays twice. */
-export function RemoteAudio() {
-  const { remote } = useCall();
-  return (
-    <>
-      {[...remote.entries()].map(([userId, streams]) =>
-        streams.audio ? <AudioElement key={userId} stream={streams.audio} /> : null,
-      )}
-    </>
-  );
-}
-function AudioElement({ stream }: { stream: MediaStream }) {
-  return (
-    <audio
-      autoPlay
-      ref={(el) => {
-        if (el && el.srcObject !== stream) el.srcObject = stream;
-      }}
-    />
-  );
-}
+import PersonVolume from "./PersonVolume";
 
 /** How long the call has gone on, ticking each second. */
 export function useElapsed(startedAt: string | undefined): string {
@@ -59,7 +40,7 @@ export default function CallScreen() {
   const { user } = useAuth();
   const { profile } = useUserProfile();
   const call = useCall();
-  const { active, remote, local, muted, cameraOn, screenOn, speaking } = call;
+  const { active, remote, local, muted, deafened, cameraOn, screenOn, speaking } = call;
   const chat = useChatCall(active?.conversationId);
   const elapsed = useElapsed(active?.call?.startedAt);
   const people = useMemo(() => new Map(chat.people.map((p) => [p._id, p])), [chat.people]);
@@ -82,6 +63,7 @@ export default function CallScreen() {
       cosmetics={profile?.cosmetics}
       stream={cameraOn ? local.stream : null}
       muted={muted}
+      deafened={deafened}
       speaking={speaking.has(user.id) && !muted}
     />,
     ...others.map((p) => (
@@ -92,7 +74,9 @@ export default function CallScreen() {
         cosmetics={people.get(p.userId)?.cosmetics}
         stream={p.cameraOn ? remote.get(p.userId)?.video : null}
         muted={p.muted}
+        deafened={p.deafened}
         speaking={!p.muted && speaking.has(p.userId)}
+        actions={<PersonVolume userId={p.userId} name={people.get(p.userId)?.username ?? "Someone"} />}
       />
     )),
   ];
@@ -240,6 +224,14 @@ export default function CallScreen() {
             call.toggleMute,
             muted ? <MicOffIcon /> : <MicIcon />,
             muted,
+            !local.stream,
+          )}
+          {control(
+            deafened ? "Undeafen" : "Deafen",
+            deafened ? "Undeafen" : "Deafen",
+            call.toggleDeafen,
+            deafened ? <HeadsetOffIcon /> : <HeadsetIcon />,
+            deafened,
             !local.stream,
           )}
           {control(

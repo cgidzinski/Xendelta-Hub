@@ -1,15 +1,25 @@
 import { afterEach, describe, it, expect, vi } from "vitest";
 import { CALL_BITRATE_BPS, type CallState } from "@shared/calls";
 import {
+  afterDeafen,
+  afterMute,
+  AS_SENT,
   CALL_VIDEO_QUALITIES,
   callCameraConstraints,
   callClock,
   canShareScreen,
+  DEFAULT_PROCESSING,
   gridColumns,
+  isProcessing,
+  isUserAudioMap,
+  LISTENING,
+  micConstraints,
   newTrackName,
   preferredVideoQuality,
   staleTracks,
   tracksToPull,
+  whoMoved,
+  withUserAudio,
 } from "./callMedia";
 
 const call = (participants: Array<{ userId: string; sessionId: string; tracks?: any }>): CallState => ({
@@ -23,6 +33,7 @@ const call = (participants: Array<{ userId: string; sessionId: string; tracks?: 
     sessionId: p.sessionId,
     tracks: p.tracks ?? {},
     muted: false,
+    deafened: false,
     cameraOn: false,
     screenOn: false,
     joinedAt: "2026-01-01T00:00:00Z",
@@ -76,6 +87,57 @@ describe("track names and screen share", () => {
   });
   it("screen share is a question for the browser", () => {
     expect(typeof canShareScreen()).toBe("boolean");
+  });
+});
+
+describe("mute and deafen", () => {
+  it("deafening mutes too, and undeafening leaves the microphone as it was", () => {
+    expect(afterDeafen(LISTENING)).toMatchObject({ muted: true, deafened: true });
+    expect(afterDeafen(afterDeafen(LISTENING))).toMatchObject({ muted: false, deafened: false });
+    const muted = afterMute(LISTENING);
+    expect(afterDeafen(afterDeafen(muted))).toMatchObject({ muted: true, deafened: false });
+  });
+  it("unmuting while deafened turns hearing back on", () => {
+    expect(afterMute(afterDeafen(afterMute(LISTENING)))).toMatchObject({ muted: false, deafened: false });
+  });
+});
+
+describe("microphone processing", () => {
+  it("asks for the chosen processing, and for a particular microphone only when one is named", () => {
+    const off = { ...DEFAULT_PROCESSING, noiseSuppression: false };
+    expect(micConstraints(off)).toEqual(off);
+    expect(micConstraints(off, "usb")).toEqual({ ...off, deviceId: { exact: "usb" } });
+  });
+  it("trusts only a complete stored setting", () => {
+    expect(isProcessing(DEFAULT_PROCESSING)).toBe(true);
+    expect(isProcessing({ echoCancellation: true })).toBe(false);
+    expect(isProcessing(null)).toBe(false);
+  });
+});
+
+describe("how I hear each person", () => {
+  it("keeps a change, and forgets a person put back to normal", () => {
+    const quiet = withUserAudio({}, "b", { volume: 0.5 });
+    expect(withUserAudio(quiet, "b", { muted: true })).toEqual({ b: { volume: 0.5, muted: true } });
+    expect(withUserAudio(quiet, "b", AS_SENT)).toEqual({});
+  });
+  it("rejects stored values out of range", () => {
+    expect(isUserAudioMap({ b: { volume: 2, muted: false } })).toBe(true);
+    expect(isUserAudioMap({ b: { volume: 9, muted: false } })).toBe(false);
+    expect(isUserAudioMap({ b: null })).toBe(false);
+    expect(isUserAudioMap([])).toBe(false);
+  });
+});
+
+describe("whoMoved", () => {
+  const room = (...ids: string[]) => call(ids.map((id) => ({ userId: id, sessionId: `s-${id}` })));
+  it("notices others coming and going", () => {
+    expect(whoMoved(room("me"), room("me", "b"), "me")).toEqual({ joined: true, left: false });
+    expect(whoMoved(room("me", "b"), room("me", "c"), "me")).toEqual({ joined: true, left: true });
+  });
+  it("ignores me, and a change that moves nobody", () => {
+    expect(whoMoved(room("b"), room("b", "me"), "me")).toEqual({ joined: false, left: false });
+    expect(whoMoved(room("me", "b"), room("me", "b"), "me")).toEqual({ joined: false, left: false });
   });
 });
 

@@ -62,6 +62,10 @@ export function callClock(seconds: number): string {
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
 
+/** Whether this browser can play a call through a chosen speaker (not Safari or any iOS browser). */
+export const canChooseSpeaker = () =>
+  typeof HTMLMediaElement !== "undefined" && "setSinkId" in HTMLMediaElement.prototype;
+
 /** Whether this browser can share its screen (not iOS, and few phones). */
 export const canShareScreen = () => typeof navigator !== "undefined" && !!navigator.mediaDevices?.getDisplayMedia;
 
@@ -87,4 +91,77 @@ export function callCameraConstraints(quality: CallVideoQuality): MediaTrackCons
   };
 }
 
-export const CALL_MIC_CONSTRAINTS = { echoCancellation: true, noiseSuppression: true, autoGainControl: true };
+/** My side of the sound in a call. `mutedBefore` is how the microphone was when I deafened, to put it back. */
+export interface MyAudio {
+  muted: boolean;
+  deafened: boolean;
+  mutedBefore: boolean;
+}
+
+export const LISTENING: MyAudio = { muted: false, deafened: false, mutedBefore: false };
+
+/** The mute button. Unmuting while deafened turns hearing back on too: nobody talks without being able to hear. */
+export const afterMute = (a: MyAudio): MyAudio =>
+  a.deafened ? { ...a, muted: false, deafened: false } : { ...a, muted: !a.muted };
+
+/** The deafen button. Deafening mutes as well; undoing it leaves the microphone as it was before. */
+export const afterDeafen = (a: MyAudio): MyAudio =>
+  a.deafened ? { ...a, muted: a.mutedBefore, deafened: false } : { muted: true, deafened: true, mutedBefore: a.muted };
+
+/** What the browser does to the microphone's sound before it is sent. */
+export interface AudioProcessing {
+  echoCancellation: boolean;
+  noiseSuppression: boolean;
+  autoGainControl: boolean;
+}
+
+export const DEFAULT_PROCESSING: AudioProcessing = {
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: true,
+};
+
+export const isProcessing = (v: unknown): v is AudioProcessing =>
+  typeof v === "object" &&
+  v !== null &&
+  Object.keys(DEFAULT_PROCESSING).every((k) => typeof (v as Record<string, unknown>)[k] === "boolean");
+
+/** What to ask the browser for: a microphone (a particular one, if named) with this processing. */
+export const micConstraints = (processing: AudioProcessing, deviceId?: string): MediaTrackConstraints => ({
+  ...processing,
+  ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+});
+
+/** How I hear one other person: their volume (1 is as sent, up to 2) and whether I have silenced them for myself. */
+export interface UserAudio {
+  volume: number;
+  muted: boolean;
+}
+
+export const MAX_USER_VOLUME = 2;
+export const AS_SENT: UserAudio = { volume: 1, muted: false };
+
+export type UserAudioMap = Record<string, UserAudio>;
+
+export const isUserAudioMap = (v: unknown): v is UserAudioMap =>
+  typeof v === "object" &&
+  v !== null &&
+  !Array.isArray(v) &&
+  Object.values(v).every(
+    (u) => typeof u?.muted === "boolean" && u.volume >= 0 && u.volume <= MAX_USER_VOLUME && Number.isFinite(u.volume),
+  );
+
+/** The map with one person changed. Someone back to normal is dropped, so it only holds real choices. */
+export function withUserAudio(all: UserAudioMap, userId: string, change: Partial<UserAudio>): UserAudioMap {
+  const next = { ...AS_SENT, ...all[userId], ...change };
+  const { [userId]: _old, ...rest } = all;
+  return next.volume === AS_SENT.volume && !next.muted ? rest : { ...rest, [userId]: next };
+}
+
+/** Whether anyone other than me came into the call, or went out of it, between two views of it. */
+export function whoMoved(before: CallState, after: CallState, meId: string): { joined: boolean; left: boolean } {
+  const ids = (call: CallState) => new Set(call.participants.map((p) => p.userId).filter((id) => id !== meId));
+  const was = ids(before);
+  const now = ids(after);
+  return { joined: [...now].some((id) => !was.has(id)), left: [...was].some((id) => !now.has(id)) };
+}
