@@ -175,3 +175,43 @@ describe("slowmode", () => {
     expect((await slow(b, communityId, channelId, 30)).status).toBe(403);
   });
 });
+
+describe("edit history", () => {
+  const edit = (who: U, chatId: string, seq: number, body: string) =>
+    request(t.app)
+      .patch(`${base(chatId)}/messages/${seq}`)
+      .set(as(who))
+      .send({ body });
+  const history = (who: U, chatId: string, seq: number) =>
+    request(t.app)
+      .get(`${base(chatId)}/messages/${seq}/history`)
+      .set(as(who));
+
+  it("keeps what a message said before, oldest first, for anyone who can read it", async () => {
+    const { a, b, outsider, channelId } = await setup();
+    const m = (await send(a, channelId, "first")).body.data.message;
+    expect((await history(b, channelId, m.seq)).body.data.versions).toEqual([]);
+    await edit(a, channelId, m.seq, "second");
+    await edit(a, channelId, m.seq, "second"); // nothing changed, so nothing to keep
+    const edited = (await edit(a, channelId, m.seq, "third")).body.data.message;
+    expect(edited).not.toHaveProperty("edits");
+
+    const versions = (await history(b, channelId, m.seq)).body.data.versions;
+    expect(versions.map((v: any) => v.body)).toEqual(["first", "second"]);
+    expect(versions[0].at).toBe(m.createdAt);
+    expect((await history(outsider, channelId, m.seq)).status).toBe(404);
+  });
+
+  it("goes when the message is deleted", async () => {
+    const { a, channelId } = await setup();
+    const m = (await send(a, channelId, "secret")).body.data.message;
+    await edit(a, channelId, m.seq, "less secret");
+    await request(t.app)
+      .delete(`${base(channelId)}/messages/${m.seq}`)
+      .set(as(a));
+    expect((await history(a, channelId, m.seq)).status).toBe(404);
+    const { Message } = await import("../../models/message.js");
+    const stored = await Message.findOne({ conversationId: channelId, seq: m.seq }).select("+edits").lean();
+    expect(stored?.edits).toBeUndefined();
+  });
+});

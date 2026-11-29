@@ -36,7 +36,7 @@ import {
   editChatMessageSchema,
   sendChatMessageSchema,
 } from "../../utils/validation";
-import { CHAT_MAX_PINS, CHAT_REACTIONS_PER_MESSAGE } from "@shared/chat";
+import { CHAT_MAX_PINS, CHAT_REACTIONS_PER_MESSAGE, CHAT_MAX_EDIT_HISTORY } from "@shared/chat";
 import { customIdOfReaction } from "@shared/emoji";
 import { plainMessageText } from "@shared/messageText";
 import { claimSlowmodeTurn } from "../../chat/slowmode";
@@ -228,6 +228,7 @@ export function registerMessageRoutes(app: Application) {
       if (message.kind !== "text" || !canEditMessage(message, me))
         throw new AppError(403, "You can only edit your own messages");
 
+      const before = { body: message.body ?? "", at: message.editedAt ?? message.createdAt };
       message.body = editChatMessageSchema.parse(req.body).body;
       // Editing can change who is mentioned, but it doesn't notify anyone again.
       const mentions = resolveMentions(context, me, message.body);
@@ -236,10 +237,32 @@ export function registerMessageRoutes(app: Application) {
       message.mentionsHere = mentions.here;
       message.editedAt = new Date();
       await message.save();
+      if (message.body !== before.body) {
+        await Message.updateOne(
+          { _id: message._id },
+          { $push: { edits: { $each: [before], $slice: -CHAT_MAX_EDIT_HISTORY } } },
+        ).exec();
+      }
       await refreshLastPreview(chat._id, message.seq, plainMessageText(message.body));
       await announceUpdate(context, message);
       void refreshEmbeds(context, message._id);
       res.json({ status: true, message: "", data: { message: await serializeMessage(message) } });
+    },
+  );
+
+  // What an edited message said before, for anyone who can read the chat.
+  app.get(
+    "/api/chat/conversations/:conversationId/messages/:seq/history",
+    authenticateToken,
+    validateParams(chatMessageParamSchema),
+    async (req: Request, res: Response) => {
+      const { chat } = await loadChatContext(req.params.conversationId as string, callerId(req));
+      const message = await Message.findOne({ conversationId: chat._id, seq: Number(req.params.seq) })
+        .select("+edits")
+        .exec();
+      if (!message || message.deletedAt) throw new AppError(404, "Message not found");
+      const versions = [...(message.edits ?? [])].map((v) => ({ body: v.body ?? "", at: v.at.toISOString() }));
+      res.json({ status: true, message: "", data: { versions } });
     },
   );
 
@@ -357,6 +380,8 @@ export function registerMessageRoutes(app: Application) {
       message.set("attachments", []);
       message.set("reactions", []);
       await message.save();
+      // A deleted message takes its earlier versions with it.
+      await Message.updateOne({ _id: message._id }, { $unset: { edits: "" } }).exec();
       // A community channel's file is the community's cost: it goes with its last message (another message may use it).
       await removeUnusedChannelFiles(attachedFileIds);
       await refreshLastPreview(chat._id, message.seq, "This message was deleted");

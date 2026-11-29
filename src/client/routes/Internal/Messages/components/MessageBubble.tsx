@@ -24,6 +24,7 @@ import AddReactionOutlinedIcon from "@mui/icons-material/AddReactionOutlined";
 import EmojiPopover from "../../../../components/emoji/EmojiPopover";
 import LinkEmbedCard from "../../../../components/chat/LinkEmbedCard";
 import { MessageMarkdown } from "../../../../components/chat/MessageMarkdown";
+import EditedLabel from "../../../../components/chat/EditedLabel";
 import { EmojiText, ReactionEmoji, reactionLabel } from "../../../../components/emoji/EmojiText";
 import { customIdOfReaction, customReactionKey, plainEmojiText, type CustomEmoji } from "@shared/emoji";
 import { plainMessageText } from "@shared/messageText";
@@ -539,7 +540,9 @@ export default function MessageBubble(props: MessageBubbleProps) {
               {m.editedAt && !deleted && (
                 <Typography component="span" variant="caption" color="text.secondary">
                   {" "}
-                  (edited)
+                  <EditedLabel message={m} customById={customById}>
+                    (edited)
+                  </EditedLabel>
                 </Typography>
               )}
             </Typography>
@@ -818,7 +821,14 @@ export default function MessageBubble(props: MessageBubbleProps) {
           {stored && (
             <>
               {clock(m.createdAt)}
-              {m.editedAt && !deleted ? " · Edited" : ""}
+              {m.editedAt && !deleted && (
+                <>
+                  {" · "}
+                  <EditedLabel message={m} customById={customById}>
+                    Edited
+                  </EditedLabel>
+                </>
+              )}
               {showPinned && m.pinnedAt && !deleted ? " · Pinned" : ""}
               {seenBy && seenBy.length > 0
                 ? ` · Seen${seenBy.length <= 3 ? ` by ${seenBy.join(", ")}` : ` by ${seenBy.length}`}`

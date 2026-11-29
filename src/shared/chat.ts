@@ -208,3 +208,12 @@ export const CHAT_MUTE_OPTIONS = [
   { minutes: 24 * 60, label: "For 24 hours" },
 ] as const;
 export const CHAT_MUTE_MAX_MINUTES = 7 * 24 * 60;
+
+/** The most earlier versions of a message that are kept; the oldest go first. */
+export const CHAT_MAX_EDIT_HISTORY = 50;
+
+/** An earlier version of an edited message: what it said, and when it started saying that. */
+export interface ChatMessageVersion {
+  body: string;
+  at: string;
+}
