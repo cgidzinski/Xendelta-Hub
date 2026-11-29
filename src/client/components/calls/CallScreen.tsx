@@ -18,28 +18,6 @@ import { callClock, canShareScreen, gridColumns } from "../../utils/callMedia";
 import CallTile from "./CallTile";
 import DeviceMenu from "./DeviceMenu";
 
-/** Plays everyone else's sound. Hidden: the pictures are drawn by the tiles, which stay muted so nothing plays twice. */
-export function RemoteAudio() {
-  const { remote } = useCall();
-  return (
-    <>
-      {[...remote.entries()].map(([userId, streams]) =>
-        streams.audio ? <AudioElement key={userId} stream={streams.audio} /> : null,
-      )}
-    </>
-  );
-}
-function AudioElement({ stream }: { stream: MediaStream }) {
-  return (
-    <audio
-      autoPlay
-      ref={(el) => {
-        if (el && el.srcObject !== stream) el.srcObject = stream;
-      }}
-    />
-  );
-}
-
 /** How long the call has gone on, ticking each second. */
 export function useElapsed(startedAt: string | undefined): string {
   const [now, setNow] = useState(Date.now());

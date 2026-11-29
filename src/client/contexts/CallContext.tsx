@@ -6,6 +6,7 @@ import type { ChatPerson } from "@shared/chat";
 import { api } from "../config/api";
 import { useAuth } from "./AuthContext";
 import { useRealtime } from "../hooks/useRealtime";
+import { useLocalStorageState } from "../hooks/useLocalStorageState";
 import { callKeys } from "../hooks/calls/keys";
 import { CallSession } from "../utils/callSession";
 import { newTrackName, staleTracks, tracksToPull, type TrackKind } from "../utils/callMedia";
@@ -48,7 +49,12 @@ interface CallContextType {
   toggleScreen: () => Promise<void>;
   /** Use another microphone or camera (by device id) for the rest of the call. */
   switchDevice: (kind: "audio" | "video", deviceId: string) => Promise<void>;
+  /** The speaker calls play through (a device id; empty for the system's default). Remembered in this browser. */
+  speakerId: string;
+  setSpeaker: (deviceId: string) => void;
 }
+
+const isString = (v: unknown): v is string => typeof v === "string";
 
 const CallContext = createContext<CallContextType | undefined>(undefined);
 
@@ -84,6 +90,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [screenOn, setScreenOn] = useState(false);
   const [incoming, setIncoming] = useState<IncomingCall | null>(null);
   const [expanded, setExpanded] = useState(true);
+
+  const [speakerId, setSpeaker] = useLocalStorageState("call.speaker", "", isString);
 
   const activeRef = useRef(active);
   activeRef.current = active;
@@ -479,6 +487,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       toggleCamera,
       toggleScreen,
       switchDevice,
+      speakerId,
+      setSpeaker,
     }),
     [
       status.data,
@@ -496,6 +506,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
       toggleMute,
       toggleCamera,
       toggleScreen,
+      switchDevice,
+      speakerId,
+      setSpeaker,
     ],
   );
   return <CallContext.Provider value={value}>{children}</CallContext.Provider>;

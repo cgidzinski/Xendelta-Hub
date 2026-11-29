@@ -62,5 +62,9 @@ export function callClock(seconds: number): string {
   return h > 0 ? `${h}:${pad(m)}:${pad(s)}` : `${m}:${pad(s)}`;
 }
 
+/** Whether this browser can play a call through a chosen speaker (not Safari or any iOS browser). */
+export const canChooseSpeaker = () =>
+  typeof HTMLMediaElement !== "undefined" && "setSinkId" in HTMLMediaElement.prototype;
+
 /** Whether this browser can share its screen (not iOS, and few phones). */
 export const canShareScreen = () => typeof navigator !== "undefined" && !!navigator.mediaDevices?.getDisplayMedia;

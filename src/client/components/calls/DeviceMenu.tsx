@@ -2,10 +2,11 @@ import { useEffect, useState } from "react";
 import { IconButton, ListSubheader, Menu, MenuItem, Tooltip } from "@mui/material";
 import SettingsIcon from "@mui/icons-material/Settings";
 import { useCall } from "../../contexts/CallContext";
+import { canChooseSpeaker } from "../../utils/callMedia";
 
-/** A settings button for the call: pick which microphone and camera to use. Names appear once the browser has allowed them. */
+/** A settings button for the call: pick which microphone, speaker and camera to use. Names appear once the browser has allowed them. */
 export default function DeviceMenu() {
-  const { switchDevice, cameraOn } = useCall();
+  const { switchDevice, cameraOn, speakerId, setSpeaker } = useCall();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [chosen, setChosen] = useState<{ audio?: string; video?: string }>({});
@@ -19,6 +20,7 @@ export default function DeviceMenu() {
   }, [anchor]);
 
   const mics = devices.filter((d) => d.kind === "audioinput");
+  const speakers = devices.filter((d) => d.kind === "audiooutput");
   const cameras = devices.filter((d) => d.kind === "videoinput");
   const pick = (kind: "audio" | "video", id: string) => {
     setChosen((c) => ({ ...c, [kind]: id }));
@@ -45,6 +47,23 @@ export default function DeviceMenu() {
             {d.label || `Microphone ${i + 1}`}
           </MenuItem>
         ))}
+        {/* A flat list: MUI's menu can't take a fragment, so the two parts are separate conditions. */}
+        {canChooseSpeaker() && <ListSubheader>Speaker</ListSubheader>}
+        {canChooseSpeaker() && speakers.length === 0 && <MenuItem disabled>No speakers to choose from</MenuItem>}
+        {canChooseSpeaker() &&
+          speakers.map((d, i) => (
+            <MenuItem
+              key={d.deviceId || i}
+              // The browser lists its default as "default"; nothing chosen means the same.
+              selected={(speakerId || "default") === d.deviceId}
+              onClick={() => {
+                setSpeaker(d.deviceId === "default" ? "" : d.deviceId);
+                setAnchor(null);
+              }}
+            >
+              {d.label || `Speaker ${i + 1}`}
+            </MenuItem>
+          ))}
         <ListSubheader>Camera</ListSubheader>
         {cameras.length === 0 && <MenuItem disabled>No cameras found</MenuItem>}
         {cameras.map((d, i) => (
