@@ -121,3 +121,57 @@ describe("unread, on purpose", () => {
     expect((await request(t.app).post(`/api/communities/${communityId}/read`).set(as(outsider))).status).toBe(404);
   });
 });
+
+describe("slowmode", () => {
+  const slow = (who: U, communityId: string, channelId: string, slowmodeSeconds: number) =>
+    request(t.app)
+      .patch(`/api/communities/${communityId}/channels/${channelId}`)
+      .set(as(who))
+      .send({ slowmodeSeconds });
+
+  it("makes a member wait between messages, but not someone who manages messages", async () => {
+    const { a, b, communityId, channelId } = await setup();
+    expect((await slow(a, communityId, channelId, 30)).status).toBe(200);
+    expect((await channel(b, communityId)).slowmodeSeconds).toBe(30);
+
+    expect((await send(b, channelId, "one")).status).toBe(200);
+    const refused = await send(b, channelId, "two");
+    expect(refused.status).toBe(429);
+    expect(refused.body.message).toMatch(/again in \d+ seconds?/);
+    const poll = await request(t.app)
+      .post(`${base(channelId)}/polls`)
+      .set(as(b))
+      .send({ question: "Q?", options: ["a", "b"], multiple: false });
+    expect(poll.status).toBe(429);
+
+    expect((await send(a, channelId, "one")).status).toBe(200);
+    expect((await send(a, channelId, "two")).status).toBe(200);
+  });
+
+  it("lets one of two messages sent at once through", async () => {
+    const { a, b, communityId, channelId } = await setup();
+    await slow(a, communityId, channelId, 30);
+    const both = await Promise.all([send(b, channelId, "one"), send(b, channelId, "two")]);
+    expect(both.map((r) => r.status).sort()).toEqual([200, 429]);
+  });
+
+  it("answers a retried send with the stored message, and stops once it is off", async () => {
+    const { a, b, communityId, channelId } = await setup();
+    await slow(a, communityId, channelId, 30);
+    const retry = () =>
+      request(t.app)
+        .post(`${base(channelId)}/messages`)
+        .set(as(b))
+        .send({ body: "once", clientId: "client-retry-1" });
+    expect((await retry()).status).toBe(200);
+    expect((await retry()).status).toBe(200);
+    await slow(a, communityId, channelId, 0);
+    expect((await send(b, channelId, "two")).status).toBe(200);
+  });
+
+  it("is set only to a listed wait, by someone who manages channels", async () => {
+    const { a, b, communityId, channelId } = await setup();
+    expect((await slow(a, communityId, channelId, 7)).status).toBe(400);
+    expect((await slow(b, communityId, channelId, 30)).status).toBe(403);
+  });
+});

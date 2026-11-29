@@ -57,6 +57,8 @@ interface ComposerProps {
   tray?: ReactNode;
   /** True while an attached file is still uploading. */
   busy?: boolean;
+  /** Slowmode: how long until I may send again. Editing is never held back. */
+  waitSeconds?: number;
 }
 
 const NO_CUSTOM: CustomEmoji[] = [];
@@ -93,6 +95,7 @@ export default function Composer({
   attach,
   tray,
   busy,
+  waitSeconds = 0,
 }: ComposerProps) {
   const [text, setText] = useState("");
   // The people picked with @, by name, so the message can be stored with their ids (see components/chat/mentionText).
@@ -206,7 +209,8 @@ export default function Composer({
     placeCaret(start + emoji.length);
   };
 
-  const canSend = (text.trim().length > 0 || (!editing && hasAttachments)) && !busy;
+  const waiting = !editing && waitSeconds > 0;
+  const canSend = (text.trim().length > 0 || (!editing && hasAttachments)) && !busy && !waiting;
 
   const submit = () => {
     if (!canSend) return;
@@ -255,6 +259,12 @@ export default function Composer({
             <CloseIcon fontSize="small" />
           </IconButton>
         </Box>
+      )}
+
+      {waiting && (
+        <Typography variant="caption" color="text.secondary" sx={{ display: "block", mb: 0.5, px: 0.5 }}>
+          Slowmode is on. You can send again in {waitSeconds} s.
+        </Typography>
       )}
 
       <Box sx={{ border: 1, borderColor: "divider", borderRadius: 2.5, bgcolor: "background.paper", p: 0.75 }}>

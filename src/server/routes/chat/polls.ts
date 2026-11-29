@@ -4,6 +4,7 @@ import { authenticateToken } from "../../middleware/auth";
 import { audienceOf } from "../../chat/access";
 import { canDeleteChatMessage, canPostChat } from "../../chat/policy";
 import { appendMessage, loadChatContext, publishMessage, serializeMessage } from "../../chat/service";
+import { claimSlowmodeTurn } from "../../chat/slowmode";
 import { realtime } from "../../realtime";
 import { AppError, callerId, loadCaller } from "../../utils/http";
 import {
@@ -54,6 +55,7 @@ export function registerPollRoutes(app: Application) {
       const context = await loadChatContext(req.params.conversationId as string, me);
       if (!canPostChat(context.access, me)) throw new AppError(403, "You can't post here");
       const input = createPollSchema.parse(req.body);
+      await claimSlowmodeTurn(context, me);
       const message = await appendMessage(context.chat, {
         from: me,
         kind: "poll",

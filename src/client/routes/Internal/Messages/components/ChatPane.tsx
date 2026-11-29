@@ -19,6 +19,7 @@ import {
 } from "../../../../hooks/chat/useChat";
 import { useTypingUsers } from "../../../../hooks/chat/useTyping";
 import { useChatAttachments } from "../../../../hooks/chat/useChatAttachments";
+import { useSlowmodeWait } from "../../../../hooks/chat/useSlowmodeWait";
 import { chronological, peopleInHistory, type LocalMessage } from "../../../../utils/chatCache";
 import { firstUnreadSeq, jumpTarget, messageLink, unreadDivider } from "../../../../utils/chatJump";
 import EmptyState from "../../../../components/ui/EmptyState";
@@ -66,6 +67,8 @@ interface ChatPaneProps {
   /** Whose custom emoji are used here: the community's for a channel, the chat's own otherwise. */
   emojiScope: CustomEmojiScope;
   emptyDescription: string;
+  /** The wait between my messages here, in seconds. 0 where there is none, or I don't have to wait. */
+  slowmodeSeconds?: number;
 }
 
 /**
@@ -88,6 +91,7 @@ export default function ChatPane({
   emojiScope,
   communityId,
   emptyDescription,
+  slowmodeSeconds = 0,
 }: ChatPaneProps) {
   const { user } = useAuth();
   const { enqueueSnackbar } = useSnackbar();
@@ -128,6 +132,7 @@ export default function ChatPane({
     [windowReady, around.data, messagesQuery.data],
   );
   const lookup = usePeopleLookup(conversation, history);
+  const wait = useSlowmodeWait(slowmodeSeconds, liveMessages, user.id);
 
   // Switching chats clears what was half done.
   useEffect(() => {
@@ -439,6 +444,7 @@ export default function ChatPane({
             }}
             hasAttachments={files.attachments.length > 0}
             busy={files.busy}
+            waitSeconds={wait}
             attach={
               <AttachButton
                 onFiles={files.addFiles}

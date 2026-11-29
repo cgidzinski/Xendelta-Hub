@@ -1,10 +1,11 @@
 import { useEffect, useState } from "react";
-import { Autocomplete, Box, Button, TextField } from "@mui/material";
+import { Autocomplete, Box, Button, MenuItem, TextField } from "@mui/material";
 import { useSnackbar } from "notistack";
 import {
   COMMUNITY_CATEGORY_MAX,
   COMMUNITY_CHANNEL_NAME_MAX,
   COMMUNITY_CHANNEL_TOPIC_MAX,
+  SLOWMODE_OPTIONS,
   type CommunityChannel,
 } from "@shared/communities";
 import ResponsiveDialog from "../../../../components/ui/ResponsiveDialog";
@@ -23,6 +24,7 @@ export default function EditChannelDialog({ open, onClose, communityId, channel,
   const [name, setName] = useState("");
   const [topic, setTopic] = useState("");
   const [category, setCategory] = useState("");
+  const [slowmode, setSlowmode] = useState(0);
   const admin = useCommunityAdmin(communityId);
   const { enqueueSnackbar } = useSnackbar();
 
@@ -31,16 +33,27 @@ export default function EditChannelDialog({ open, onClose, communityId, channel,
       setName(channel.name);
       setTopic(channel.topic);
       setCategory(channel.category);
+      setSlowmode(channel.slowmodeSeconds ?? 0);
     }
   }, [channel]);
 
   const trimmed = name.trim();
   const changed =
-    !!channel && (trimmed !== channel.name || topic.trim() !== channel.topic || category.trim() !== channel.category);
+    !!channel &&
+    (trimmed !== channel.name ||
+      topic.trim() !== channel.topic ||
+      category.trim() !== channel.category ||
+      slowmode !== (channel.slowmodeSeconds ?? 0));
   const submit = () => {
     if (!channel || !trimmed || !changed) return;
     admin.updateChannel.mutate(
-      { channelId: channel._id, name: trimmed, topic: topic.trim(), category: category.trim() },
+      {
+        channelId: channel._id,
+        name: trimmed,
+        topic: topic.trim(),
+        category: category.trim(),
+        slowmodeSeconds: slowmode,
+      },
       {
         onSuccess: onClose,
         onError: (e: any) =>
@@ -92,6 +105,23 @@ export default function EditChannelDialog({ open, onClose, communityId, channel,
           onInputChange={(_e, value) => setCategory(value.slice(0, COMMUNITY_CATEGORY_MAX))}
           renderInput={(params) => <TextField {...params} label="Category (empty for none)" />}
         />
+        {channel?.kind !== "voice" && (
+          <TextField
+            select
+            fullWidth
+            size="small"
+            label="Slowmode"
+            value={slowmode}
+            onChange={(e) => setSlowmode(Number(e.target.value))}
+            helperText="How long each person waits between messages. People who manage messages don't wait."
+          >
+            {SLOWMODE_OPTIONS.map((o) => (
+              <MenuItem key={o.seconds} value={o.seconds}>
+                {o.label}
+              </MenuItem>
+            ))}
+          </TextField>
+        )}
       </Box>
     </ResponsiveDialog>
   );

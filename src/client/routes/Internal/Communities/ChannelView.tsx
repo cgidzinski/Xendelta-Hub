@@ -152,6 +152,7 @@ export default function ChannelView({
       senderMeta={(id) => senderMetaFor(community, id)}
       canPin={channel.permissions.includes("pinMessages")}
       canPingAll={channel.permissions.includes("mentionEveryone")}
+      slowmodeSeconds={channel.permissions.includes("manageMessages") ? 0 : channel.slowmodeSeconds}
       emojiScope={{ type: "community", id: community._id }}
       communityId={community._id}
       emptyDescription={`This is the start of #${channel.name}.`}

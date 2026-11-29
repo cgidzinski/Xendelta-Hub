@@ -55,7 +55,13 @@ export function useCommunityAdmin(communityId: string) {
 
   // ---- channels
   const updateChannel = useMutation({
-    mutationFn: async (input: { channelId: string; name?: string; topic?: string; category?: string }) => {
+    mutationFn: async (input: {
+      channelId: string;
+      name?: string;
+      topic?: string;
+      category?: string;
+      slowmodeSeconds?: number;
+    }) => {
       const { channelId, ...body } = input;
       return (await api.patch<{ channel: CommunityChannel }>(`${base}/channels/${channelId}`, body)).channel;
     },

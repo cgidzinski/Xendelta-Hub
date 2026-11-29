@@ -116,7 +116,7 @@ export function registerChannelRoutes(app: Application) {
     },
   );
 
-  // Rename, set the topic, or move to another category. Needs manage channels.
+  // Rename, set the topic or slowmode, or move to another category. Needs manage channels.
   app.patch(
     "/api/communities/:communityId/channels/:channelId",
     authenticateToken,
@@ -133,6 +133,7 @@ export function registerChannelRoutes(app: Application) {
       if (change.name !== undefined) channel.name = change.name;
       if (change.topic !== undefined) channel.set("channel.topic", change.topic);
       if (change.category !== undefined) channel.set("channel.category", change.category);
+      if (change.slowmodeSeconds !== undefined) channel.set("channel.slowmodeSeconds", change.slowmodeSeconds);
       await channel.save();
       tell(community);
       ok(res, { channel: serializeChannel(channel, undefined, permissionsIn(community, channel, me)) });

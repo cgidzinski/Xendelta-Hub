@@ -121,6 +121,8 @@ export interface CommunityChannel {
   muted: boolean;
   /** When a timed mute ends. Empty for one with no end (and when not muted). */
   mutedUntil?: string | null;
+  /** The wait between one person's messages, in seconds (none when 0 or left out). */
+  slowmodeSeconds?: number;
   /** Who this channel is closed to, or open only to. Empty means it follows the community's roles. */
   overrides: ChannelOverride[];
   /** What the person asking may do in this channel: the community's permissions changed by the overrides. */
@@ -144,3 +146,16 @@ export interface PendingCommunityInvite {
   invitedBy: string;
   createdAt: string;
 }
+
+/** The waits a channel can ask for between one person's messages, in seconds. 0 is off. */
+export const SLOWMODE_OPTIONS = [
+  { seconds: 0, label: "Off" },
+  { seconds: 5, label: "5 seconds" },
+  { seconds: 10, label: "10 seconds" },
+  { seconds: 30, label: "30 seconds" },
+  { seconds: 60, label: "1 minute" },
+  { seconds: 5 * 60, label: "5 minutes" },
+  { seconds: 15 * 60, label: "15 minutes" },
+  { seconds: 60 * 60, label: "1 hour" },
+  { seconds: 6 * 60 * 60, label: "6 hours" },
+] as const;

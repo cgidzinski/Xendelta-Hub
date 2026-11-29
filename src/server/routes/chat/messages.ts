@@ -39,6 +39,7 @@ import {
 import { CHAT_MAX_PINS, CHAT_REACTIONS_PER_MESSAGE } from "@shared/chat";
 import { customIdOfReaction } from "@shared/emoji";
 import { plainMessageText } from "@shared/messageText";
+import { claimSlowmodeTurn } from "../../chat/slowmode";
 import { CustomEmojiModel } from "../../models/customEmoji";
 
 export function registerMessageRoutes(app: Application) {
@@ -169,6 +170,8 @@ export function registerMessageRoutes(app: Application) {
       }
 
       const user = await loadCaller(req);
+      // Last, so a send that is refused for another reason doesn't use up the turn.
+      await claimSlowmodeTurn(context, me);
       const message = await appendMessage(chat, {
         from: me,
         body,

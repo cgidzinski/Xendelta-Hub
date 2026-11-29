@@ -11,6 +11,7 @@ import {
   COMMUNITY_CHANNEL_TOPIC_MAX,
   COMMUNITY_MAX_CHANNELS,
   COMMUNITY_NAME_MAX,
+  SLOWMODE_OPTIONS,
 } from "../../../shared/communities";
 
 export const communityParamSchema = z.object({ communityId: objectIdSchema });
@@ -36,8 +37,16 @@ export const createChannelSchema = z.object({
   category: channelCategory.optional(),
 });
 export const updateChannelSchema = z
-  .object({ name: channelName.optional(), topic: channelTopic.optional(), category: channelCategory.optional() })
-  .refine((v) => v.name !== undefined || v.topic !== undefined || v.category !== undefined, {
+  .object({
+    name: channelName.optional(),
+    topic: channelTopic.optional(),
+    category: channelCategory.optional(),
+    slowmodeSeconds: z
+      .number()
+      .refine((n) => SLOWMODE_OPTIONS.some((o) => o.seconds === n), { message: "That isn't one of the slowmode waits" })
+      .optional(),
+  })
+  .refine((v) => Object.values(v).some((value) => value !== undefined), {
     message: "Nothing to change",
   });
 /** Every channel of the community, top to bottom, each with the category it now sits under. */

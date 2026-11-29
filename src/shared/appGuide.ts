@@ -55,6 +55,7 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       "Hear a short sound when someone joins or leaves your call, or switch it off.",
       "Mute a chat or channel for 15 minutes, an hour, eight hours, a day, or until you unmute it.",
       "Mark a message as unread to come back to it, or mark every channel in a community as read at once.",
+      "Slow a busy channel down with a wait between each person's messages.",
       "Forward a message to other chats, with the original sender named.",
       "Create a poll with up to ten options, let people vote live, and close it when you are done.",
       "Record a voice message, or hold the microphone on a phone and release to send. Play it with a waveform, speed control and slider.",

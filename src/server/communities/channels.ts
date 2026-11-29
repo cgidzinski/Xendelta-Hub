@@ -63,6 +63,7 @@ export function serializeChannel(
     unread: Math.max(0, seq - (state?.lastReadSeq ?? 0)),
     mentions,
     muted: isMutedNow(state),
+    slowmodeSeconds: channel.channel?.slowmodeSeconds ?? 0,
     mutedUntil: muteEnd(state?.mutedUntil),
     overrides: channelOverrides(channel),
     permissions,
