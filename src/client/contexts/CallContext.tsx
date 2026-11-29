@@ -14,14 +14,18 @@ import {
   afterMute,
   DEFAULT_PROCESSING,
   isProcessing,
+  isUserAudioMap,
   LISTENING,
   micConstraints,
   newTrackName,
   staleTracks,
   tracksToPull,
+  withUserAudio,
   type AudioProcessing,
   type MyAudio,
   type TrackKind,
+  type UserAudio,
+  type UserAudioMap,
 } from "../utils/callMedia";
 import { mediaErrorText, type MediaWanted } from "../utils/mediaErrors";
 
@@ -71,9 +75,14 @@ interface CallContextType {
   /** Noise suppression and the like for my microphone. Remembered in this browser. */
   processing: AudioProcessing;
   setProcessing: (next: AudioProcessing) => void;
+  /** How I hear particular people (by user id). Remembered in this browser. */
+  userAudio: UserAudioMap;
+  setUserAudio: (userId: string, change: Partial<UserAudio>) => void;
 }
 
 const isString = (v: unknown): v is string => typeof v === "string";
+
+const NOBODY_CHANGED: UserAudioMap = {};
 
 const CallContext = createContext<CallContextType | undefined>(undefined);
 
@@ -116,6 +125,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [speakerId, setSpeaker] = useLocalStorageState("call.speaker", "", isString);
   const [processing, storeProcessing] = useLocalStorageState("call.processing", DEFAULT_PROCESSING, isProcessing);
   const processingRef = useRef(processing);
+  const [userAudio, storeUserAudio] = useLocalStorageState("call.users", NOBODY_CHANGED, isUserAudioMap);
+  const setUserAudio = useCallback(
+    (userId: string, change: Partial<UserAudio>) => storeUserAudio(withUserAudio(userAudio, userId, change)),
+    [storeUserAudio, userAudio],
+  );
   // Microphone changes run one at a time: two at once would leave one of them open.
   const micQueue = useRef<Promise<unknown>>(Promise.resolve());
 
@@ -571,6 +585,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       setSpeaker,
       processing,
       setProcessing,
+      userAudio,
+      setUserAudio,
     }),
     [
       status.data,
@@ -595,6 +611,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       setSpeaker,
       processing,
       setProcessing,
+      userAudio,
+      setUserAudio,
     ],
   );
   return <CallContext.Provider value={value}>{children}</CallContext.Provider>;

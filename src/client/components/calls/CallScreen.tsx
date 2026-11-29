@@ -19,6 +19,7 @@ import { useSpeaking } from "../../hooks/calls/useSpeaking";
 import { callClock, canShareScreen, gridColumns } from "../../utils/callMedia";
 import CallTile from "./CallTile";
 import DeviceMenu from "./DeviceMenu";
+import PersonVolume from "./PersonVolume";
 
 /** How long the call has gone on, ticking each second. */
 export function useElapsed(startedAt: string | undefined): string {
@@ -74,6 +75,7 @@ export default function CallScreen() {
         muted={p.muted}
         deafened={p.deafened}
         speaking={speaking.has(p.userId)}
+        actions={<PersonVolume userId={p.userId} name={people.get(p.userId)?.username ?? "Someone"} />}
       />
     )),
   ];

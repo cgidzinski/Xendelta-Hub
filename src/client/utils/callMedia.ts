@@ -109,3 +109,29 @@ export const micConstraints = (processing: AudioProcessing, deviceId?: string): 
   ...processing,
   ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
 });
+
+/** How I hear one other person: their volume (1 is as sent, up to 2) and whether I have silenced them for myself. */
+export interface UserAudio {
+  volume: number;
+  muted: boolean;
+}
+
+export const MAX_USER_VOLUME = 2;
+export const AS_SENT: UserAudio = { volume: 1, muted: false };
+
+export type UserAudioMap = Record<string, UserAudio>;
+
+export const isUserAudioMap = (v: unknown): v is UserAudioMap =>
+  typeof v === "object" &&
+  v !== null &&
+  !Array.isArray(v) &&
+  Object.values(v).every(
+    (u) => typeof u?.muted === "boolean" && u.volume >= 0 && u.volume <= MAX_USER_VOLUME && Number.isFinite(u.volume),
+  );
+
+/** The map with one person changed. Someone back to normal is dropped, so it only holds real choices. */
+export function withUserAudio(all: UserAudioMap, userId: string, change: Partial<UserAudio>): UserAudioMap {
+  const next = { ...AS_SENT, ...all[userId], ...change };
+  const { [userId]: _old, ...rest } = all;
+  return next.volume === AS_SENT.volume && !next.muted ? rest : { ...rest, [userId]: next };
+}

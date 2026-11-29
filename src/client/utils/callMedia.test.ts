@@ -3,16 +3,19 @@ import type { CallState } from "@shared/calls";
 import {
   afterDeafen,
   afterMute,
+  AS_SENT,
   callClock,
   canShareScreen,
   DEFAULT_PROCESSING,
   gridColumns,
   isProcessing,
+  isUserAudioMap,
   LISTENING,
   micConstraints,
   newTrackName,
   staleTracks,
   tracksToPull,
+  withUserAudio,
 } from "./callMedia";
 
 const call = (participants: Array<{ userId: string; sessionId: string; tracks?: any }>): CallState => ({
@@ -105,5 +108,19 @@ describe("microphone processing", () => {
     expect(isProcessing(DEFAULT_PROCESSING)).toBe(true);
     expect(isProcessing({ echoCancellation: true })).toBe(false);
     expect(isProcessing(null)).toBe(false);
+  });
+});
+
+describe("how I hear each person", () => {
+  it("keeps a change, and forgets a person put back to normal", () => {
+    const quiet = withUserAudio({}, "b", { volume: 0.5 });
+    expect(withUserAudio(quiet, "b", { muted: true })).toEqual({ b: { volume: 0.5, muted: true } });
+    expect(withUserAudio(quiet, "b", AS_SENT)).toEqual({});
+  });
+  it("rejects stored values out of range", () => {
+    expect(isUserAudioMap({ b: { volume: 2, muted: false } })).toBe(true);
+    expect(isUserAudioMap({ b: { volume: 9, muted: false } })).toBe(false);
+    expect(isUserAudioMap({ b: null })).toBe(false);
+    expect(isUserAudioMap([])).toBe(false);
   });
 });

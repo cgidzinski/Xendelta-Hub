@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Box, Typography } from "@mui/material";
 import MicOffIcon from "@mui/icons-material/MicOff";
 import HeadsetOffIcon from "@mui/icons-material/HeadsetOff";
@@ -21,10 +21,23 @@ interface Props {
   self?: boolean;
   /** A shared screen rather than a camera: shown whole instead of cropped. */
   screen?: boolean;
+  /** Buttons for this person, shown in the tile's corner. */
+  actions?: ReactNode;
 }
 
 /** One person in the call: their video (or avatar), their name, whether they are muted, and a ring when they are talking. */
-export default function CallTile({ name, avatar, cosmetics, stream, muted, deafened, speaking, self, screen }: Props) {
+export default function CallTile({
+  name,
+  avatar,
+  cosmetics,
+  stream,
+  muted,
+  deafened,
+  speaking,
+  self,
+  screen,
+  actions,
+}: Props) {
   const video = useRef<HTMLVideoElement>(null);
   useEffect(() => {
     if (video.current) video.current.srcObject = stream ?? null;
@@ -72,6 +85,7 @@ export default function CallTile({ name, avatar, cosmetics, stream, muted, deafe
           {name[0]?.toUpperCase()}
         </UserAvatar>
       )}
+      {actions && <Box sx={{ position: "absolute", top: 8, right: 8 }}>{actions}</Box>}
       <Box
         sx={{
           position: "absolute",
