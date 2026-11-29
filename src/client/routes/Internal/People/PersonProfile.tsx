@@ -1,15 +1,27 @@
 import { useState } from "react";
 import { useNavigate, useParams } from "react-router-dom";
-import { Box, Button, List, ListItem, ListItemButton, ListItemIcon, ListItemText } from "@mui/material";
+import {
+  Box,
+  Button,
+  IconButton,
+  Tooltip,
+  List,
+  ListItem,
+  ListItemButton,
+  ListItemIcon,
+  ListItemText,
+} from "@mui/material";
 import ChatBubbleOutlineIcon from "@mui/icons-material/ChatBubbleOutline";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import PersonOffOutlinedIcon from "@mui/icons-material/PersonOffOutlined";
 import GroupsOutlinedIcon from "@mui/icons-material/GroupsOutlined";
+import BlockIcon from "@mui/icons-material/Block";
 import { useSnackbar } from "notistack";
 import { format } from "date-fns";
 import { useTitle } from "../../../hooks/useTitle";
 import { useProfile } from "../../../hooks/people/usePeople";
 import { useChatActions } from "../../../hooks/chat/useChat";
+import { useToggleBlock } from "../../../hooks/people/useBlocks";
 import { APPS_REGISTRY } from "../../../constants/apps";
 import PageContainer from "../../../components/ui/PageContainer";
 import DetailHeader from "../../../components/ui/DetailHeader";
@@ -29,6 +41,7 @@ export default function PersonProfile() {
   const { startChat } = useChatActions();
   const { data, isLoading, isError } = useProfile(userId);
   const [giving, setGiving] = useState(false);
+  const blocking = useToggleBlock();
   useTitle(data?.user.username ?? "Profile");
 
   const goBack = () => navigate("/internal/people");
@@ -53,7 +66,7 @@ export default function PersonProfile() {
     );
   }
 
-  const { user, isSelf, sharedSpaces } = data;
+  const { user, isSelf, sharedSpaces, blocked } = data;
 
   // One person and no name opens the chat you already have with them, or starts it.
   const message = async () => {
@@ -90,8 +103,28 @@ export default function PersonProfile() {
             >
               Edit profile
             </Button>
+          ) : blocked ? (
+            <Button
+              variant="outlined"
+              startIcon={<BlockIcon />}
+              onClick={() => void blocking.toggle(user, true)}
+              disabled={blocking.busy}
+            >
+              Unblock
+            </Button>
           ) : (
             <>
+              <Tooltip title={`Block ${user.username}`}>
+                <span>
+                  <IconButton
+                    onClick={() => void blocking.toggle(user, false)}
+                    disabled={blocking.busy}
+                    aria-label={`Block ${user.username}`}
+                  >
+                    <BlockIcon />
+                  </IconButton>
+                </span>
+              </Tooltip>
               <Button variant="outlined" startIcon={<GemIcon />} onClick={() => setGiving(true)}>
                 Give gems
               </Button>

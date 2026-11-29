@@ -1,7 +1,7 @@
 import type { Application, Request, Response } from "express";
 import { authenticateToken } from "../../middleware/auth";
 import { loadChatContext, loadPeople } from "../../chat/service";
-import { canPostChat } from "../../chat/policy";
+import { blockedInDirectChat, canPostChat } from "../../chat/policy";
 import { SocketManager } from "../../infrastructure/SocketManager";
 import {
   callsEnabled,
@@ -97,6 +97,7 @@ module.exports = function (app: Application) {
       const me = callerId(req);
       const context = await loadChatContext(req.params.conversationId as string, me);
       if (!canPostChat(context.access, me)) throw new AppError(403, "You can't join calls here");
+      if (await blockedInDirectChat(context.chat, me)) throw new AppError(403, "You can't call them");
       // In a community, calls happen in voice channels, not in the text channels.
       if (context.community && context.chat.channel?.kind !== "voice") {
         throw new AppError(409, "Calls happen in voice channels");

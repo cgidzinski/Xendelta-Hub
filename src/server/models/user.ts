@@ -63,6 +63,9 @@ const userSchema = new Schema({
     mutedSpaces: { type: [String], default: [] },
   },
   hiddenActivityIds: { type: [String], default: [] },
+  // People this person blocked (social/policy.ts): neither side can message or invite the other, and their messages
+  // are folded away in shared chats. Private: never part of PUBLIC_USER_FIELDS.
+  blockedUserIds: { type: [String], default: [] },
   // Preferred IANA timezone. Empty/absent means "follow my browser" — the default, and
   // a thing only the client can resolve, so the effective zone is sent with each request
   // that buckets by time rather than inferred here.

@@ -8,6 +8,7 @@ import AccountTab from "./AccountTab";
 import AppearanceTab from "./AppearanceTab";
 import NotificationsTab from "./NotificationsTab";
 import SecurityTab from "./SecurityTab";
+import PrivacyTab from "./PrivacyTab";
 
 /**
  * Settings: the account, how the app looks, and what it tells you about. One URL per section
@@ -18,6 +19,7 @@ export const SETTINGS_TABS = [
   { key: "appearance", label: "Appearance" },
   { key: "notifications", label: "Notifications" },
   { key: "security", label: "Security" },
+  { key: "privacy", label: "Privacy" },
 ] as const;
 
 type SettingsTab = (typeof SETTINGS_TABS)[number]["key"];
@@ -54,6 +56,7 @@ export default function Settings() {
       {current === "appearance" && <AppearanceTab />}
       {current === "notifications" && <NotificationsTab />}
       {current === "security" && <SecurityTab />}
+      {current === "privacy" && <PrivacyTab />}
     </PageContainer>
   );
 }

@@ -6,7 +6,7 @@ import { User } from "../../models/user";
 import { loadPeople } from "../../chat/service";
 import { hasPermission, isCommunityMember } from "../../communities/policy";
 import { announceCommunity, loadCommunity } from "../../communities/service";
-import { can } from "../../social/policy";
+import { firstBlocked } from "../../social/policy";
 import { realtime } from "../../realtime";
 import { notify } from "../../utils/notificationUtils";
 import { AppError, callerId } from "../../utils/http";
@@ -43,7 +43,7 @@ export function registerInviteRoutes(app: Application) {
       const community = await loadCommunity(req.params.communityId as string, me);
       needInvite(community, me);
       const { userIds } = inviteCommunitySchema.parse(req.body);
-      if (userIds.some((id) => !can(me, id, "addToSpace"))) throw new AppError(403, "You can't invite that person");
+      if ((await firstBlocked(me, userIds)) !== null) throw new AppError(403, "You can't invite that person");
 
       const users = await User.find({ _id: { $in: userIds } }, "_id")
         .lean()

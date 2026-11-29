@@ -9,7 +9,13 @@ import { authenticateToken } from "../../middleware/auth";
 import { audienceOf, type ChatContext } from "../../chat/access";
 import { refreshEmbeds } from "../../chat/embeds";
 import { resolveMentions } from "../../chat/mentions";
-import { canDeleteChatMessage, canEditMessage, canManageChat, canPostChat } from "../../chat/policy";
+import {
+  blockedInDirectChat,
+  canDeleteChatMessage,
+  canEditMessage,
+  canManageChat,
+  canPostChat,
+} from "../../chat/policy";
 import {
   loadChatContext,
   loadPeople,
@@ -129,6 +135,7 @@ export function registerMessageRoutes(app: Application) {
       const context = await loadChatContext(req.params.conversationId as string, me);
       const { chat } = context;
       if (!canPostChat(context.access, me)) throw new AppError(403, "You can't post here");
+      if (await blockedInDirectChat(chat, me)) throw new AppError(403, "You can't message them");
       const { clientId, body, replyTo, threadRoot, attachmentIds, gif, voice } = sendChatMessageSchema.parse(req.body);
 
       // A retry of a send that already went through returns the stored message instead of sending it twice.

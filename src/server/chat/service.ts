@@ -14,6 +14,7 @@ import { unreadChannelCount } from "../communities/channels";
 import { audienceOf, resolveChatAccess, type ChatContext } from "./access";
 import { canPostChat } from "./policy";
 import { mentionNames } from "./mentions";
+import { blockersOf } from "../social/policy";
 import { plainMessageText } from "@shared/messageText";
 import { deleteEmojiOf } from "../emoji/cleanup";
 import {
@@ -381,8 +382,11 @@ export async function publishMessage(context: ChatContext, message: MessageDocum
       : [],
   );
   const where = community ? `#${chat.name ?? "channel"} · ${community.name}` : chat.name ? chat.name : "a chat";
-  for (const userId of audience) {
-    if (userId === message.from || realtime.isOnline(userId)) continue;
+  // Someone who blocked the sender is never pushed about what they write.
+  const offline = audience.filter((userId) => userId !== message.from && !realtime.isOnline(userId));
+  const blockers = await blockersOf(message.from, offline);
+  for (const userId of offline) {
+    if (blockers.has(userId)) continue;
     const mentioned = named.has(userId);
     if (inThread && !followers.has(userId) && !mentioned && !message.mentionsEveryone) continue;
     if (silenced.has(userId) && !mentioned) continue;

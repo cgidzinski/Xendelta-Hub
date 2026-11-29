@@ -52,6 +52,8 @@ interface ChatPaneProps {
   canModerate?: boolean;
   /** False where the viewer can read but not post (a read-only channel). */
   canPost?: boolean;
+  /** What to say in place of the composer when `canPost` is false. */
+  readOnlyNote?: ReactNode;
   /** A sender's role label and colour, for a channel. */
   senderMeta?: (userId: string | null) => { color: string; role: string } | undefined;
   /** May this person pin and unpin here? (A community says so with the pin permission; a chat lets any member.) */
@@ -83,6 +85,7 @@ export default function ChatPane({
   layout,
   canModerate,
   canPost = true,
+  readOnlyNote,
   senderMeta,
   canPin = true,
   threads = true,
@@ -482,9 +485,11 @@ export default function ChatPane({
           />
         ) : (
           <Box sx={{ flexShrink: 0, px: 2.5, py: 2, borderTop: 1, borderColor: "divider" }}>
-            <Typography variant="body2" color="text.secondary">
-              You can read this channel but not post in it.
-            </Typography>
+            {readOnlyNote ?? (
+              <Typography variant="body2" color="text.secondary">
+                You can read this channel but not post in it.
+              </Typography>
+            )}
           </Box>
         )}
 

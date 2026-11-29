@@ -1,4 +1,11 @@
-import { Box, Button, Typography } from "@mui/material";
+import { useState } from "react";
+import { Box, Button, Menu, MenuItem, Typography } from "@mui/material";
+import { alpha } from "@mui/material/styles";
+import { useNavigate } from "react-router-dom";
+import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
+import BlockIcon from "@mui/icons-material/Block";
+import { useAuth } from "../../../../contexts/AuthContext";
+import { useToggleBlock } from "../../../../hooks/people/useBlocks";
 import PersonAddAltIcon from "@mui/icons-material/PersonAddAlt";
 import type { Community } from "@shared/communities";
 import type { Theme } from "@mui/material/styles";
@@ -11,6 +18,12 @@ import UserAvatar from "../../../../components/user/UserAvatar";
 export default function MembersPanel({ community, onInvite }: { community: Community; onInvite?: () => void }) {
   const people = new Map(community.people.map((p) => [p._id, p]));
   const { of } = usePresence();
+  const { user } = useAuth();
+  const navigate = useNavigate();
+  const blocking = useToggleBlock();
+  // Pressing a member opens what you can do about them.
+  const [menu, setMenu] = useState<{ anchor: HTMLElement; userId: string } | null>(null);
+  const menuPerson = menu ? people.get(menu.userId) : undefined;
   const groups = memberGroups(community);
   // Online people sit under their role; everyone who is offline is gathered at the end, dimmed.
   const online = groups
@@ -25,13 +38,27 @@ export default function MembersPanel({ community, onInvite }: { community: Commu
     return (
       <Box
         key={id}
+        component="button"
+        type="button"
+        onClick={(e: React.MouseEvent<HTMLElement>) => setMenu({ anchor: e.currentTarget, userId: id })}
+        aria-haspopup="menu"
+        aria-label={`Options for ${person?.username ?? "member"}`}
         sx={{
           display: "flex",
           alignItems: "center",
           gap: 1.25,
           px: 1,
+          width: "100%",
           height: customStatus ? 48 : 40,
           opacity: dim ? 0.5 : 1,
+          border: 0,
+          borderRadius: 1,
+          bgcolor: "transparent",
+          color: "inherit",
+          font: "inherit",
+          textAlign: "left",
+          cursor: "pointer",
+          "&:hover, &:focus-visible": { bgcolor: (t: Theme) => alpha(t.palette.primary.main, 0.08) },
         }}
       >
         <PresenceBadge userId={id} size={9}>
@@ -97,6 +124,26 @@ export default function MembersPanel({ community, onInvite }: { community: Commu
           {offline.map((x) => row(x.id, x.color, true))}
         </Box>
       )}
+      <Menu anchorEl={menu?.anchor} open={!!menu} onClose={() => setMenu(null)}>
+        <MenuItem
+          onClick={() => {
+            if (menu) navigate(`/internal/people/${menu.userId}`);
+            setMenu(null);
+          }}
+        >
+          <PersonOutlineIcon fontSize="small" sx={{ mr: 1.5 }} /> View profile
+        </MenuItem>
+        {menuPerson && menuPerson._id !== user.id && (
+          <MenuItem
+            onClick={() => {
+              setMenu(null);
+              void blocking.toggle(menuPerson);
+            }}
+          >
+            <BlockIcon fontSize="small" sx={{ mr: 1.5 }} /> {blocking.isBlocked(menuPerson._id) ? "Unblock" : "Block"}
+          </MenuItem>
+        )}
+      </Menu>
     </Box>
   );
 }

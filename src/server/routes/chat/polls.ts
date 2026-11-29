@@ -2,7 +2,7 @@ import type { Application, Request, Response } from "express";
 import { Message } from "../../models/message";
 import { authenticateToken } from "../../middleware/auth";
 import { audienceOf } from "../../chat/access";
-import { canDeleteChatMessage, canPostChat } from "../../chat/policy";
+import { blockedInDirectChat, canDeleteChatMessage, canPostChat } from "../../chat/policy";
 import { appendMessage, loadChatContext, publishMessage, serializeMessage } from "../../chat/service";
 import { claimSlowmodeTurn } from "../../chat/slowmode";
 import { realtime } from "../../realtime";
@@ -54,6 +54,7 @@ export function registerPollRoutes(app: Application) {
       const me = callerId(req);
       const context = await loadChatContext(req.params.conversationId as string, me);
       if (!canPostChat(context.access, me)) throw new AppError(403, "You can't post here");
+      if (await blockedInDirectChat(context.chat, me)) throw new AppError(403, "You can't message them");
       const input = createPollSchema.parse(req.body);
       await claimSlowmodeTurn(context, me);
       const message = await appendMessage(context.chat, {

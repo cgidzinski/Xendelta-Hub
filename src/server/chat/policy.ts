@@ -10,7 +10,7 @@
 // Members use the standard shape of utils/membership.ts (`user_id`, `role`) with two roles, owner and member.
 import type { ChatRole } from "@shared/chat";
 import type { ChannelOverride, CommunityPermission } from "@shared/communities";
-import { can } from "../social/policy";
+import { can, isBlockedBetween } from "../social/policy";
 import { hasPermission, type CommunityLike } from "../communities/policy";
 
 export interface ChatMemberLike {
@@ -30,8 +30,21 @@ export const isChatMember = (chat: HasChatMembers, userId: string) => roleInChat
 export const isChatOwner = (chat: HasChatMembers, userId: string) => roleInChat(chat, userId) === "owner";
 
 /** Whether `actor` may start a chat with, or add, `target`. The rule itself lives in social/policy.ts. */
-export function canMessage(actor: string, target: string): boolean {
+export function canMessage(actor: string, target: string): Promise<boolean> {
   return can(actor, target, "message");
+}
+
+/**
+ * Whether `userId` is kept from writing in this chat because it is a one-to-one chat (not a channel, two people) and one
+ * of the two blocked the other. A group chat with more people stays open: blocked messages are folded away there.
+ */
+export async function blockedInDirectChat(
+  chat: HasChatMembers & { communityId?: string | null },
+  userId: string,
+): Promise<boolean> {
+  if (chat.communityId || chat.members.length !== 2) return false;
+  const other = chat.members.find((m) => m.user_id !== userId)?.user_id;
+  return !!other && (await isBlockedBetween(userId, other));
 }
 
 export const canEditMessage = (message: { from?: string | null; deletedAt?: Date | null }, userId: string) =>

@@ -6,6 +6,7 @@ import { PUBLIC_USER_FIELDS } from "../utils/publicUser";
 import { knownPeopleOf, knownTallyOf, publicPerson, sharedSpacesBetween } from "../social";
 import { userIdParamSchema, userSearchQuerySchema, validateParams, validateQuery } from "../utils/validation";
 import { escapeRegex } from "@shared/regex";
+import { MAX_BLOCKED } from "../social/policy";
 
 const SEARCH_MIN = 2;
 const SEARCH_LIMIT = 20;
@@ -55,15 +56,59 @@ module.exports = function (app: express.Application) {
       const user = await User.findById(userId, PUBLIC_USER_FIELDS).lean();
       if (!user) throw new AppError(404, "User not found");
       const isSelf = userId === me;
+      const blocked = !isSelf && !!(await User.exists({ _id: me, blockedUserIds: userId }));
       return res.json({
         status: true,
         message: "",
         data: {
           user: { ...publicPerson(user), joinedAt: (user._id as any).getTimestamp().toISOString() },
           isSelf,
+          blocked,
           sharedSpaces: isSelf ? [] : await sharedSpacesBetween(me, userId),
         },
       });
+    },
+  );
+
+  // The people I blocked, most recent first. Only I can see this list; they are never told.
+  app.get("/api/user/blocks", authenticateToken, async (req: express.Request, res: express.Response) => {
+    const me = await User.findById(callerId(req), "blockedUserIds").lean();
+    const ids = [...(me?.blockedUserIds ?? [])].reverse();
+    const found = ids.length > 0 ? await User.find({ _id: { $in: ids } }, PUBLIC_USER_FIELDS).lean() : [];
+    const byId = new Map(found.map((u) => [String(u._id), publicPerson(u)]));
+    const people = ids.flatMap((id) => (byId.has(id) ? [byId.get(id)!] : []));
+    return res.json({ status: true, message: "", data: { people } });
+  });
+
+  // Block someone: neither of you can message or invite the other, and their messages fold away in shared chats.
+  app.put(
+    "/api/user/blocks/:userId",
+    authenticateToken,
+    validateParams(userIdParamSchema),
+    async (req: express.Request, res: express.Response) => {
+      const me = callerId(req);
+      const { userId } = req.params as { userId: string };
+      if (userId === me) throw new AppError(400, "You can't block yourself");
+      if (!(await User.exists({ _id: userId }))) throw new AppError(404, "User not found");
+      const updated = await User.updateOne(
+        { _id: me, blockedUserIds: { $ne: userId }, [`blockedUserIds.${MAX_BLOCKED - 1}`]: { $exists: false } },
+        { $push: { blockedUserIds: userId } },
+      );
+      if (updated.modifiedCount === 0 && !(await User.exists({ _id: me, blockedUserIds: userId }))) {
+        throw new AppError(400, `You can block at most ${MAX_BLOCKED} people`);
+      }
+      return res.json({ status: true, message: "", data: { blocked: true } });
+    },
+  );
+
+  app.delete(
+    "/api/user/blocks/:userId",
+    authenticateToken,
+    validateParams(userIdParamSchema),
+    async (req: express.Request, res: express.Response) => {
+      const { userId } = req.params as { userId: string };
+      await User.updateOne({ _id: callerId(req) }, { $pull: { blockedUserIds: userId } });
+      return res.json({ status: true, message: "", data: { blocked: false } });
     },
   );
 };

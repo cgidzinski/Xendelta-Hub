@@ -56,6 +56,7 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       "Hear a short sound when someone joins or leaves your call, or switch it off.",
       "Turn your microphone or the whole call up or down, and test your microphone with a bar that moves as you talk.",
       "Share your screen with its sound, so everyone hears the video or game you are showing (in Chrome or Edge on a computer).",
+      "Block someone so neither of you can message or invite the other, with their messages folded away in chats you share. Unblock them from Settings.",
       "Mute a chat or channel for 15 minutes, an hour, eight hours, a day, or until you unmute it.",
       "Mark a message as unread to come back to it, or mark every channel in a community as read at once.",
       "Slow a busy channel down with a wait between each person's messages.",
@@ -130,6 +131,10 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       {
         text: "Try Reply in thread in a channel message's menu to keep a side conversation tidy. The threads button lists them all.",
         link: "/internal/messages",
+      },
+      {
+        text: "Try pressing a name in a community's member list to block that person. Settings, Privacy lists everyone you blocked.",
+        link: "/internal/settings/privacy",
       },
       {
         text: "Try Do not disturb in your status (in the side menu) to silence push notifications while you focus.",

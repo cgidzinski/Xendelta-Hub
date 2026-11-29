@@ -633,7 +633,7 @@ module.exports = function (app: any) {
       const uid = callerId(req);
       const book = await loadBook(req, req.params.id, "manage");
       const { userIds, role } = xenKitchenAddMembersSchema.parse(req.body);
-      if (addRefused(res, uid, userIds)) return;
+      if (await addRefused(res, uid, userIds)) return;
       const found = await User.find({ _id: { $in: userIds } }, "_id")
         .lean()
         .exec();

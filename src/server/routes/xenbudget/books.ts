@@ -70,7 +70,7 @@ export function registerBookRoutes(app: any) {
   app.post("/api/xenbudget/books", validate(createXenBudgetBookSchema), async (req: Request, res: Response) => {
     const userId = callerId(req);
     const { name, memberIds: requestedMemberIds, default_currency } = req.body;
-    if (addRefused(res, userId, requestedMemberIds ?? [])) return;
+    if (await addRefused(res, userId, requestedMemberIds ?? [])) return;
 
     const members: string[] = [userId];
     if (requestedMemberIds && requestedMemberIds.length > 0) {
@@ -184,7 +184,7 @@ export function registerBookRoutes(app: any) {
     validate(addXenBudgetMembersSchema),
     async (req: Request, res: Response) => {
       const book = await loadBookForCreator(req);
-      if (addRefused(res, callerId(req), req.body.memberIds)) return;
+      if (await addRefused(res, callerId(req), req.body.memberIds)) return;
       const existing = memberIds(book);
       const objectIds = req.body.memberIds.map((id: string) => new mongoose.Types.ObjectId(id));
       const users = await User.find({ _id: { $in: objectIds } })

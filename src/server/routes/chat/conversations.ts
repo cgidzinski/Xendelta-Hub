@@ -83,7 +83,7 @@ export function registerConversationRoutes(app: Application) {
       for (const id of others) {
         const person = people.get(id);
         if (!person) throw new AppError(404, "Someone you picked doesn't exist");
-        if (!canMessage(me, id)) throw new AppError(403, `You can't message ${person.username}`);
+        if (!(await canMessage(me, id))) throw new AppError(403, `You can't message ${person.username}`);
       }
 
       const roster = [me, ...others];
