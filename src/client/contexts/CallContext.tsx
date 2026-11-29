@@ -37,7 +37,17 @@ import {
 } from "../utils/callMedia";
 import { mediaErrorText, type MediaWanted } from "../utils/mediaErrors";
 import { playCallSound } from "../utils/callSounds";
-import { gainedMic, type GainedMic } from "../utils/micGain";
+import { buildMicChain, type MicChain } from "../utils/micChain";
+import {
+  DEFAULT_SENSITIVITY,
+  isInputMode,
+  isSensitivity,
+  needsChain,
+  sensitivityToPeak,
+  type InputMode,
+  type MicChainOptions,
+} from "../utils/micProcessing";
+import { DEFAULT_PTT_KEY, isPttKey, pttAction } from "../utils/pushToTalk";
 
 export interface RemoteStreams {
   audio?: MediaStream;
@@ -105,6 +115,20 @@ interface CallContextType {
   /** Send a shared screen's sound with it, where the browser can (see canShareScreenSound). Remembered in this browser. */
   screenSound: boolean;
   setScreenSound: (on: boolean) => void;
+  /** Voice activity (sent while I talk above the sensitivity line) or push to talk. Remembered in this browser. */
+  inputMode: InputMode;
+  setInputMode: (mode: InputMode) => void;
+  /** The voice-activity line, on the microphone meter's 0-100 scale (0 sends all the time). Remembered in this browser. */
+  sensitivity: number;
+  setSensitivity: (percent: number) => void;
+  /** The push-to-talk key (a KeyboardEvent.code). Remembered in this browser. */
+  pttKey: string;
+  setPttKey: (code: string) => void;
+  /** Whether push to talk is held (by the key, or the Talk button). */
+  talking: boolean;
+  setTalking: (on: boolean) => void;
+  /** My microphone as the meter should show it: after its volume, before the gate. Null when it is sent untouched. */
+  micMonitor: MediaStream | null;
 }
 
 const isString = (v: unknown): v is string => typeof v === "string";
@@ -161,12 +185,24 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const inputVolumeRef = useRef(inputVolume);
   const [outputVolume, setOutputVolume] = useLocalStorageState("call.outputVolume", 1, isVolume);
   const [screenSound, setScreenSound] = useLocalStorageState("call.screenSound", true, isBoolean);
+  const [inputMode, storeInputMode] = useLocalStorageState<InputMode>("call.inputMode", "voice", isInputMode);
+  const [sensitivity, storeSensitivity] = useLocalStorageState("call.sensitivity", DEFAULT_SENSITIVITY, isSensitivity);
+  const [pttKey, setPttKey] = useLocalStorageState("call.pttKey", DEFAULT_PTT_KEY, isPttKey);
+  const [talking, setTalkingState] = useState(false);
+  // The latest of each, for the microphone chain (which outlives renders).
+  const inputModeRef = useRef(inputMode);
+  const sensitivityRef = useRef(sensitivity);
+  const talkingRef = useRef(false);
+  // What the others receive from my microphone (for my own speaking ring), and what the meter reads.
+  const [sentStream, setSentStream] = useState<MediaStream | null>(null);
+  const [micMonitor, setMicMonitor] = useState<MediaStream | null>(null);
   const setUserAudio = useCallback(
     (userId: string, change: Partial<UserAudio>) => storeUserAudio(withUserAudio(userAudio, userId, change)),
     [storeUserAudio, userAudio],
   );
   const speaking = useSpeaking([
-    { id: user.id, stream: muted || inputVolume === 0 ? null : local.stream },
+    // What the others hear, so a closed gate or an unheld push-to-talk key doesn't light my ring.
+    { id: user.id, stream: muted || inputVolume === 0 ? null : (sentStream ?? local.stream) },
     ...[...remote].map(([id, streams]) => ({ id, stream: streams.audio })),
   ]);
 
@@ -188,21 +224,55 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const cameraDevice = useRef<string | undefined>(undefined);
   const cameraBusy = useRef<symbol | null>(null);
   const screenBusy = useRef<symbol | null>(null);
-  // The microphone louder or quieter, when its volume isn't 100%. At 100% its own track is sent, untouched.
-  const gained = useRef<GainedMic | undefined>(undefined);
+  // The microphone through its volume, gate and push to talk (utils/micChain). Without any of them its own track is sent.
+  const chain = useRef<MicChain | undefined>(undefined);
 
-  /** The microphone track to send, for the open microphone and the volume chosen for it. */
-  const sendable = useCallback((): MediaStreamTrack | undefined => {
+  const chainOptions = useCallback(
+    (): MicChainOptions => ({
+      gain: inputVolumeRef.current,
+      threshold: inputModeRef.current === "voice" ? sensitivityToPeak(sensitivityRef.current) : 0,
+      pushToTalk: inputModeRef.current === "push",
+    }),
+    [],
+  );
+
+  /** Show what is being sent: my speaking ring follows it, and the meter reads the chain. */
+  const showSent = useCallback((track: MediaStreamTrack | undefined) => {
+    setSentStream((s) => (s?.getAudioTracks()[0] === track ? s : track ? new MediaStream([track]) : null));
+    setMicMonitor(chain.current?.monitor ?? null);
+  }, []);
+
+  /**
+   * The microphone track to send, for the open microphone and its settings. A setting changes the chain in place; only a
+   * new microphone, or needing a chain at all, builds another. Run it on the microphone queue.
+   */
+  const sendable = useCallback(async (): Promise<MediaStreamTrack | undefined> => {
     const raw = mic.current?.getAudioTracks()[0];
-    const volume = inputVolumeRef.current;
-    const current = gained.current;
-    if (current && current.raw === raw && volume !== 1) {
-      current.setGain(volume);
+    const options = chainOptions();
+    const current = chain.current;
+    if (current && current.raw === raw && needsChain(options)) {
+      current.apply(options, talkingRef.current);
       return current.track;
     }
     current?.close();
-    gained.current = raw && volume !== 1 ? gainedMic(raw, volume) : undefined;
-    return gained.current?.track ?? raw;
+    chain.current = undefined;
+    if (!raw || !needsChain(options)) return raw;
+    const built = await buildMicChain(raw, options, talkingRef.current).catch(() => undefined);
+    // The call ended, or the microphone changed, while it was building.
+    if (mic.current?.getAudioTracks()[0] !== raw) {
+      built?.close();
+      return mic.current?.getAudioTracks()[0];
+    }
+    built?.apply(chainOptions(), talkingRef.current);
+    chain.current = built;
+    return built?.track ?? raw;
+  }, [chainOptions]);
+
+  /** Run a microphone change after the ones before it: two at once would leave one of them open. */
+  const onMicQueue = useCallback(<T,>(step: () => Promise<T>): Promise<T> => {
+    const run = micQueue.current.then(step);
+    micQueue.current = run.catch(() => undefined);
+    return run;
   }, []);
 
   const say = useCallback(
@@ -231,8 +301,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
       s.current?.getTracks().forEach((t) => t.stop());
       s.current = null;
     }
-    gained.current?.close();
-    gained.current = undefined;
+    chain.current?.close();
+    chain.current = undefined;
+    talkingRef.current = false;
+    setTalkingState(false);
+    setSentStream(null);
+    setMicMonitor(null);
     conversation.current = null;
     cameraDevice.current = undefined;
     cameraBusy.current = null;
@@ -423,7 +497,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       });
       session.current = s;
 
-      const audio = sendable()!;
+      const audio = (await onMicQueue(sendable))!;
       const cam = camera.current?.getVideoTracks()[0];
       const share = screen.current?.getVideoTracks()[0];
       const shareSound = screen.current?.getAudioTracks()[0];
@@ -442,9 +516,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
         await s.publish("screenAudio", shareSound, names.current.screenAudio);
       }
       if (session.current !== s) return;
-      // The microphone may have been reopened, or its volume changed, while this was publishing.
-      const sent = sendable()!;
+      // The microphone may have been reopened, or its settings changed, while this was publishing.
+      const sent = (await onMicQueue(sendable))!;
       if (sent !== audio) await s.replace("audio", sent);
+      showSent(sent);
       const own = mic.current!.getAudioTracks()[0];
       if (session.current !== s) return;
 
@@ -470,7 +545,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       setActive((a) => a && { ...a, call: a.call ?? joined.call, connecting: false });
       void sync(queryClient.getQueryData<{ call: CallState | null }>(callKeys.chat(id))?.call ?? joined.call);
     },
-    [queryClient, say, sendable, sync],
+    [onMicQueue, queryClient, say, sendable, showSent, sync],
   );
 
   const join = useCallback(
@@ -567,7 +642,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
    */
   const reopenMic = useCallback(
     (deviceId?: string) => {
-      const run = micQueue.current.then(async () => {
+      return onMicQueue(async () => {
         const ticket = attempt.current;
         const old = mic.current?.getAudioTracks()[0];
         if (!ticket || !old) return;
@@ -597,31 +672,100 @@ export function CallProvider({ children }: { children: ReactNode }) {
           stream: new MediaStream([...next.getTracks(), ...(camera.current?.getTracks() ?? [])]),
         }));
         const s = session.current;
-        await s?.replace("audio", sendable()!).catch((e) => {
+        const sent = (await sendable())!;
+        showSent(sent);
+        await s?.replace("audio", sent).catch((e) => {
           // A connection replaced meanwhile sends the new microphone itself.
           if (session.current === s) throw e;
         });
         if (failure) throw failure;
       });
-      micQueue.current = run.catch(() => undefined);
-      return run;
     },
-    [sendable],
+    [onMicQueue, sendable, showSent],
   );
+
+  /**
+   * Send the microphone as its settings now say. Usually only the chain's settings move; needing a chain, or no longer
+   * needing one, swaps the published track in place, without renegotiating.
+   */
+  const refreshMic = useCallback(() => {
+    void onMicQueue(async () => {
+      const s = session.current;
+      if (!s?.has("audio")) return;
+      const before = chain.current?.track ?? mic.current?.getAudioTracks()[0];
+      const after = await sendable();
+      showSent(after);
+      if (after && after !== before && session.current === s) await s.replace("audio", after);
+    }).catch(() => undefined);
+  }, [onMicQueue, sendable, showSent]);
 
   const setInputVolume = useCallback(
     (volume: number) => {
       inputVolumeRef.current = volume;
       storeInputVolume(volume);
-      const s = session.current;
-      if (!s?.has("audio")) return;
-      // Crossing 100% swaps between the microphone's own track and the louder or quieter one; otherwise only the gain moves.
-      const before = gained.current?.track ?? mic.current?.getAudioTracks()[0];
-      const after = sendable();
-      if (after && after !== before) void s.replace("audio", after).catch(() => undefined);
+      refreshMic();
     },
-    [sendable, storeInputVolume],
+    [refreshMic, storeInputVolume],
   );
+
+  const setInputMode = useCallback(
+    (mode: InputMode) => {
+      inputModeRef.current = mode;
+      storeInputMode(mode);
+      refreshMic();
+    },
+    [refreshMic, storeInputMode],
+  );
+
+  const setSensitivity = useCallback(
+    (percent: number) => {
+      sensitivityRef.current = percent;
+      storeSensitivity(percent);
+      refreshMic();
+    },
+    [refreshMic, storeSensitivity],
+  );
+
+  /** Push to talk held or let go. Straight onto the chain, not the queue: it must not wait behind a microphone change. */
+  const setTalking = useCallback(
+    (on: boolean) => {
+      if (talkingRef.current === on) return;
+      talkingRef.current = on;
+      setTalkingState(on);
+      chain.current?.apply(chainOptions(), on);
+    },
+    [chainOptions],
+  );
+
+  // The push-to-talk key, while I'm in a call in that mode. Browsers pass keys only to the focused window, so leaving the
+  // window (switching away, hiding the tab) counts as letting go of the key.
+  const inCall = !!active;
+  useEffect(() => {
+    if (!inCall || inputMode !== "push") return;
+    const onKey = (e: KeyboardEvent) => {
+      const target = e.target instanceof HTMLElement ? e.target : null;
+      const action = pttAction({ type: e.type, code: e.code, isComposing: e.isComposing, target }, pttKey);
+      if (!action) return;
+      // Here the key is push to talk: it doesn't also scroll the page or press a focused button.
+      e.preventDefault();
+      setTalking(action === "press");
+    };
+    const letGo = () => setTalking(false);
+    const onHidden = () => {
+      if (document.visibilityState === "hidden") letGo();
+    };
+    window.addEventListener("keydown", onKey);
+    window.addEventListener("keyup", onKey);
+    window.addEventListener("blur", letGo);
+    document.addEventListener("visibilitychange", onHidden);
+    return () => {
+      window.removeEventListener("keydown", onKey);
+      window.removeEventListener("keyup", onKey);
+      window.removeEventListener("blur", letGo);
+      document.removeEventListener("visibilitychange", onHidden);
+      letGo();
+    };
+  }, [inCall, inputMode, pttKey, setTalking]);
 
   const setProcessing = useCallback(
     (next: AudioProcessing) => {
@@ -836,6 +980,15 @@ export function CallProvider({ children }: { children: ReactNode }) {
       setOutputVolume,
       screenSound,
       setScreenSound,
+      inputMode,
+      setInputMode,
+      sensitivity,
+      setSensitivity,
+      pttKey,
+      setPttKey,
+      talking,
+      setTalking,
+      micMonitor,
     }),
     [
       status.data,
@@ -873,6 +1026,15 @@ export function CallProvider({ children }: { children: ReactNode }) {
       setOutputVolume,
       screenSound,
       setScreenSound,
+      inputMode,
+      setInputMode,
+      sensitivity,
+      setSensitivity,
+      pttKey,
+      setPttKey,
+      talking,
+      setTalking,
+      micMonitor,
     ],
   );
   return <CallContext.Provider value={value}>{children}</CallContext.Provider>;

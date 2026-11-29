@@ -21,6 +21,7 @@ import { RADIUS } from "../../theme";
 import CallTile from "./CallTile";
 import DeviceMenu from "./DeviceMenu";
 import PersonVolume from "./PersonVolume";
+import TalkButton from "./TalkButton";
 
 /** How long the call has gone on, ticking each second. */
 export function useElapsed(startedAt: string | undefined): string {
@@ -226,6 +227,7 @@ export default function CallScreen() {
             muted,
             !local.stream,
           )}
+          {call.inputMode === "push" && <TalkButton disabled={!local.stream} />}
           {control(
             deafened ? "Undeafen" : "Deafen",
             deafened ? "Undeafen" : "Deafen",

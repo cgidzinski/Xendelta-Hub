@@ -55,6 +55,7 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       "Make one person in a call louder or quieter, or mute them, just for yourself.",
       "Hear a short sound when someone joins or leaves your call, or switch it off.",
       "Turn your microphone or the whole call up or down, and test your microphone with a bar that moves as you talk.",
+      "Send your voice only when you talk louder than a line you set on the microphone bar, or use push to talk with a key you choose or a Talk button you hold.",
       "Share your screen with its sound, so everyone hears the video or game you are showing (in Chrome or Edge on a computer).",
       "Block someone so neither of you can message or invite the other, with their messages folded away in chats you share. Unblock them from Settings.",
       "Mute a chat or channel for 15 minutes, an hour, eight hours, a day, or until you unmute it.",
@@ -120,6 +121,10 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       },
       {
         text: "In a call, open the settings button and say something to test your microphone: the bar moves when the others can hear you.",
+        link: "/internal/messages",
+      },
+      {
+        text: "Noisy room? In a call's settings, drag the sensitivity line just above the bar while you're quiet, or switch to push to talk and pick a key.",
         link: "/internal/messages",
       },
       {
