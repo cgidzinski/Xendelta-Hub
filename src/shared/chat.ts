@@ -56,6 +56,8 @@ export type ChatSystemEvent =
 
 /** How many messages a chat can have pinned at once. */
 export const CHAT_MAX_PINS = 50;
+/** How many messages one person can keep in their saved list. */
+export const CHAT_MAX_SAVED = 1000;
 /** The most chats one message may be forwarded to at once. */
 export const CHAT_MAX_FORWARD_TARGETS = 5;
 
@@ -116,6 +118,11 @@ export interface ChatSearchResult {
   communityId: string | null;
   /** A community channel's name. A DM or group chat is named by the client from its own list. */
   channelName: string | null;
+}
+
+/** A message in my saved list: where it was said, as a search result says, and when I saved it. */
+export interface ChatSavedMessage extends ChatSearchResult {
+  savedAt: string;
 }
 
 /** A preview of a web page a message links to: what the page says about itself. No picture (that would tell the site who reads it). */

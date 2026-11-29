@@ -68,6 +68,7 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       "Reply in a thread under a channel message to keep a side conversation out of the main chat, and follow a thread to hear about its replies.",
       "See who is online, idle or busy, and set your own status, with a line that can clear itself.",
       "Jump to your first unread message, to the message a reply quotes, or to a message someone shared a link to.",
+      "Save a message to your own saved list and jump back to it in its chat later.",
       "Copy a link to any message so others can open the chat right at it.",
       "Search your messages by words, sender, files, links or date, in one chat, one community or everywhere.",
       "Pin an important message in a channel so everyone can find it again from the pin button at the top.",
@@ -140,6 +141,10 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       {
         text: "Try pressing your own name in a community's member list to pick the name you go by there.",
         link: "/internal/communities",
+      },
+      {
+        text: "Try Save message in a message's menu to keep it for later. The bookmark button above your chats opens everything you saved.",
+        link: "/internal/saved-messages",
       },
       {
         text: "Try Do not disturb in your status (in the side menu) to silence push notifications while you focus.",

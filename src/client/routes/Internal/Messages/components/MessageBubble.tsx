@@ -10,6 +10,8 @@ import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import LinkIcon from "@mui/icons-material/Link";
 import MarkChatUnreadOutlinedIcon from "@mui/icons-material/MarkChatUnreadOutlined";
 import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
+import BookmarkBorderIcon from "@mui/icons-material/BookmarkBorder";
+import BookmarkRemoveOutlinedIcon from "@mui/icons-material/BookmarkRemoveOutlined";
 import VoiceMessage from "../../../../components/chat/VoiceMessage";
 import PollCard from "../../../../components/chat/PollCard";
 import { isPollClosed } from "@shared/chat";
@@ -119,6 +121,9 @@ export interface MessageBubbleProps {
   onForward: (m: LocalMessage) => void;
   /** Count this message and the ones after it as unread again. Absent inside a thread. */
   onMarkUnread?: (m: LocalMessage) => void;
+  /** Add it to my saved messages, or take it off. Absent inside a thread. */
+  onSave?: (m: LocalMessage, on: boolean) => void;
+  isSaved?: (m: LocalMessage) => boolean;
   onRetry: (m: LocalMessage) => void;
   onDiscard: (m: LocalMessage) => void;
   onOpenAttachment: (m: LocalMessage, a: ChatAttachment) => void;
@@ -405,6 +410,24 @@ function MessageContent(props: MessageBubbleProps) {
             }}
           >
             <MarkChatUnreadOutlinedIcon fontSize="small" sx={{ mr: 1.5 }} /> Mark unread
+          </MenuItem>
+        )}
+        {props.onSave && stored && !deleted && !m.threadRoot && (m.kind === "text" || isPoll) && (
+          <MenuItem
+            onClick={() => {
+              props.onSave!(m, !props.isSaved?.(m));
+              close();
+            }}
+          >
+            {props.isSaved?.(m) ? (
+              <>
+                <BookmarkRemoveOutlinedIcon fontSize="small" sx={{ mr: 1.5 }} /> Remove from saved
+              </>
+            ) : (
+              <>
+                <BookmarkBorderIcon fontSize="small" sx={{ mr: 1.5 }} /> Save message
+              </>
+            )}
           </MenuItem>
         )}
         <MenuItem

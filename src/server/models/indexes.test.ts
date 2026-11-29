@@ -51,6 +51,13 @@ describe("model indexes", () => {
     expect(unique?.key).toEqual({ userId: 1, conversationId: 1 });
   });
 
+  it("saved messages are one per person and message, listed newest first", async () => {
+    await import("./savedMessage.js");
+    expect(await indexKeys("SavedMessage")).toContain("userId,_id");
+    const unique = (await mongoose.model("SavedMessage").collection.indexes()).find((i) => i.unique);
+    expect(unique?.key).toEqual({ userId: 1, messageId: 1 });
+  });
+
   it("community invites are one per person per community, and expire", async () => {
     await import("./communityInvite.js");
     const indexes = await (async () => {

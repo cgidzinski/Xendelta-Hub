@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { firstUnreadSeq, jumpTarget, messageLink, unreadDivider } from "./chatJump";
+import { firstUnreadSeq, jumpTarget, messageLink, messagePath, unreadDivider } from "./chatJump";
 
 const seqs = (...n: number[]) => n.map((seq) => ({ seq }));
 
@@ -50,5 +50,12 @@ describe("unreadDivider", () => {
     expect(unreadDivider(seqs(1, 2, 3), null, false)).toEqual({ state: "none" });
     expect(unreadDivider(seqs(1, 2, 3), 9, false)).toEqual({ state: "none" });
     expect(unreadDivider([], 1, false)).toEqual({ state: "none" });
+  });
+});
+
+describe("messagePath", () => {
+  it("opens a channel inside its community, and a chat under messages, at the message", () => {
+    expect(messagePath("c1", "ch1", 4)).toBe("/internal/communities/c1/ch1?seq=4");
+    expect(messagePath(null, "dm1", 9)).toBe("/internal/messages/dm1?seq=9");
   });
 });

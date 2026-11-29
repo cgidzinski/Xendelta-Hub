@@ -10,6 +10,7 @@ import { realtime } from "../realtime";
 import { registerDriveSource } from "../utils/driveSources";
 import { sendPushToUser } from "../utils/pushUtils";
 import { ChannelState } from "../models/channelState";
+import { SavedMessage } from "../models/savedMessage";
 import { unreadChannelCount } from "../communities/channels";
 import { audienceOf, resolveChatAccess, type ChatContext } from "./access";
 import { canPostChat } from "./policy";
@@ -448,6 +449,7 @@ registerDriveSource("chat", {
 export async function deleteChat(conversationId: unknown): Promise<void> {
   await deleteEmojiOf({ conversationId: String(conversationId) });
   await Message.deleteMany({ conversationId }).exec();
+  await SavedMessage.deleteMany({ conversationId: String(conversationId) }).exec();
   await Conversation.deleteOne({ _id: conversationId }).exec();
 }
 

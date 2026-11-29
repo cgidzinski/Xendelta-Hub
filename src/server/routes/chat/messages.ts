@@ -47,6 +47,7 @@ import { customIdOfReaction } from "@shared/emoji";
 import { plainMessageText } from "@shared/messageText";
 import { claimSlowmodeTurn } from "../../chat/slowmode";
 import { CustomEmojiModel } from "../../models/customEmoji";
+import { SavedMessage } from "../../models/savedMessage";
 
 export function registerMessageRoutes(app: Application) {
   // Search the messages the caller can read: words, a sender, a kind of message, a date range.
@@ -389,8 +390,9 @@ export function registerMessageRoutes(app: Application) {
       message.set("attachments", []);
       message.set("reactions", []);
       await message.save();
-      // A deleted message takes its earlier versions with it.
+      // A deleted message takes its earlier versions with it, and leaves everyone's saved lists.
       await Message.updateOne({ _id: message._id }, { $unset: { edits: "" } }).exec();
+      await SavedMessage.deleteMany({ messageId: message._id }).exec();
       // A community channel's file is the community's cost: it goes with its last message (another message may use it).
       await removeUnusedChannelFiles(attachedFileIds);
       await refreshLastPreview(chat._id, message.seq, "This message was deleted");

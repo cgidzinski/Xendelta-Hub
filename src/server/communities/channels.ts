@@ -3,6 +3,7 @@
 import { removeChannelFiles } from "../chat/files";
 import { Types } from "mongoose";
 import { ChannelState } from "../models/channelState";
+import { SavedMessage } from "../models/savedMessage";
 import { Conversation, type ConversationDocument } from "../models/conversation";
 import { Message } from "../models/message";
 import { Community, type CommunityDocument } from "../models/community";
@@ -133,6 +134,7 @@ export async function deleteChannel(channelId: unknown): Promise<void> {
   await removeChannelFiles([channelId]);
   await Message.deleteMany({ conversationId: channelId }).exec();
   await ChannelState.deleteMany({ conversationId: channelId }).exec();
+  await SavedMessage.deleteMany({ conversationId: String(channelId) }).exec();
   await Conversation.deleteOne({ _id: channelId }).exec();
 }
 
@@ -194,6 +196,7 @@ export async function deleteChannelsOf(communityId: string): Promise<void> {
   await removeChannelFiles(ids);
   await Message.deleteMany({ conversationId: { $in: ids } }).exec();
   await ChannelState.deleteMany({ conversationId: { $in: ids } }).exec();
+  await SavedMessage.deleteMany({ conversationId: { $in: ids.map(String) } }).exec();
   await Conversation.deleteMany({ _id: { $in: ids } }).exec();
 }
 

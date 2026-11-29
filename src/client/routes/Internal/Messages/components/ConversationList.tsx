@@ -13,6 +13,8 @@ import {
 } from "@mui/material";
 import StatusMenu from "../../../../components/presence/StatusMenu";
 import AddIcon from "@mui/icons-material/Add";
+import BookmarksOutlinedIcon from "@mui/icons-material/BookmarksOutlined";
+import { useNavigate } from "react-router-dom";
 import SearchIcon from "@mui/icons-material/Search";
 import VolumeOffIcon from "@mui/icons-material/VolumeOff";
 import ChatBubbleOutlineIcon from "@mui/icons-material/ChatBubbleOutline";
@@ -94,6 +96,7 @@ export default function ConversationList({ selectedId, onSelect, onNewChat }: Co
   const { user } = useAuth();
   const { conversations, isLoading, hasNextPage, fetchNextPage, isFetchingNextPage } = useConversations();
   const [query, setQuery] = useState("");
+  const navigate = useNavigate();
 
   const shown = useMemo(() => {
     const q = query.trim().toLowerCase();
@@ -106,6 +109,12 @@ export default function ConversationList({ selectedId, onSelect, onNewChat }: Co
         <Typography variant="h5" component="h1" sx={{ fontWeight: 600 }}>
           Messages
         </Typography>
+        <Box sx={{ flex: 1 }} />
+        <Tooltip title="Saved messages">
+          <IconButton onClick={() => navigate("/internal/saved-messages")} aria-label="Saved messages" sx={{ mr: 1 }}>
+            <BookmarksOutlinedIcon />
+          </IconButton>
+        </Tooltip>
         <Tooltip title="New chat">
           <IconButton
             onClick={onNewChat}
