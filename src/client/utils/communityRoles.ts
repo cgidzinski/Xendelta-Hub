@@ -45,6 +45,15 @@ export function canModerateClient(
   return rankOf(community, targetId) < rankOf(community, viewerId);
 }
 
+/** Whether someone is the owner or has a role with administrator (they can't be timed out). */
+export function isAdministratorClient(community: Pick<Community, "members" | "roles">, userId: string): boolean {
+  const member = community.members.find((m) => m.user_id === userId);
+  if (!member) return false;
+  if (member.role === "owner") return true;
+  const held = new Set(member.roleIds);
+  return community.roles.some((r) => (r.everyone || held.has(r._id)) && r.permissions.includes("administrator"));
+}
+
 /** May the viewer give this permission to a role? Only ones they hold themselves. */
 export const canGrantClient = (community: Pick<Community, "permissions">, permission: CommunityPermission) =>
   community.permissions.includes(permission);

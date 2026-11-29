@@ -2,6 +2,7 @@ import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } fro
 import { Box, Button, Dialog, IconButton, Typography, useMediaQuery } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
 import CloseIcon from "@mui/icons-material/Close";
+import TimerOffOutlinedIcon from "@mui/icons-material/TimerOffOutlined";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useSnackbar } from "notistack";
 import type { ChatAttachment, ChatConversation } from "@shared/chat";
@@ -72,6 +73,8 @@ interface ChatPaneProps {
   emptyDescription: string;
   /** The wait between my messages here, in seconds. 0 where there is none, or I don't have to wait. */
   slowmodeSeconds?: number;
+  /** Why I can't post here right now (a timeout), shown in place of the composer. */
+  blockedNotice?: string;
 }
 
 /**
@@ -96,6 +99,7 @@ export default function ChatPane({
   communityId,
   emptyDescription,
   slowmodeSeconds = 0,
+  blockedNotice,
 }: ChatPaneProps) {
   const { user } = useAuth();
   const { enqueueSnackbar } = useSnackbar();
@@ -352,7 +356,7 @@ export default function ChatPane({
         conversation={conversation}
         layout={layout}
         customEmoji={customEmoji}
-        canPost={canPost}
+        canPost={canPost && !blockedNotice}
         canPingAll={canPingAll}
         canModerate={canModerate}
         senderMeta={senderMeta}
@@ -445,7 +449,26 @@ export default function ChatPane({
           />
         )}
 
-        {canPost ? (
+        {blockedNotice ? (
+          <Box
+            role="status"
+            sx={{
+              flexShrink: 0,
+              px: 2.5,
+              py: 2,
+              borderTop: 1,
+              borderColor: "divider",
+              display: "flex",
+              alignItems: "center",
+              gap: 1,
+            }}
+          >
+            <TimerOffOutlinedIcon fontSize="small" sx={{ color: "warning.main" }} aria-hidden />
+            <Typography variant="body2" color="text.secondary">
+              {blockedNotice}
+            </Typography>
+          </Box>
+        ) : canPost ? (
           <Composer
             conversationId={conversationId}
             title={title}

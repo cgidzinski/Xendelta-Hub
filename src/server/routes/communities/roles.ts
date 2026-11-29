@@ -155,6 +155,7 @@ export function registerRoleRoutes(app: Application) {
           role: m.role,
           joinedAt: m.joinedAt,
           nickname: m.nickname,
+          timeoutUntil: m.timeoutUntil,
           roleIds: (m.roleIds ?? []).filter((id) => id !== roleId),
         })),
       );
@@ -210,6 +211,7 @@ export function registerRoleRoutes(app: Application) {
           role: m.role,
           joinedAt: m.joinedAt,
           nickname: m.nickname,
+          timeoutUntil: m.timeoutUntil,
           roleIds: m.user_id === target.user_id ? wanted : m.roleIds,
         })),
       );

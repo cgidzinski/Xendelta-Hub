@@ -33,6 +33,7 @@ export const COMMUNITY_PERMISSIONS = [
   "invite",
   "kickMembers",
   "banMembers",
+  "timeoutMembers",
   "manageEmoji",
   "manageNicknames",
   "manageChannels",
@@ -51,6 +52,7 @@ const COMMUNITY_WIDE: readonly CommunityPermission[] = [
   "manageNicknames",
   "administrator",
   "banMembers",
+  "timeoutMembers",
 ];
 
 /** The permissions a channel can allow or deny for a role. Running the community itself is never a channel matter. */
@@ -89,6 +91,8 @@ export interface CommunityMember {
   joinedAt: string;
   /** What they go by in this community, if they set a name of their own here. */
   nickname?: string;
+  /** While set and in the future, the person is timed out: they can read but not post, react or talk in voice. */
+  timeoutUntil?: string | null;
 }
 
 /** A channel's allow/deny list for one role: the way a channel is made private or read-only. */
@@ -150,6 +154,29 @@ export interface CommunityChannel {
   /** What the person asking may do in this channel: the community's permissions changed by the overrides. */
   permissions: CommunityPermission[];
   createdAt: string;
+}
+
+/** The shortest and longest timeout, in seconds. */
+export const COMMUNITY_TIMEOUT_MIN_SECONDS = 60;
+export const COMMUNITY_TIMEOUT_MAX_SECONDS = 7 * 24 * 60 * 60;
+/** The timeouts offered when timing someone out. */
+export const TIMEOUT_OPTIONS = [
+  { seconds: 60, label: "60 seconds" },
+  { seconds: 5 * 60, label: "5 minutes" },
+  { seconds: 10 * 60, label: "10 minutes" },
+  { seconds: 60 * 60, label: "1 hour" },
+  { seconds: 24 * 60 * 60, label: "1 day" },
+  { seconds: 7 * 24 * 60 * 60, label: "1 week" },
+] as const;
+
+/** "5 minutes", "2 hours", "3 days": how long is left of a timeout, rounded up so it never reads as nothing. */
+export function timeoutLeftText(ms: number): string {
+  const unit = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const minutes = Math.max(1, Math.ceil(ms / 60_000));
+  if (minutes < 60) return unit(minutes, "minute");
+  const hours = Math.ceil(minutes / 60);
+  if (hours < 24) return unit(hours, "hour");
+  return unit(Math.ceil(hours / 24), "day");
 }
 
 /** The longest reason a ban can carry. */

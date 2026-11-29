@@ -3,6 +3,7 @@ import { Message } from "../../models/message";
 import { authenticateToken } from "../../middleware/auth";
 import { audienceOf } from "../../chat/access";
 import { blockedInDirectChat, canDeleteChatMessage, canPostChat } from "../../chat/policy";
+import { assertNotTimedOut } from "../../chat/timeout";
 import { appendMessage, loadChatContext, publishMessage, serializeMessage } from "../../chat/service";
 import { claimSlowmodeTurn } from "../../chat/slowmode";
 import { realtime } from "../../realtime";
@@ -53,6 +54,7 @@ export function registerPollRoutes(app: Application) {
     async (req: Request, res: Response) => {
       const me = callerId(req);
       const context = await loadChatContext(req.params.conversationId as string, me);
+      assertNotTimedOut(context.access, me);
       if (!canPostChat(context.access, me)) throw new AppError(403, "You can't post here");
       if (await blockedInDirectChat(context.chat, me)) throw new AppError(403, "You can't message them");
       const input = createPollSchema.parse(req.body);
@@ -81,6 +83,7 @@ export function registerPollRoutes(app: Application) {
     async (req: Request, res: Response) => {
       const me = callerId(req);
       const context = await loadChatContext(req.params.conversationId as string, me);
+      assertNotTimedOut(context.access, me);
       if (!canPostChat(context.access, me)) throw new AppError(403, "You can't vote here");
       const poll = await loadPoll(context.chat._id, req.params.seq as string);
       if (closedNow(poll)) throw new AppError(409, "This poll has closed");

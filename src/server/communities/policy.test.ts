@@ -6,6 +6,7 @@ import {
   channelPermissions,
   hasPermission,
   isCommunityAdministrator,
+  timedOutUntil,
   isCommunityMember,
   isCommunityOwner,
   communityPermissions,
@@ -146,6 +147,37 @@ describe("administrator", () => {
     expect(canManageRole(withAdmin, "admin", admin)).toBe(false);
     expect(canManageRole(withAdmin, "admin", manager)).toBe(false);
     expect(canManageRole(withAdmin, "owner", admin)).toBe(true);
+  });
+});
+
+describe("timeouts", () => {
+  const later = new Date(Date.now() + 60_000);
+  const timedOut: CommunityLike = {
+    members: [
+      { user_id: "owner", role: "owner", roleIds: [], timeoutUntil: later },
+      { user_id: "out", role: "member", roleIds: [], timeoutUntil: later },
+      { user_id: "over", role: "member", roleIds: [], timeoutUntil: new Date(Date.now() - 1) },
+      { user_id: "admin", role: "member", roleIds: ["r-admin"], timeoutUntil: later },
+    ],
+    roles: [
+      { _id: "r-everyone", everyone: true, position: 0, permissions: ["readMessages", "sendMessages"] },
+      { _id: "r-admin", position: 1, permissions: ["administrator"] },
+    ],
+  };
+  const channel = { chat: { members: [] }, community: timedOut };
+
+  it("someone timed out can read but not post until it ends", () => {
+    expect(timedOutUntil(timedOut, "out")).toEqual(later);
+    expect(canReadChat(channel, "out")).toBe(true);
+    expect(canPostChat(channel, "out")).toBe(false);
+    expect(timedOutUntil(timedOut, "over")).toBeNull();
+    expect(canPostChat(channel, "over")).toBe(true);
+  });
+
+  it("never applies to the owner or an administrator", () => {
+    expect(timedOutUntil(timedOut, "owner")).toBeNull();
+    expect(timedOutUntil(timedOut, "admin")).toBeNull();
+    expect(canPostChat(channel, "admin")).toBe(true);
   });
 });
 

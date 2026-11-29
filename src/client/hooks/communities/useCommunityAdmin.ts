@@ -159,6 +159,18 @@ export function useCommunityAdmin(communityId: string) {
     mutationFn: (userId: string) => api.delete<unknown>(`${base}/bans/${userId}`),
     onSuccess: refresh,
   });
+  /** Time someone out for a number of seconds, or end it early. */
+  const timeout = useMutation({
+    mutationFn: async (input: { userId: string; seconds: number }) =>
+      (await api.put<{ community: Community }>(`${base}/members/${input.userId}/timeout`, { seconds: input.seconds }))
+        .community,
+    onSuccess: setCommunity,
+  });
+  const endTimeout = useMutation({
+    mutationFn: async (userId: string) =>
+      (await api.delete<{ community: Community }>(`${base}/members/${userId}/timeout`)).community,
+    onSuccess: setCommunity,
+  });
   const invite = useMutation({
     mutationFn: (userIds: string[]) => api.post<{ invited: number }>(`${base}/invites`, { userIds }),
     onSuccess: refresh,
@@ -185,6 +197,8 @@ export function useCommunityAdmin(communityId: string) {
     makeOwner,
     ban,
     unban,
+    timeout,
+    endTimeout,
     invite,
     cancelInvite,
   };

@@ -46,6 +46,7 @@ import { CHAT_MAX_PINS, CHAT_REACTIONS_PER_MESSAGE, CHAT_MAX_EDIT_HISTORY } from
 import { customIdOfReaction } from "@shared/emoji";
 import { plainMessageText } from "@shared/messageText";
 import { claimSlowmodeTurn } from "../../chat/slowmode";
+import { assertNotTimedOut } from "../../chat/timeout";
 import { CustomEmojiModel } from "../../models/customEmoji";
 import { SavedMessage } from "../../models/savedMessage";
 
@@ -135,6 +136,7 @@ export function registerMessageRoutes(app: Application) {
       const me = callerId(req);
       const context = await loadChatContext(req.params.conversationId as string, me);
       const { chat } = context;
+      assertNotTimedOut(context.access, me);
       if (!canPostChat(context.access, me)) throw new AppError(403, "You can't post here");
       if (await blockedInDirectChat(chat, me)) throw new AppError(403, "You can't message them");
       const { clientId, body, replyTo, threadRoot, attachmentIds, gif, voice } = sendChatMessageSchema.parse(req.body);
@@ -411,6 +413,7 @@ export function registerMessageRoutes(app: Application) {
       const context = await loadChatContext(req.params.conversationId as string, me);
       const { chat } = context;
       const message = await loadMessage(chat._id, req.params.seq as string);
+      assertNotTimedOut(context.access, me);
       if (!canPostChat(context.access, me)) throw new AppError(403, "You can't react here");
       if (message.kind !== "text" || message.deletedAt) throw new AppError(400, "You can't react to that message");
 

@@ -11,7 +11,7 @@
 import type { ChatRole } from "@shared/chat";
 import type { ChannelOverride, CommunityPermission } from "@shared/communities";
 import { can, isBlockedBetween } from "../social/policy";
-import { hasPermission, type CommunityLike } from "../communities/policy";
+import { hasPermission, timedOutUntil, type CommunityLike } from "../communities/policy";
 
 export interface ChatMemberLike {
   user_id: string;
@@ -76,9 +76,16 @@ function allowed(access: ChatAccess, userId: string, permission: CommunityPermis
 /** May see the chat and read its messages. */
 export const canReadChat = (access: ChatAccess, userId: string) => allowed(access, userId, "readMessages");
 
-/** May send messages, and react, in the chat. Needs read as well: you can't post where you can't see. */
+/** When the person's timeout in this chat's community ends, if they are timed out; null otherwise (and outside one). */
+export const chatTimeoutUntil = (access: ChatAccess, userId: string): Date | null =>
+  access.community ? timedOutUntil(access.community, userId) : null;
+
+/**
+ * May send messages, and react, in the chat (and talk in a voice channel). Needs read as well: you can't post where you
+ * can't see. Someone timed out in the community can read but not post.
+ */
 export const canPostChat = (access: ChatAccess, userId: string) =>
-  canReadChat(access, userId) && allowed(access, userId, "sendMessages");
+  canReadChat(access, userId) && allowed(access, userId, "sendMessages") && !chatTimeoutUntil(access, userId);
 
 /**
  * May do the managing `permission` stands for in the chat (delete others' messages, pin, mention everyone...). In a

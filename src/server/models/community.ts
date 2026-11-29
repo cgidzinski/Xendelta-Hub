@@ -24,6 +24,8 @@ const communityMemberSchema = new Schema(
     joinedAt: { type: Date, default: Date.now },
     // The name they go by in this community (shared/communities.ts COMMUNITY_NICKNAME_MAX). Absent: their own name.
     nickname: { type: String, maxlength: COMMUNITY_NICKNAME_MAX },
+    // A timeout: until then the member can read but not post, react or talk in voice (communities/policy.ts).
+    timeoutUntil: { type: Date, default: null },
   },
   { _id: false },
 );

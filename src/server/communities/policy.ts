@@ -25,6 +25,7 @@ export interface CommunityMemberLike {
   user_id: string;
   role?: string | null;
   roleIds?: readonly string[] | null;
+  timeoutUntil?: Date | null;
 }
 export interface CommunityLike {
   members: readonly CommunityMemberLike[];
@@ -133,6 +134,16 @@ export function canModerateMember(community: CommunityLike, actor: string, targe
   if (actor === target || isCommunityOwner(community, target)) return false;
   if (isCommunityOwner(community, actor)) return true;
   return rankOf(community, target) < rankOf(community, actor);
+}
+
+/**
+ * When the person's timeout ends, if they are timed out now; null otherwise. The owner and administrators are never
+ * timed out (they can't be given one, and one left over from before they had the role no longer applies).
+ */
+export function timedOutUntil(community: CommunityLike, userId: string, now = Date.now()): Date | null {
+  const until = memberOf(community, userId)?.timeoutUntil;
+  if (!until || until.getTime() <= now || isCommunityAdministrator(community, userId)) return null;
+  return until;
 }
 
 /** May the person give these permissions to a role? Only ones they hold themselves (the owner holds all). */

@@ -41,6 +41,7 @@ export function serializeCommunity(
       roleIds: [...(m.roleIds ?? [])],
       joinedAt: iso(m.joinedAt),
       ...(m.nickname ? { nickname: m.nickname } : {}),
+      timeoutUntil: m.timeoutUntil && m.timeoutUntil.getTime() > Date.now() ? m.timeoutUntil.toISOString() : null,
     })),
     people: community.members.map((m) => people.get(m.user_id)).filter((p): p is ChatPerson => !!p),
     roles: [...community.roles]

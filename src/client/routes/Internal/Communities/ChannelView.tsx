@@ -13,6 +13,8 @@ import { channelConversation } from "../../../utils/communityChat";
 import VoiceRoom from "./VoiceRoom";
 import ChatPane from "../Messages/components/ChatPane";
 import { senderMetaFor } from "./communityUi";
+import { useMyTimeout } from "../../../hooks/communities/useMyTimeout";
+import { timeoutEndText } from "../../../utils/timeout";
 
 interface ChannelViewProps {
   community: Community;
@@ -39,6 +41,7 @@ export default function ChannelView({
   const { user } = useAuth();
   const conversation = useMemo(() => channelConversation(community, channel, user.id), [community, channel, user.id]);
   const people = community.members.length;
+  const timeout = useMyTimeout(community, user.id);
 
   const header = ({
     typingNames,
@@ -136,6 +139,7 @@ export default function ChannelView({
         otherUnread={otherUnread}
         membersOpen={membersOpen}
         onToggleMembers={onToggleMembers}
+        timeoutEnd={timeout}
       />
     );
   }
@@ -153,6 +157,11 @@ export default function ChannelView({
       canPin={channel.permissions.includes("pinMessages")}
       canPingAll={channel.permissions.includes("mentionEveryone")}
       slowmodeSeconds={channel.permissions.includes("manageMessages") ? 0 : channel.slowmodeSeconds}
+      blockedNotice={
+        timeout
+          ? `You're timed out until ${timeoutEndText(timeout)}. You can read, but not send messages or react.`
+          : undefined
+      }
       emojiScope={{ type: "community", id: community._id }}
       communityId={community._id}
       emptyDescription={`This is the start of #${channel.name}.`}
