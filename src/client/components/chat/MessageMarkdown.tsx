@@ -1,26 +1,46 @@
 import { memo, useState, type KeyboardEvent } from "react";
 import ReactMarkdown, { defaultUrlTransform } from "react-markdown";
 import remarkGfm from "remark-gfm";
+import { toString } from "mdast-util-to-string";
 import { Box, Link } from "@mui/material";
 import type { SxProps, Theme } from "@mui/material";
 import type { CustomEmoji } from "@shared/emoji";
 import { CustomEmojiImage } from "../emoji/EmojiText";
+import CodeText from "./CodeText";
+import MaskedLink from "./MaskedLink";
 import {
   EMOJI_SCHEME,
   MENTION_SCHEME,
   SPOILER_SCHEME,
   emojiIdFromHref,
+  isMaskedLink,
   isSpoilerHref,
   mentionFromHref,
   prepareMarkdown,
   type MentionContext,
 } from "./markdownPrep";
 
-// A chat message's Markdown: bold, italic, strikethrough, code, quotes, lists, links, and ||spoilers||. It is drawn as
-// React elements, never as an HTML string, and raw HTML is dropped, so a message can't inject markup or script. Headings,
-// tables and pictures are not part of chat: their words show, and nothing is loaded from another site (a picture would
+// A chat message's Markdown: headings, bold, italic, strikethrough, code, quotes, lists, links, and ||spoilers||. It is
+// drawn as React elements, never as an HTML string, and raw HTML is dropped, so a message can't inject markup or script.
+// Tables and pictures are not part of chat: their words show, and nothing is loaded from another site (a picture would
 // tell that site who is reading). Custom emoji and spoilers are read from links that prepareMarkdown makes.
-const ALLOWED = ["p", "strong", "em", "del", "code", "pre", "blockquote", "a", "br", "ul", "ol", "li"];
+const ALLOWED = [
+  "p",
+  "strong",
+  "em",
+  "del",
+  "code",
+  "pre",
+  "blockquote",
+  "a",
+  "br",
+  "ul",
+  "ol",
+  "li",
+  "h1",
+  "h2",
+  "h3",
+];
 
 const sx: SxProps<Theme> = {
   wordBreak: "break-word",
@@ -28,6 +48,11 @@ const sx: SxProps<Theme> = {
   "& > :first-of-type": { mt: 0 },
   "& > :last-child": { mb: 0 },
   "& p": { m: 0, whiteSpace: "pre-wrap" },
+  // Headings stay close to the size of the words around them: this is a chat, not a page.
+  "& h1, & h2, & h3": { m: 0, mt: 0.75, mb: 0.25, fontWeight: 700, lineHeight: 1.3 },
+  "& h1": { fontSize: "1.4em" },
+  "& h2": { fontSize: "1.2em" },
+  "& h3": { fontSize: "1.05em" },
   "& p + p, & p + pre, & pre + p, & blockquote + p, & p + blockquote": { mt: 0.75 },
   "& ul, & ol": { my: 0.5, pl: 3 },
   "& a": { color: "inherit", textDecoration: "underline" },
@@ -129,7 +154,15 @@ function MessageMarkdownView({
         remarkPlugins={[remarkGfm]}
         urlTransform={urlTransform}
         components={{
-          a: ({ href, children }) => {
+          code: ({ className, children }) => {
+            const language = /language-(\S+)/.exec(className ?? "")?.[1];
+            return language ? (
+              <CodeText language={language} code={String(children).replace(/\n$/, "")} />
+            ) : (
+              <code>{children}</code>
+            );
+          },
+          a: ({ href, children, node }) => {
             const emojiId = emojiIdFromHref(href);
             if (emojiId !== null) {
               const emoji = byId.get(emojiId);
@@ -144,6 +177,7 @@ function MessageMarkdownView({
                   {children}
                 </MentionChip>
               );
+            if (href && isMaskedLink(toString(node), href)) return <MaskedLink href={href}>{children}</MaskedLink>;
             return (
               <Link href={href} target="_blank" rel="noopener noreferrer nofollow" onClick={(e) => e.stopPropagation()}>
                 {children}

@@ -1,5 +1,12 @@
 import { describe, it, expect } from "vitest";
-import { emojiIdFromHref, isSpoilerHref, mentionFromHref, prepareMarkdown, type MentionContext } from "./markdownPrep";
+import {
+  emojiIdFromHref,
+  isMaskedLink,
+  isSpoilerHref,
+  mentionFromHref,
+  prepareMarkdown,
+  type MentionContext,
+} from "./markdownPrep";
 
 const ID = "64b64b64b64b64b64b64b64b";
 
@@ -16,9 +23,13 @@ describe("prepareMarkdown", () => {
       "use `||x||` or [:a_b:](emoji:" + ID + ") then\n```\n||y||\n<:c_d:" + ID + ">\n```",
     );
   });
-  it("keeps a line that starts with # from becoming a heading", () => {
-    expect(prepareMarkdown("# not a heading")).toBe("\\# not a heading");
-    expect(prepareMarkdown("ok\n## also not")).toBe("ok\n\\## also not");
+  it("allows three sizes of heading, and leaves smaller ones as typed", () => {
+    expect(prepareMarkdown("# a heading")).toBe("# a heading");
+    expect(prepareMarkdown("ok\n### small")).toBe("ok\n### small");
+    expect(prepareMarkdown("#### not one")).toBe("\\#### not one");
+    expect(prepareMarkdown("words\n---")).toBe("words\n\\---");
+    expect(prepareMarkdown("> words\n> ===")).toBe("> words\n> \\===");
+    expect(prepareMarkdown("words\n- a list item")).toBe("words\n- a list item");
     expect(prepareMarkdown("#hashtag")).toBe("#hashtag");
   });
   it("leaves ordinary text alone", () => {
@@ -66,5 +77,16 @@ describe("mentions", () => {
   });
   it("leaves code alone", () => {
     expect(prepareMarkdown(`\`<@${SAM}> @everyone\``, context({ everyone: true }))).toBe(`\`<@${SAM}> @everyone\``);
+  });
+});
+
+describe("isMaskedLink", () => {
+  it("is only a link whose words aren't its address", () => {
+    expect(isMaskedLink("my bank", "https://elsewhere.example")).toBe(true);
+    expect(isMaskedLink("https://bank.example", "https://elsewhere.example")).toBe(true);
+    expect(isMaskedLink("https://a.example/", "https://a.example")).toBe(false);
+    expect(isMaskedLink("www.a.example", "http://www.a.example")).toBe(false);
+    expect(isMaskedLink("https://a.example/caf\u00e9", "https://a.example/caf%C3%A9")).toBe(false);
+    expect(isMaskedLink("me@a.example", "mailto:me@a.example")).toBe(false);
   });
 });
