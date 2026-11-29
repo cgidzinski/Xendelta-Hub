@@ -1,6 +1,7 @@
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSnackbar } from "notistack";
+import { useTheme } from "@mui/material/styles";
 import type { CallState, CallTracks, JoinedCall } from "@shared/calls";
 import type { ChatPerson } from "@shared/chat";
 import { api } from "../config/api";
@@ -48,6 +49,15 @@ import {
   type MicChainOptions,
 } from "../utils/micProcessing";
 import { DEFAULT_PTT_KEY, isPttKey, pttAction } from "../utils/pushToTalk";
+import {
+  backgroundSupport,
+  blurAmount,
+  isCameraBackground,
+  isPreset,
+  type CameraBackground,
+} from "../utils/cameraBackground";
+import { loadOwnPicture, paintPreset } from "../utils/backgroundPictures";
+import type { BackgroundEffect, BackgroundLook } from "../utils/backgroundEffect";
 
 export interface RemoteStreams {
   audio?: MediaStream;
@@ -132,6 +142,11 @@ interface CallContextType {
   /** The stronger noise filter (RNNoise) on my microphone, on top of the browser's own. Remembered in this browser. */
   noiseFilter: boolean;
   setNoiseFilter: (on: boolean) => void;
+  /** What goes behind me on camera: nothing, a blur or a picture (utils/cameraBackground). Remembered in this browser. */
+  background: CameraBackground;
+  setBackground: (next: CameraBackground) => void;
+  /** The camera in use (a device id). What is sent may be a processed picture, which has none of its own. */
+  cameraId?: string;
 }
 
 const isString = (v: unknown): v is string => typeof v === "string";
@@ -201,6 +216,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
   // What the others receive from my microphone (for my own speaking ring), and what the meter reads.
   const [sentStream, setSentStream] = useState<MediaStream | null>(null);
   const [micMonitor, setMicMonitor] = useState<MediaStream | null>(null);
+  const [background, storeBackground] = useLocalStorageState("call.background", "off", isCameraBackground);
+  const backgroundRef = useRef(background);
+  // The built-in backgrounds are painted in the theme's colours.
+  const { palette: themePalette } = useTheme();
+  const palette = useRef(themePalette);
+  palette.current = themePalette;
   const setUserAudio = useCallback(
     (userId: string, change: Partial<UserAudio>) => storeUserAudio(withUserAudio(userAudio, userId, change)),
     [storeUserAudio, userAudio],
@@ -231,6 +252,14 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const screenBusy = useRef<symbol | null>(null);
   // The microphone through its volume, gate and push to talk (utils/micChain). Without any of them its own track is sent.
   const chain = useRef<MicChain | undefined>(undefined);
+  // The camera's background (utils/backgroundEffect), loaded the first time a call needs it. `sentVideo` is the camera
+  // track being sent: the camera's own, or the processed one.
+  const effect = useRef<Promise<BackgroundEffect> | null>(null);
+  const effectReady = useRef<BackgroundEffect | null>(null);
+  const effectBroken = useRef(false);
+  const sentVideo = useRef<MediaStreamTrack | null>(null);
+  const videoQueue = useRef<Promise<unknown>>(Promise.resolve());
+  const refreshCameraRef = useRef<() => void>(() => undefined);
 
   const chainOptions = useCallback(
     (): MicChainOptions => ({
@@ -325,6 +354,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
     setSentStream(null);
     setMicMonitor(null);
     closeMicAudio();
+    const fx = effect.current;
+    effect.current = null;
+    effectReady.current = null;
+    effectBroken.current = false;
+    sentVideo.current = null;
+    void fx?.then((f) => f.close()).catch(() => undefined);
     conversation.current = null;
     cameraDevice.current = undefined;
     cameraBusy.current = null;
@@ -473,8 +508,111 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (id) await api.post(`/api/calls/${id}/decline`).catch(() => undefined);
   }, [incoming]);
 
+  /** The background effect, loading it the first time. Rejects if the model can't load. */
+  const loadEffect = useCallback(() => {
+    if (!effect.current) {
+      const loading = import("../utils/backgroundEffect").then(async ({ createBackgroundEffect }) => {
+        const fx = await createBackgroundEffect(() => {
+          if (effectReady.current !== fx) return;
+          effectBroken.current = true;
+          enqueueSnackbar("Your background stopped working, so your camera is sent as it is.", { variant: "warning" });
+          refreshCameraRef.current();
+        });
+        // The call ended while it loaded.
+        if (effect.current !== loading) {
+          fx.close();
+          throw new Error("closed");
+        }
+        effectReady.current = fx;
+        return fx;
+      });
+      effect.current = loading;
+      loading.catch(() => {
+        if (effect.current === loading) effect.current = null;
+      });
+    }
+    return effect.current;
+  }, [enqueueSnackbar]);
+
+  /** What goes behind me, for the background chosen; null to send the camera as it is. */
+  const lookFor = useCallback(async (choice: CameraBackground): Promise<BackgroundLook | null> => {
+    const amount = blurAmount(choice);
+    if (amount !== null) return { kind: "blur", amount };
+    if (isPreset(choice)) return { kind: "image", image: paintPreset(choice, palette.current) };
+    if (choice === "image-own") {
+      const picture = await loadOwnPicture();
+      return picture ? { kind: "image", image: await createImageBitmap(picture) } : null;
+    }
+    return null;
+  }, []);
+
+  /**
+   * The camera track to send for this camera: its own, or with the background chosen. If the background can't be done
+   * (the model won't load) the camera's own is sent and the person is told: the call never breaks for it.
+   */
+  const cameraOut = useCallback(
+    async (raw: MediaStreamTrack): Promise<MediaStreamTrack> => {
+      const choice = backgroundRef.current;
+      if (choice === "off" || effectBroken.current || backgroundSupport() === "unsupported") return raw;
+      try {
+        const look = await lookFor(choice);
+        if (!look) return raw;
+        const loading = loadEffect();
+        const fx = await loading;
+        if (effect.current !== loading || raw.readyState !== "live") return raw;
+        return fx.attach(raw, look);
+      } catch {
+        if (!conversation.current) return raw;
+        effectBroken.current = true;
+        enqueueSnackbar("Couldn't change your background, so your camera is sent as it is.", { variant: "warning" });
+        return raw;
+      }
+    },
+    [enqueueSnackbar, loadEffect, lookFor],
+  );
+
+  /** Stop processing the camera once the processed track is no longer what is sent. */
+  const releaseEffect = useCallback(() => {
+    const fx = effectReady.current;
+    if (fx?.output && fx.output !== sentVideo.current) fx.detach();
+  }, []);
+
+  /** Send the camera with the background chosen now (it changed, or stopped working). One change at a time. */
+  const refreshCamera = useCallback(() => {
+    const run = videoQueue.current.then(async () => {
+      const raw = camera.current?.getVideoTracks()[0];
+      const s = session.current;
+      if (!raw || raw.readyState !== "live" || !s?.has("video") || !sentVideo.current) return;
+      const out = await cameraOut(raw);
+      if (camera.current?.getVideoTracks()[0] !== raw || session.current !== s) return;
+      if (out !== sentVideo.current) {
+        await s.replace("video", out);
+        if (session.current !== s) return;
+        sentVideo.current = out;
+        setLocal((l) => ({ ...l, stream: new MediaStream([...(mic.current?.getTracks() ?? []), out]) }));
+      }
+      releaseEffect();
+    });
+    videoQueue.current = run.catch(() => undefined);
+    return run;
+  }, [cameraOut, releaseEffect]);
+  refreshCameraRef.current = () => void refreshCamera();
+
+  const setBackground = useCallback(
+    (next: CameraBackground) => {
+      backgroundRef.current = next;
+      storeBackground(next);
+      effectBroken.current = false;
+      void refreshCamera();
+    },
+    [refreshCamera, storeBackground],
+  );
+
   const connect = useCallback(
     async (id: string, video: boolean, ticket: symbol) => {
+      // The background (if any) gets ready while the call is joined.
+      const camRaw = camera.current?.getVideoTracks()[0];
+      const camReady = camRaw?.readyState === "live" ? cameraOut(camRaw) : Promise.resolve(camRaw);
       const request = api.post<JoinedCall>(`/api/calls/${id}/join`, { video });
       joinRequest.current = request;
       const joined = await request.finally(() => {
@@ -516,7 +654,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       session.current = s;
 
       const audio = (await onMicQueue(sendable))!;
-      const cam = camera.current?.getVideoTracks()[0];
+      const cam = await camReady;
       const share = screen.current?.getVideoTracks()[0];
       const shareSound = screen.current?.getAudioTracks()[0];
       names.current.audio = newTrackName("audio");
@@ -524,6 +662,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       if (cam?.readyState === "live" && session.current === s) {
         names.current.video = newTrackName("video");
         await s.publish("video", cam, names.current.video, CALL_VIDEO_QUALITIES[quality.current].bitrate);
+        sentVideo.current = cam;
       }
       if (share?.readyState === "live" && session.current === s) {
         names.current.screen = newTrackName("screen");
@@ -563,7 +702,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       setActive((a) => a && { ...a, call: a.call ?? joined.call, connecting: false });
       void sync(queryClient.getQueryData<{ call: CallState | null }>(callKeys.chat(id))?.call ?? joined.call);
     },
-    [onMicQueue, queryClient, say, sendable, showSent, sync],
+    [cameraOut, onMicQueue, queryClient, say, sendable, showSent, sync],
   );
 
   const join = useCallback(
@@ -597,6 +736,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
               return;
             }
             camera.current = picture;
+            // Start loading the background now, while the call is being joined.
+            if (backgroundRef.current !== "off" && backgroundSupport() !== "unsupported")
+              void loadEffect().catch(() => undefined);
           } catch (e) {
             if (attempt.current !== ticket) return;
             const why = mediaErrorText(e, "camera");
@@ -610,7 +752,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         await leave(true);
       }
     },
-    [connect, enqueueSnackbar, leave],
+    [connect, enqueueSnackbar, leave, loadEffect],
   );
 
   // Let short drops recover naturally. A fresh session reuses the tracks and keeps the user's mute and device choices.
@@ -687,7 +829,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         mic.current = next;
         setLocal((l) => ({
           ...l,
-          stream: new MediaStream([...next.getTracks(), ...(camera.current?.getTracks() ?? [])]),
+          stream: new MediaStream([...next.getTracks(), ...(sentVideo.current ? [sentVideo.current] : [])]),
         }));
         const s = session.current;
         const sent = (await sendable())!;
@@ -821,24 +963,29 @@ export function CallProvider({ children }: { children: ReactNode }) {
           video: { ...callCameraConstraints(quality.current), deviceId: { exact: deviceId } },
         });
         if (session.current !== s || !camera.current) return;
-        await s.replace("video", next.getVideoTracks()[0]);
+        // With a background, the processed track stays the same and only what feeds it changes.
+        const out = await cameraOut(next.getVideoTracks()[0]);
+        if (session.current !== s || !camera.current) return;
+        await s.replace("video", out);
         if (session.current !== s || !camera.current) return;
         camera.current.getTracks().forEach((t) => t.stop());
         camera.current = next;
         cameraDevice.current = deviceId;
+        sentVideo.current = out;
         next = undefined;
-        setLocal((l) => ({
-          ...l,
-          stream: new MediaStream([...(mic.current?.getTracks() ?? []), ...(camera.current?.getTracks() ?? [])]),
-        }));
+        setLocal((l) => ({ ...l, stream: new MediaStream([...(mic.current?.getTracks() ?? []), out]) }));
       } catch (e) {
         if (session.current === s)
           enqueueSnackbar(errorText(e, "Couldn't switch to that device", "camera"), { variant: "error" });
       } finally {
-        next?.getTracks().forEach((track) => track.stop());
+        if (next) {
+          next.getTracks().forEach((track) => track.stop());
+          // Put the background back on the camera still in use.
+          refreshCameraRef.current();
+        }
       }
     },
-    [enqueueSnackbar, reopenMic],
+    [cameraOut, enqueueSnackbar, reopenMic],
   );
 
   /** Set my microphone and hearing, and tell the others. */
@@ -868,6 +1015,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       if (camera.current) {
         camera.current.getTracks().forEach((track) => track.stop());
         camera.current = null;
+        sentVideo.current = null;
+        releaseEffect();
         setCameraOn(false);
         setLocal((l) => ({ ...l, stream: new MediaStream(mic.current?.getTracks() ?? []) }));
         await s.replace("video", null);
@@ -878,7 +1027,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
         video: { ...callCameraConstraints(quality.current), deviceId: cameraDevice.current },
       });
       if (session.current !== s) return;
-      const track = next.getVideoTracks()[0];
+      const track = await cameraOut(next.getVideoTracks()[0]);
+      if (session.current !== s) return;
       if (s.has("video")) await s.replace("video", track);
       else {
         const name = newTrackName("video");
@@ -887,6 +1037,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       }
       if (session.current !== s) return;
       camera.current = next;
+      sentVideo.current = track;
       next = undefined;
       setCameraOn(true);
       setLocal((l) => ({ ...l, stream: new MediaStream([...(mic.current?.getTracks() ?? []), track]) }));
@@ -897,8 +1048,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
     } finally {
       if (cameraBusy.current === ticket) cameraBusy.current = null;
       next?.getTracks().forEach((track) => track.stop());
+      releaseEffect();
     }
-  }, [enqueueSnackbar, say]);
+    // The background may have been changed while the camera was starting.
+    void refreshCamera();
+  }, [cameraOut, enqueueSnackbar, refreshCamera, releaseEffect, say]);
 
   const stopScreen = useCallback(
     async (source: MediaStream) => {
@@ -1018,6 +1172,9 @@ export function CallProvider({ children }: { children: ReactNode }) {
       micMonitor,
       noiseFilter,
       setNoiseFilter,
+      background,
+      setBackground,
+      cameraId: local.stream ? camera.current?.getVideoTracks()[0]?.getSettings().deviceId : undefined,
     }),
     [
       status.data,
@@ -1066,6 +1223,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       micMonitor,
       noiseFilter,
       setNoiseFilter,
+      background,
+      setBackground,
     ],
   );
   return <CallContext.Provider value={value}>{children}</CallContext.Provider>;

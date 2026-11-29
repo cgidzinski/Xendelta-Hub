@@ -48,6 +48,7 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       "Chat one to one or in groups, with photos, files, replies and reactions.",
       "Mention someone with @ so they are told even if they muted the chat, and see which channels name you.",
       "Start a voice or video call in a chat or group. Share your screen, choose your microphone, speaker and camera, or lower camera quality to save data.",
+      "Blur the room behind you on camera, or put a plain background or a picture of your own there instead.",
       "Add voice channels to a community: drop in to talk (with video or a shared screen), see who is there, and keep talking while you browse the app.",
       "Choose how many people fit in a voice channel at once, and how clear it sounds.",
       "Deafen yourself in a call with one button, which silences everyone and turns your microphone off.",
@@ -114,6 +115,10 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       },
       {
         text: "Try the phone or camera button at the top of a chat to call someone. Minimise the call to keep using the app.",
+        link: "/internal/messages",
+      },
+      {
+        text: "In a call, open the settings button and choose Background to blur the room behind you or show a picture instead.",
         link: "/internal/messages",
       },
       {

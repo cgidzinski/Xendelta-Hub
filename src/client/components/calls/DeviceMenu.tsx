@@ -27,6 +27,8 @@ import { RADIUS } from "../../theme";
 import { useCall } from "../../contexts/CallContext";
 import { canUseAsPttKey, hasKeyboard, keyLabel } from "../../utils/pushToTalk";
 import type { InputMode } from "../../utils/micProcessing";
+import { BACKGROUND_LABELS } from "../../utils/cameraBackground";
+import BackgroundDialog from "./BackgroundDialog";
 
 const PROCESSING: Array<[keyof AudioProcessing, string]> = [
   ["noiseSuppression", "Noise suppression"],
@@ -46,12 +48,15 @@ export default function DeviceMenu() {
   const { inputVolume, setInputVolume, outputVolume, setOutputVolume, muted, screenSound, setScreenSound } = useCall();
   const { inputMode, setInputMode, sensitivity, setSensitivity, pttKey, setPttKey } = useCall();
   const { noiseFilter, setNoiseFilter } = useCall();
+  const { background, cameraId } = useCall();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
+  const [backgroundOpen, setBackgroundOpen] = useState(false);
   const keyboard = hasKeyboard();
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const chosen = {
     audio: local.stream?.getAudioTracks()[0]?.getSettings().deviceId,
-    video: local.stream?.getVideoTracks()[0]?.getSettings().deviceId,
+    // The camera's own id: with a background, the picture sent is a processed one without an id.
+    video: cameraId,
   };
 
   useEffect(() => {
@@ -188,6 +193,14 @@ export default function DeviceMenu() {
           </MenuItem>
         ))}
         {!cameraOn && cameras.length > 0 && <MenuItem disabled>Turn the camera on to switch it</MenuItem>}
+        <MenuItem
+          onClick={() => {
+            setAnchor(null);
+            setBackgroundOpen(true);
+          }}
+        >
+          <ListItemText secondary={BACKGROUND_LABELS[background]}>Background</ListItemText>
+        </MenuItem>
         {canShareScreenSound() && <ListSubheader>Screen sharing</ListSubheader>}
         {canShareScreenSound() && (
           <MenuItem role="menuitemcheckbox" aria-checked={screenSound} onClick={() => setScreenSound(!screenSound)}>
@@ -211,6 +224,7 @@ export default function DeviceMenu() {
           </MenuItem>
         ))}
       </Menu>
+      <BackgroundDialog open={backgroundOpen} onClose={() => setBackgroundOpen(false)} />
     </>
   );
 }
