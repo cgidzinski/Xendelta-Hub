@@ -382,6 +382,24 @@ describe("voice channels", () => {
     return { communityId: community._id as string, channelId: channel._id as string };
   };
 
+  it("shows people in a voice channel by their nickname in its community", async () => {
+    const [a, b] = [await createUser(), await createUser()];
+    const { communityId, channelId } = await lounge(a, [b]);
+    const set = await request(t.app)
+      .put(`/api/communities/${communityId}/members/${id(b)}/nickname`)
+      .set(as(b))
+      .send({ nickname: "Sunny" });
+    expect(set.status).toBe(200);
+    expect((await join(a, channelId)).status).toBe(200);
+    const joined = await join(b, channelId);
+    const nameIn = (people: Array<{ _id: string; username: string }>, who: U) =>
+      people.find((p) => p._id === id(who))?.username;
+    expect(nameIn(joined.body.data.people, b)).toBe("Sunny");
+    const state = await request(t.app).get(`/api/calls/${channelId}`).set(as(a));
+    expect(nameIn(state.body.data.people, b)).toBe("Sunny");
+    expect(nameIn(state.body.data.people, a)).toBe(a.user.username);
+  });
+
   it("someone timed out is taken out of the voice channel and can't join until the timeout ends", async () => {
     const [a, b] = [await createUser(), await createUser()];
     const { communityId, channelId } = await lounge(a, [b]);

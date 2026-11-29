@@ -1,6 +1,7 @@
 import type { Application, Request, Response } from "express";
 import { authenticateToken } from "../../middleware/auth";
 import { loadChatContext, loadPeople } from "../../chat/service";
+import type { ChatContext } from "../../chat/access";
 import { blockedInDirectChat, canPostChat } from "../../chat/policy";
 import { assertNotTimedOut } from "../../chat/timeout";
 import { SocketManager } from "../../infrastructure/SocketManager";
@@ -50,6 +51,17 @@ async function inCall(req: Request) {
   return { me, context, mine };
 }
 
+/** The people in a call, by the names they go by there: in a voice channel, their nickname in its community. */
+async function callPeople(context: ChatContext, userIds: string[]) {
+  const people = [...(await loadPeople(userIds)).values()];
+  const members = context.community?.members;
+  if (!members) return people;
+  return people.map((p) => {
+    const nickname = members.find((m) => m.user_id === p._id)?.nickname;
+    return nickname ? { ...p, username: nickname } : p;
+  });
+}
+
 module.exports = function (app: Application) {
   const socket = SocketManager.getInstance();
   const disconnectTimers = new Map<string, ReturnType<typeof setTimeout>>();
@@ -83,8 +95,13 @@ module.exports = function (app: Application) {
     async (req: Request, res: Response) => {
       const context = await loadChatContext(req.params.conversationId as string, callerId(req));
       const call = callRegistry.state(String(context.chat._id));
-      const people = await loadPeople((call?.participants ?? []).map((p) => p.userId));
-      ok(res, { call, people: [...people.values()] });
+      ok(res, {
+        call,
+        people: await callPeople(
+          context,
+          (call?.participants ?? []).map((p) => p.userId),
+        ),
+      });
     },
   );
 
@@ -145,7 +162,10 @@ module.exports = function (app: Application) {
       const call = callRegistry.state(conversationId)!;
       const body: JoinedCall = {
         sessionId,
-        people: [...(await loadPeople(call.participants.map((p) => p.userId))).values()],
+        people: await callPeople(
+          context,
+          call.participants.map((p) => p.userId),
+        ),
         iceServers: await iceServers(),
         call,
       };
