@@ -31,6 +31,8 @@ Sub-apps with a left sidebar (XenDrive, XenNote) spread `railPanelSx`, `railItem
 - Cards are outlined, never raised. Do not pass `elevation` to `Paper`/`Card`; menus and snackbars keep theirs.
 - One page title per page, via `PageHeader` (h5, `component="h1"`).
 - Pick radii from `RADIUS`; do not invent values.
+- Fonts: Roboto ships with the app. Use `FONT_SANS` / `FONT_MONO` from `theme/index.ts`, never a hand-written
+  `fontFamily` or a bare `monospace` (`theme/fonts.test.ts` fails on one).
 - Contrast: text 4.5:1 and control edges 3:1 in both themes (`theme/contrast.test.ts`). `text.disabled` is content
   here (section labels, empty-state icons), so it passes 4.5:1 too. `divider` is decorative: never a control's only edge.
 - Use `EmptyState` when a list is empty and a skeleton when the final shape is known.

@@ -2,6 +2,10 @@ import { useEffect, useMemo } from "react";
 import type { ReactNode } from "react";
 import { ThemeProvider } from "@mui/material/styles";
 import CssBaseline from "@mui/material/CssBaseline";
+// Roboto, self-hosted (FONT_SANS in ./index). Each subset is its own file behind a unicode-range, so a browser
+// downloads only the alphabets a page uses.
+import "@fontsource-variable/roboto/wght.css";
+import "@fontsource-variable/roboto/wght-italic.css";
 import useMediaQuery from "@mui/material/useMediaQuery";
 import { createAppTheme } from "./index";
 import type { ThemeMode } from "./index";

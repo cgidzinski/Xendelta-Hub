@@ -1,8 +1,8 @@
 import { describe, it, expect } from "vitest";
-import { readFileSync } from "node:fs";
+import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decomposeColor } from "@mui/material/styles";
-import { createAppTheme, GEM_COLOR, PAGE_MAX_WIDTH, RADIUS, type ThemeMode } from "./index";
+import { createAppTheme, FONT_MONO, FONT_SANS, GEM_COLOR, PAGE_MAX_WIDTH, RADIUS, type ThemeMode } from "./index";
 import { CHART_COLORS } from "../components/ui/chartColors";
 
 // docs/design-system/tokens.json is the design system people mock new screens from. The theme is the source of
@@ -13,6 +13,7 @@ interface Token {
   value: string | Record<string, string>;
 }
 interface Tokens {
+  type: { families: Record<string, string>; fonts: { file: string }[] };
   color: { tokens: Token[] };
   radius: { tokens: Token[] };
   pageWidth: { tokens: Token[] };
@@ -82,6 +83,13 @@ describe("design system tokens match the shared constants", () => {
     for (const [key, units] of Object.entries(RADIUS)) {
       const px = key === "pill" ? `${units}px` : `${units * 4}px`;
       expect(radius.get(`radius-${key}`)?.value, key).toBe(px);
+    }
+  });
+
+  it("font stacks, and the font files they list exist", () => {
+    expect(tokens.type.families).toEqual({ sans: FONT_SANS, mono: FONT_MONO });
+    for (const font of tokens.type.fonts) {
+      expect(existsSync(join(__dirname, "../../../docs/design-system", font.file)), font.file).toBe(true);
     }
   });
 

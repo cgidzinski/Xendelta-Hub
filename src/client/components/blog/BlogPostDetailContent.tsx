@@ -8,6 +8,7 @@ import { BlogPost } from "../../types/BlogPost";
 import LoadingSpinner from "../LoadingSpinner";
 import ErrorDisplay from "../ErrorDisplay";
 import UserName from "../user/UserName";
+import { FONT_MONO } from "../../theme";
 
 const markdownStyles = {
   "& p": {
@@ -34,7 +35,7 @@ const markdownStyles = {
     backgroundColor: "action.selected",
     padding: "2px 6px",
     borderRadius: 1,
-    fontFamily: "monospace",
+    fontFamily: FONT_MONO,
   },
   "& pre": {
     backgroundColor: "background.default",

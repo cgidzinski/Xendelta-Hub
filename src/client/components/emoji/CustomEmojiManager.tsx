@@ -14,6 +14,7 @@ import { emojiOfScope, useCustomEmoji, useEmojiActions } from "../../hooks/emoji
 import { useConfirm } from "../ui/ConfirmProvider";
 import ResponsiveDialog from "../ui/ResponsiveDialog";
 import AddEmojiDialog from "./AddEmojiDialog";
+import { FONT_MONO } from "../../theme";
 
 interface Props {
   scope: CustomEmojiScope;
@@ -87,7 +88,7 @@ export default function CustomEmojiManager({ scope, canAdd, canChange }: Props) 
           {mine.map((e) => (
             <Box key={e._id} sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 0.75 }}>
               <img src={e.url} alt="" width={32} height={32} style={{ objectFit: "contain", flexShrink: 0 }} />
-              <Typography noWrap sx={{ flex: 1, minWidth: 0, fontFamily: "monospace" }}>
+              <Typography noWrap sx={{ flex: 1, minWidth: 0, fontFamily: FONT_MONO }}>
                 :{e.name}:
               </Typography>
               {canChange(e.createdBy) && (

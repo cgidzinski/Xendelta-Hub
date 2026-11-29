@@ -18,6 +18,17 @@ export const RADIUS = { sm: 1, md: 1.5, lg: 2, xl: 2.5, pill: 999 } as const;
 /** Page widths. `lg` is the default; `md` suits single-column forms, settings and detail pages. */
 export const PAGE_MAX_WIDTH = { default: "lg", narrow: "md", wide: "xl" } as const;
 
+/**
+ * The app's typeface. Roboto ships with the app (@fontsource-variable/roboto, loaded in AppThemeProvider) so it is
+ * the same on every device; before that, MUI asked for a Roboto that most systems don't have and people got
+ * Helvetica or Arial. The variable font also has the 600 weight the headings use, which static Roboto lacks.
+ */
+export const FONT_SANS = '"Roboto Variable", "Roboto", "Helvetica", "Arial", sans-serif';
+
+/** Code, keys, file contents. A bare `monospace` falls back to Courier on many systems; use this instead. */
+export const FONT_MONO =
+  'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", "Roboto Mono", "Courier New", monospace';
+
 /** Cyan used for the gem currency icon. */
 export const GEM_COLOR = "#26C6DA";
 
@@ -92,6 +103,7 @@ export function createAppTheme(mode: ThemeMode): Theme {
     },
 
     typography: {
+      fontFamily: FONT_SANS,
       // Headings only. Body sizes stay at MUI's defaults: the app has a lot of dense
       // tabular content that is already tuned against them.
       h4: { fontWeight: 600, letterSpacing: "-0.01em" },
@@ -103,6 +115,10 @@ export function createAppTheme(mode: ThemeMode): Theme {
     },
 
     components: {
+      // Raw <code>/<pre> (markdown, file previews) use the code font instead of the browser's Courier default.
+      MuiCssBaseline: {
+        styleOverrides: { "code, kbd, pre, samp": { fontFamily: FONT_MONO } },
+      },
       // Cards are flat and outlined everywhere in this app. Making that the default is
       // what lets pages stop repeating the same three lines of sx.
       MuiCard: {

@@ -5,6 +5,7 @@ import ReactMarkdown from "react-markdown";
 import remarkGfm from "remark-gfm";
 import { fileKindOf } from "../lib/fileKind";
 import FileTypeIcon from "./FileTypeIcon";
+import { FONT_MONO } from "../../../../theme";
 
 export interface TextPreviewResult {
   text: string;
@@ -27,7 +28,7 @@ interface FilePreviewProps {
   onOpenOriginal?: () => void;
 }
 
-const mono = { whiteSpace: "pre-wrap", fontFamily: "monospace", fontSize: "0.85rem", m: 0 } as const;
+const mono = { whiteSpace: "pre-wrap", fontFamily: FONT_MONO, fontSize: "0.85rem", m: 0 } as const;
 
 /** A text file, shown as code, rendered Markdown, or a table (CSV), whatever its kind is. */
 function TextPreview({ mimeType, result }: { mimeType: string; result: TextPreviewResult }) {

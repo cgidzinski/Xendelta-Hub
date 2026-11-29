@@ -4,6 +4,7 @@ import remarkGfm from "remark-gfm";
 import { Box, Link } from "@mui/material";
 import type { SxProps, Theme } from "@mui/material";
 import { remarkWikiLinks, wikiTitleFromHref, WIKI_SCHEME } from "../noteMarkdown";
+import { FONT_MONO } from "../../../../theme";
 
 interface NoteMarkdownProps {
   text: string;
@@ -35,7 +36,7 @@ const markdownSx: SxProps<Theme> = {
   "& ul, & ol": { my: 0.75, pl: 3 },
   "& li": { my: 0.25 },
   "& li > p": { my: 0 },
-  "& code": { bgcolor: "action.hover", px: 0.5, borderRadius: 0.5, fontFamily: "monospace", fontSize: "0.85em" },
+  "& code": { bgcolor: "action.hover", px: 0.5, borderRadius: 0.5, fontFamily: FONT_MONO, fontSize: "0.85em" },
   "& pre": { bgcolor: "action.hover", p: 1, borderRadius: 1, overflowX: "auto", my: 1 },
   "& pre code": { bgcolor: "transparent", p: 0 },
   "& blockquote": { m: 0, my: 1, pl: 1.5, borderLeft: 3, borderColor: "divider", color: "text.secondary" },

@@ -41,8 +41,13 @@ Pick from the radius scale; never invent a value.
 (square when full-screen on a phone) · `radius-pill` badges and status pills.
 
 ### Type
-- One family, MUI's stack: `"Roboto", "Helvetica", "Arial", sans-serif`. The app does **not** bundle Roboto, so most
-  people see Helvetica or Arial. Mockups may load Roboto from Google Fonts; keep the same fallbacks.
+- **Roboto, bundled with the app** (`@fontsource-variable/roboto`, the variable font, so every weight from 100 to
+  900 exists, including the 600 the headings use). It is the same on every device. The stack is `FONT_SANS`:
+  `"Roboto Variable", "Roboto", "Helvetica", "Arial", sans-serif`. Mockups load Roboto (Google Fonts or `fonts/`).
+- **Code** (inline code, API keys, file previews, CSV column names) uses `FONT_MONO`: `ui-monospace, SFMono-Regular,
+  Menlo, Consolas, "Liberation Mono", "Roboto Mono", "Courier New", monospace`. Never a bare `monospace`, which is
+  Courier on many systems. Raw `<code>`, `<pre>`, `<kbd>` and `<samp>` get it from the theme.
+- Never write a `fontFamily` by hand in a page: `theme/fonts.test.ts` fails on it. Use `FONT_SANS` or `FONT_MONO`.
 - **One page title per page**, `page-title` (24px, 700, −0.02em), through `PageHeader`.
 - Headings are 600 weight with slightly tight letter-spacing. Body sizes are MUI's defaults (16px `body1`, 14px
   `body2`) and are tuned for dense tables: don't change them.
@@ -129,7 +134,8 @@ in `primary-light`, or with `brandGradient` (`primary-light` to `primary-dark`) 
 
 ## Not synced
 
-- **Fonts:** the code loads no font files (it relies on the system's Roboto, Helvetica or Arial), so `type.fonts` is empty.
+- **Fonts:** `fonts/` holds Roboto's Latin and Latin Extended files (upright and italic, SIL Open Font License). The app
+  also ships Cyrillic, Greek, Vietnamese and symbol subsets from the same package.
 - **Components:** not built into a live bundle. The table above lists them; the code is in `src/client/components/ui/`.
 - **Not tokenised:** `brandGradient` (a CSS gradient, built from `primary-light` → `primary-dark`) and the
   `rgba(255, 255, 255, 0.8)` light overlay button.

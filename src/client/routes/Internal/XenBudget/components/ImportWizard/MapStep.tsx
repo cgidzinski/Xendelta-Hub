@@ -27,6 +27,7 @@ import type { DateStats } from "./index";
 import { STABLE_CURRENCY_MENU_PROPS } from "../../../../../utils/currencyUtils";
 import { sectionLabelSx } from "../../../../../components/ui/surfaceStyles";
 import { chartColorAt } from "../../../../../components/ui/chartColors";
+import { FONT_MONO } from "../../../../../theme";
 
 interface MapStepProps {
   headers: string[];
@@ -209,7 +210,7 @@ export default function MapStep({
             component="table"
             sx={{
               borderCollapse: "collapse",
-              fontFamily: "monospace",
+              fontFamily: FONT_MONO,
               fontSize: 11,
               lineHeight: 1.35,
             }}
@@ -390,7 +391,7 @@ export default function MapStep({
                     variant="outlined"
                     color="success"
                     label={`${dateStats.totalCount} row${dateStats.totalCount === 1 ? "" : "s"}`}
-                    sx={{ fontFamily: "monospace", fontSize: 11, fontWeight: 600 }}
+                    sx={{ fontFamily: FONT_MONO, fontSize: 11, fontWeight: 600 }}
                   />
                 </Stack>
 
