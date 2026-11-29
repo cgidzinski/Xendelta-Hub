@@ -50,6 +50,7 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       "Start a voice or video call with anyone in a chat or group, and share your screen during it, and pick which microphone, speaker or camera to use.",
       "Add voice channels to a community: drop in to talk (with video or a shared screen), see who is there, and keep talking while you browse the app.",
       "Deafen yourself in a call with one button, which silences everyone and turns your microphone off.",
+      "Turn noise suppression, echo cancellation and automatic volume for your microphone on or off during a call.",
       "Forward a message to other chats, with the original sender named.",
       "Create a poll with up to ten options, let people vote live, and close it when you are done.",
       "Record a voice message and send it, then play it with a waveform, a speed button and a slider to jump around.",

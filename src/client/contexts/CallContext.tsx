@@ -12,10 +12,14 @@ import { CallSession } from "../utils/callSession";
 import {
   afterDeafen,
   afterMute,
+  DEFAULT_PROCESSING,
+  isProcessing,
   LISTENING,
+  micConstraints,
   newTrackName,
   staleTracks,
   tracksToPull,
+  type AudioProcessing,
   type MyAudio,
   type TrackKind,
 } from "../utils/callMedia";
@@ -64,6 +68,9 @@ interface CallContextType {
   /** The speaker calls play through (a device id; empty for the system's default). Remembered in this browser. */
   speakerId: string;
   setSpeaker: (deviceId: string) => void;
+  /** Noise suppression and the like for my microphone. Remembered in this browser. */
+  processing: AudioProcessing;
+  setProcessing: (next: AudioProcessing) => void;
 }
 
 const isString = (v: unknown): v is string => typeof v === "string";
@@ -107,6 +114,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [expanded, setExpanded] = useState(true);
 
   const [speakerId, setSpeaker] = useLocalStorageState("call.speaker", "", isString);
+  const [processing, storeProcessing] = useLocalStorageState("call.processing", DEFAULT_PROCESSING, isProcessing);
+  const processingRef = useRef(processing);
+  // Microphone changes run one at a time: two at once would leave one of them open.
+  const micQueue = useRef<Promise<unknown>>(Promise.resolve());
 
   const activeRef = useRef(active);
   activeRef.current = active;
@@ -257,9 +268,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       setExpanded(true);
       try {
         // The microphone first (and the camera for a video call): a refusal stops here, before anyone is told.
-        mic.current = await navigator.mediaDevices.getUserMedia({
-          audio: { echoCancellation: true, noiseSuppression: true, autoGainControl: true },
-        });
+        mic.current = await navigator.mediaDevices.getUserMedia({ audio: micConstraints(processingRef.current) });
         if (video) {
           try {
             camera.current = await navigator.mediaDevices.getUserMedia({
@@ -366,20 +375,66 @@ export function CallProvider({ children }: { children: ReactNode }) {
     });
   };
 
+  /**
+   * Open the microphone afresh (another device, or other processing) and send that instead. The old one is closed first:
+   * browsers keep the processing a device was first opened with for as long as it stays open.
+   */
+  const reopenMic = useCallback((deviceId?: string) => {
+    const run = micQueue.current.then(async () => {
+      const s = session.current;
+      const old = mic.current?.getAudioTracks()[0];
+      if (!s || !old) return;
+      const previous = old.getSettings().deviceId;
+      old.stop();
+      const open = (id?: string) =>
+        navigator.mediaDevices.getUserMedia({ audio: micConstraints(processingRef.current, id) });
+      let next: MediaStream;
+      let failure: unknown;
+      try {
+        next = await open(deviceId ?? previous);
+      } catch (e) {
+        // Go back to the one that was working.
+        failure = e;
+        next = await open(previous);
+      }
+      // The call ended (or restarted) while the browser was opening it.
+      if (session.current !== s) {
+        next.getTracks().forEach((t) => t.stop());
+        return;
+      }
+      const track = next.getAudioTracks()[0];
+      track.enabled = !audioRef.current.muted;
+      await s.replace("audio", track);
+      mic.current = next;
+      setLocal((l) => ({
+        ...l,
+        stream: new MediaStream([...next.getTracks(), ...(camera.current?.getTracks() ?? [])]),
+      }));
+      if (failure) throw failure;
+    });
+    micQueue.current = run.catch(() => undefined);
+    return run;
+  }, []);
+
+  const setProcessing = useCallback(
+    (next: AudioProcessing) => {
+      processingRef.current = next;
+      storeProcessing(next);
+      void reopenMic().catch((e) =>
+        enqueueSnackbar(errorText(e, "Couldn't change the microphone", "microphone"), { variant: "error" }),
+      );
+    },
+    [enqueueSnackbar, reopenMic, storeProcessing],
+  );
+
   const switchDevice = useCallback(
     async (kind: "audio" | "video", deviceId: string) => {
       const id = conversation.current;
       const s = session.current;
       if (!id || !s) return;
       try {
-        if (kind === "audio") {
-          const next = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: deviceId } } });
-          const track = next.getAudioTracks()[0];
-          track.enabled = !audioRef.current.muted;
-          await s.replace("audio", track);
-          mic.current?.getTracks().forEach((t) => t.stop());
-          mic.current = next;
-        } else {
+        if (kind === "audio") await reopenMic(deviceId);
+        else {
           // The camera may be off: remember the choice by turning it on with the new device.
           const next = await navigator.mediaDevices.getUserMedia({ video: { deviceId: { exact: deviceId } } });
           const track = next.getVideoTracks()[0];
@@ -401,7 +456,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         });
       }
     },
-    [cameraOn, enqueueSnackbar],
+    [cameraOn, enqueueSnackbar, reopenMic],
   );
 
   /** Set my microphone and hearing, and tell the others. */
@@ -514,6 +569,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       switchDevice,
       speakerId,
       setSpeaker,
+      processing,
+      setProcessing,
     }),
     [
       status.data,
@@ -536,6 +593,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       switchDevice,
       speakerId,
       setSpeaker,
+      processing,
+      setProcessing,
     ],
   );
   return <CallContext.Provider value={value}>{children}</CallContext.Provider>;

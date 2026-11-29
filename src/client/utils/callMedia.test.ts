@@ -5,8 +5,11 @@ import {
   afterMute,
   callClock,
   canShareScreen,
+  DEFAULT_PROCESSING,
   gridColumns,
+  isProcessing,
   LISTENING,
+  micConstraints,
   newTrackName,
   staleTracks,
   tracksToPull,
@@ -89,5 +92,18 @@ describe("mute and deafen", () => {
   });
   it("unmuting while deafened turns hearing back on", () => {
     expect(afterMute(afterDeafen(afterMute(LISTENING)))).toMatchObject({ muted: false, deafened: false });
+  });
+});
+
+describe("microphone processing", () => {
+  it("asks for the chosen processing, and for a particular microphone only when one is named", () => {
+    const off = { ...DEFAULT_PROCESSING, noiseSuppression: false };
+    expect(micConstraints(off)).toEqual(off);
+    expect(micConstraints(off, "usb")).toEqual({ ...off, deviceId: { exact: "usb" } });
+  });
+  it("trusts only a complete stored setting", () => {
+    expect(isProcessing(DEFAULT_PROCESSING)).toBe(true);
+    expect(isProcessing({ echoCancellation: true })).toBe(false);
+    expect(isProcessing(null)).toBe(false);
   });
 });

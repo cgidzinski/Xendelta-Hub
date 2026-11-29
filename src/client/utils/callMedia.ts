@@ -85,3 +85,27 @@ export const afterMute = (a: MyAudio): MyAudio =>
 /** The deafen button. Deafening mutes as well; undoing it leaves the microphone as it was before. */
 export const afterDeafen = (a: MyAudio): MyAudio =>
   a.deafened ? { ...a, muted: a.mutedBefore, deafened: false } : { muted: true, deafened: true, mutedBefore: a.muted };
+
+/** What the browser does to the microphone's sound before it is sent. */
+export interface AudioProcessing {
+  echoCancellation: boolean;
+  noiseSuppression: boolean;
+  autoGainControl: boolean;
+}
+
+export const DEFAULT_PROCESSING: AudioProcessing = {
+  echoCancellation: true,
+  noiseSuppression: true,
+  autoGainControl: true,
+};
+
+export const isProcessing = (v: unknown): v is AudioProcessing =>
+  typeof v === "object" &&
+  v !== null &&
+  Object.keys(DEFAULT_PROCESSING).every((k) => typeof (v as Record<string, unknown>)[k] === "boolean");
+
+/** What to ask the browser for: a microphone (a particular one, if named) with this processing. */
+export const micConstraints = (processing: AudioProcessing, deviceId?: string): MediaTrackConstraints => ({
+  ...processing,
+  ...(deviceId ? { deviceId: { exact: deviceId } } : {}),
+});
