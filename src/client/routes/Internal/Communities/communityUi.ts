@@ -73,6 +73,7 @@ export const PERMISSION_INFO: Array<{ key: CommunityPermission; label: string; d
   { key: "invite", label: "Invite people", description: "Ask hub users to join" },
   { key: "kickMembers", label: "Remove people", description: "Take someone out of the community" },
   { key: "manageEmoji", label: "Manage emoji", description: "Add and remove custom emoji" },
+  { key: "manageNicknames", label: "Manage nicknames", description: "Change the names people below them go by here" },
   { key: "manageChannels", label: "Manage channels", description: "Add, rename, reorder and delete channels" },
   { key: "manageRoles", label: "Manage roles", description: "Make roles and give them to people" },
   { key: "manageCommunity", label: "Manage the community", description: "Rename it. The owner always can." },
@@ -99,6 +100,7 @@ export const canOpenSettings = (community: Pick<Community, "permissions">) =>
       "manageChannels",
       "manageRoles",
       "manageEmoji",
+      "manageNicknames",
       "kickMembers",
       "invite",
     ] as CommunityPermission[]

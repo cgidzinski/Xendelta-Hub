@@ -79,6 +79,7 @@ export function registerCommunityMemberRoutes(app: Application) {
           role: m.user_id === to ? "owner" : "member",
           roleIds: m.roleIds,
           joinedAt: m.joinedAt,
+          nickname: m.nickname,
         })),
       );
       await community.save();

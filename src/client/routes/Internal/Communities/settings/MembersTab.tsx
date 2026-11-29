@@ -29,6 +29,7 @@ import { roleTextColor } from "../communityUi";
 import InvitePeopleDialog from "./InvitePeopleDialog";
 import UserAvatar from "../../../../components/user/UserAvatar";
 import SectionLabel from "../../../../components/ui/SectionLabel";
+import { nicknameIn } from "../../../../utils/communityChat";
 
 const failure = (e: any, fallback: string) => e?.response?.data?.message || e?.message || fallback;
 const joined = (iso: string) =>
@@ -53,7 +54,7 @@ export default function MembersTab({ community }: { community: Community }) {
   const members = useMemo(() => {
     const q = query.trim().toLowerCase();
     return [...community.members]
-      .filter((m) => !q || (people.get(m.user_id)?.username ?? "").toLowerCase().includes(q))
+      .filter((m) => !q || `${people.get(m.user_id)?.username ?? ""} ${m.nickname ?? ""}`.toLowerCase().includes(q))
       .sort((a, b) => {
         const rank = (m: typeof a) => (m.role === "owner" ? Infinity : rankOf(community, m.user_id));
         return (
@@ -166,7 +167,7 @@ export default function MembersTab({ community }: { community: Community }) {
                 </UserAvatar>
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                   <Typography noWrap variant="body2" sx={{ fontWeight: 500 }}>
-                    {person?.username ?? "Someone"}
+                    {nicknameIn(community, m.user_id) ?? person?.username ?? "Someone"}
                     {self && (
                       <Typography component="span" variant="body2" color="text.secondary">
                         {" "}
@@ -175,7 +176,7 @@ export default function MembersTab({ community }: { community: Community }) {
                     )}
                   </Typography>
                   <Typography variant="caption" color="text.secondary">
-                    Joined {joined(m.joinedAt)}
+                    {m.nickname && person ? `${person.username} · ` : ""}Joined {joined(m.joinedAt)}
                   </Typography>
                 </Box>
                 <Stack direction="row" spacing={0.5} sx={{ flexWrap: "wrap", justifyContent: "flex-end", rowGap: 0.5 }}>

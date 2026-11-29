@@ -147,6 +147,7 @@ export function registerRoleRoutes(app: Application) {
           user_id: m.user_id,
           role: m.role,
           joinedAt: m.joinedAt,
+          nickname: m.nickname,
           roleIds: (m.roleIds ?? []).filter((id) => id !== roleId),
         })),
       );
@@ -201,6 +202,7 @@ export function registerRoleRoutes(app: Application) {
           user_id: m.user_id,
           role: m.role,
           joinedAt: m.joinedAt,
+          nickname: m.nickname,
           roleIds: m.user_id === target.user_id ? wanted : m.roleIds,
         })),
       );

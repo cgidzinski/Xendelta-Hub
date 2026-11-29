@@ -192,7 +192,9 @@ export function registerMessageRoutes(app: Application) {
       });
       // The first reply opens the thread: the sender and the author of the message follow it, and the message shows the count.
       if (threadRoot) await recordThreadReply(context, threadRoot, message, me);
-      await publishMessage(context, message, user.username ?? "Someone");
+      // In a community the notification uses the name they go by there.
+      const nickname = context.community?.members.find((m) => m.user_id === me)?.nickname;
+      await publishMessage(context, message, nickname || user.username || "Someone");
       // Previews of any links arrive a moment later, as an update; nobody waits for them.
       void refreshEmbeds(context, message._id);
       res.json({ status: true, message: "", data: { message: await serializeMessage(message) } });

@@ -122,6 +122,16 @@ export function useCommunityAdmin(communityId: string) {
       (await api.delete<{ community: Community }>(`${base}/members/${userId}`)).community,
     onSuccess: setCommunity,
   });
+  /** Set the name someone goes by here (empty clears it). Your own, or someone below you with manage nicknames. */
+  const setNickname = useMutation({
+    mutationFn: async (input: { userId: string; nickname: string }) =>
+      (
+        await api.put<{ community: Community }>(`${base}/members/${input.userId}/nickname`, {
+          nickname: input.nickname,
+        })
+      ).community,
+    onSuccess: setCommunity,
+  });
   const makeOwner = useMutation({
     mutationFn: async (userId: string) =>
       (await api.patch<{ community: Community }>(`${base}/owner`, { userId })).community,
@@ -148,6 +158,7 @@ export function useCommunityAdmin(communityId: string) {
     deleteRole,
     reorderRoles,
     setMemberRoles,
+    setNickname,
     removeMember,
     makeOwner,
     invite,

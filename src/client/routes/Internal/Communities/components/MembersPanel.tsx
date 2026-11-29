@@ -6,6 +6,10 @@ import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
 import BlockIcon from "@mui/icons-material/Block";
 import { useAuth } from "../../../../contexts/AuthContext";
 import { useToggleBlock } from "../../../../hooks/people/useBlocks";
+import BadgeOutlinedIcon from "@mui/icons-material/BadgeOutlined";
+import { nicknameIn } from "../../../../utils/communityChat";
+import { canSetNicknameClient } from "../../../../utils/communityRoles";
+import NicknameDialog from "./NicknameDialog";
 import PersonAddAltIcon from "@mui/icons-material/PersonAddAlt";
 import type { Community } from "@shared/communities";
 import type { Theme } from "@mui/material/styles";
@@ -24,6 +28,7 @@ export default function MembersPanel({ community, onInvite }: { community: Commu
   // Pressing a member opens what you can do about them.
   const [menu, setMenu] = useState<{ anchor: HTMLElement; userId: string } | null>(null);
   const menuPerson = menu ? people.get(menu.userId) : undefined;
+  const [naming, setNaming] = useState<string | null>(null);
   const groups = memberGroups(community);
   // Online people sit under their role; everyone who is offline is gathered at the end, dimmed.
   const online = groups
@@ -75,7 +80,7 @@ export default function MembersPanel({ community, onInvite }: { community: Commu
               fontWeight: color ? 500 : 400,
             }}
           >
-            {person?.username ?? "Someone"}
+            {nicknameIn(community, id) ?? person?.username ?? "Someone"}
           </Typography>
           {customStatus && (
             <Typography noWrap variant="caption" color="text.secondary" sx={{ display: "block", lineHeight: 1.2 }}>
@@ -133,6 +138,17 @@ export default function MembersPanel({ community, onInvite }: { community: Commu
         >
           <PersonOutlineIcon fontSize="small" sx={{ mr: 1.5 }} /> View profile
         </MenuItem>
+        {menu && canSetNicknameClient(community, user.id, menu.userId) && (
+          <MenuItem
+            onClick={() => {
+              setNaming(menu.userId);
+              setMenu(null);
+            }}
+          >
+            <BadgeOutlinedIcon fontSize="small" sx={{ mr: 1.5 }} />{" "}
+            {menu.userId === user.id ? "Change my nickname" : "Change nickname"}
+          </MenuItem>
+        )}
         {menuPerson && menuPerson._id !== user.id && (
           <MenuItem
             onClick={() => {
@@ -144,6 +160,14 @@ export default function MembersPanel({ community, onInvite }: { community: Commu
           </MenuItem>
         )}
       </Menu>
+      {naming && (
+        <NicknameDialog
+          community={community}
+          userId={naming}
+          self={naming === user.id}
+          onClose={() => setNaming(null)}
+        />
+      )}
     </Box>
   );
 }

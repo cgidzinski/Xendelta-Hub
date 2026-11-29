@@ -6,6 +6,8 @@ import type { ChatPerson } from "./chat";
 
 export const COMMUNITY_NAME_MAX = 60;
 export const COMMUNITY_ROLE_NAME_MAX = 32;
+/** The longest name a member can go by in one community (empty means their own name). */
+export const COMMUNITY_NICKNAME_MAX = 32;
 export const COMMUNITY_MAX_ROLES = 25;
 export const COMMUNITY_MAX_MEMBERS = 500;
 /** People one person can invite to communities in an hour, so invites can't be used to spam. */
@@ -31,6 +33,7 @@ export const COMMUNITY_PERMISSIONS = [
   "invite",
   "kickMembers",
   "manageEmoji",
+  "manageNicknames",
   "manageChannels",
   "manageRoles",
   "manageCommunity",
@@ -39,7 +42,7 @@ export type CommunityPermission = (typeof COMMUNITY_PERMISSIONS)[number];
 
 /** The permissions a channel can allow or deny for a role. Running the community itself is never a channel matter. */
 export const CHANNEL_PERMISSIONS: readonly CommunityPermission[] = COMMUNITY_PERMISSIONS.filter(
-  (p) => p !== "manageCommunity" && p !== "manageRoles" && p !== "manageChannels",
+  (p) => p !== "manageCommunity" && p !== "manageRoles" && p !== "manageChannels" && p !== "manageNicknames",
 );
 
 /** The colours offered for a role. They read on a light page; the dark theme lightens them (see roleTextColor). */
@@ -71,6 +74,8 @@ export interface CommunityMember {
   /** The ids of the extra roles this person has (not the everyone role, which all members have). */
   roleIds: string[];
   joinedAt: string;
+  /** What they go by in this community, if they set a name of their own here. */
+  nickname?: string;
 }
 
 /** A channel's allow/deny list for one role: the way a channel is made private or read-only. */

@@ -1,6 +1,6 @@
 import mongoose, { Schema, type HydratedDocument, type InferSchemaType } from "mongoose";
 import { memberFields } from "../utils/membership";
-import { DEFAULT_EVERYONE_PERMISSIONS, COMMUNITY_PERMISSIONS } from "@shared/communities";
+import { DEFAULT_EVERYONE_PERMISSIONS, COMMUNITY_PERMISSIONS, COMMUNITY_NICKNAME_MAX } from "@shared/communities";
 
 // A community: a group's own place with channels, roles and members. The channels are conversations that point back here
 // (see models/conversation.ts), and their messages live in models/message.ts, so a busy community never grows this document.
@@ -22,6 +22,8 @@ const communityMemberSchema = new Schema(
     role: { type: String, enum: ["owner", "member"], default: "member" },
     roleIds: [{ type: String }],
     joinedAt: { type: Date, default: Date.now },
+    // The name they go by in this community (shared/communities.ts COMMUNITY_NICKNAME_MAX). Absent: their own name.
+    nickname: { type: String, maxlength: COMMUNITY_NICKNAME_MAX },
   },
   { _id: false },
 );
