@@ -10,8 +10,10 @@ import {
   canShareScreen,
   DEFAULT_PROCESSING,
   gridColumns,
+  heardVolume,
   isProcessing,
   isUserAudioMap,
+  isVolume,
   LISTENING,
   micConstraints,
   newTrackName,
@@ -126,6 +128,22 @@ describe("how I hear each person", () => {
     expect(isUserAudioMap({ b: { volume: 9, muted: false } })).toBe(false);
     expect(isUserAudioMap({ b: null })).toBe(false);
     expect(isUserAudioMap([])).toBe(false);
+  });
+});
+
+describe("call and microphone volume", () => {
+  it("only remembers a volume from silent to twice as loud", () => {
+    expect(isVolume(0)).toBe(true);
+    expect(isVolume(1.5)).toBe(true);
+    expect(isVolume(2.5)).toBe(false);
+    expect(isVolume(-1)).toBe(false);
+    expect(isVolume(Number.NaN)).toBe(false);
+    expect(isVolume("1")).toBe(false);
+  });
+  it("plays a person at their own volume times the call's", () => {
+    expect(heardVolume(AS_SENT, 1)).toBe(1);
+    expect(heardVolume({ volume: 0.5, muted: false }, 2)).toBe(1);
+    expect(heardVolume({ volume: 2, muted: false }, 0)).toBe(0);
   });
 });
 

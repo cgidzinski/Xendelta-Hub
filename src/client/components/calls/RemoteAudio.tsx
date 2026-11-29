@@ -1,11 +1,11 @@
 import { useEffect, useRef } from "react";
 import { useCall } from "../../contexts/CallContext";
 import { callAudioContext } from "../../utils/audioContext";
-import { AS_SENT, canChooseSpeaker } from "../../utils/callMedia";
+import { AS_SENT, canChooseSpeaker, heardVolume } from "../../utils/callMedia";
 
 /** Plays everyone else's sound. Hidden: the pictures are drawn by the tiles, which stay muted so nothing plays twice. */
 export default function RemoteAudio() {
-  const { remote, speakerId, deafened, userAudio } = useCall();
+  const { remote, speakerId, deafened, userAudio, outputVolume } = useCall();
   return (
     <>
       {[...remote.entries()].map(([userId, streams]) => {
@@ -15,7 +15,7 @@ export default function RemoteAudio() {
             key={userId}
             stream={streams.audio}
             speakerId={speakerId}
-            volume={mine.volume}
+            volume={heardVolume(mine, outputVolume)}
             silent={deafened || mine.muted}
           />
         ) : null;

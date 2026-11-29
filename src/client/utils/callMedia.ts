@@ -143,6 +143,13 @@ export const AS_SENT: UserAudio = { volume: 1, muted: false };
 
 export type UserAudioMap = Record<string, UserAudio>;
 
+/** A remembered volume: my microphone's, or everyone else's together (1 is as it is, up to 2). */
+export const isVolume = (v: unknown): v is number =>
+  typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= MAX_USER_VOLUME;
+
+/** How loud one person plays for me: the volume I gave them times the one I gave the whole call. */
+export const heardVolume = (person: UserAudio, callVolume: number) => person.volume * callVolume;
+
 export const isUserAudioMap = (v: unknown): v is UserAudioMap =>
   typeof v === "object" &&
   v !== null &&

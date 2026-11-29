@@ -18,6 +18,7 @@ import {
   DEFAULT_PROCESSING,
   isProcessing,
   isUserAudioMap,
+  isVolume,
   LISTENING,
   micConstraints,
   newTrackName,
@@ -35,6 +36,7 @@ import {
 } from "../utils/callMedia";
 import { mediaErrorText, type MediaWanted } from "../utils/mediaErrors";
 import { playCallSound } from "../utils/callSounds";
+import { gainedMic, type GainedMic } from "../utils/micGain";
 
 export interface RemoteStreams {
   audio?: MediaStream;
@@ -91,6 +93,12 @@ interface CallContextType {
   /** Whether a sound plays when someone joins or leaves my call. Remembered in this browser. */
   sounds: boolean;
   setSounds: (on: boolean) => void;
+  /** How loud my microphone is sent (1 is as it is, up to 2). Remembered in this browser. */
+  inputVolume: number;
+  setInputVolume: (volume: number) => void;
+  /** How loud the whole call plays for me, on top of each person's own volume. Remembered in this browser. */
+  outputVolume: number;
+  setOutputVolume: (volume: number) => void;
 }
 
 const isString = (v: unknown): v is string => typeof v === "string";
@@ -143,12 +151,15 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const micQueue = useRef<Promise<unknown>>(Promise.resolve());
   const [sounds, setSounds] = useLocalStorageState("call.sounds", true, isBoolean);
   const [userAudio, storeUserAudio] = useLocalStorageState("call.users", NOBODY_CHANGED, isUserAudioMap);
+  const [inputVolume, storeInputVolume] = useLocalStorageState("call.inputVolume", 1, isVolume);
+  const inputVolumeRef = useRef(inputVolume);
+  const [outputVolume, setOutputVolume] = useLocalStorageState("call.outputVolume", 1, isVolume);
   const setUserAudio = useCallback(
     (userId: string, change: Partial<UserAudio>) => storeUserAudio(withUserAudio(userAudio, userId, change)),
     [storeUserAudio, userAudio],
   );
   const speaking = useSpeaking([
-    { id: user.id, stream: muted ? null : local.stream },
+    { id: user.id, stream: muted || inputVolume === 0 ? null : local.stream },
     ...[...remote].map(([id, streams]) => ({ id, stream: streams.audio })),
   ]);
 
@@ -170,6 +181,22 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const cameraDevice = useRef<string | undefined>(undefined);
   const cameraBusy = useRef<symbol | null>(null);
   const screenBusy = useRef<symbol | null>(null);
+  // The microphone louder or quieter, when its volume isn't 100%. At 100% its own track is sent, untouched.
+  const gained = useRef<GainedMic | undefined>(undefined);
+
+  /** The microphone track to send, for the open microphone and the volume chosen for it. */
+  const sendable = useCallback((): MediaStreamTrack | undefined => {
+    const raw = mic.current?.getAudioTracks()[0];
+    const volume = inputVolumeRef.current;
+    const current = gained.current;
+    if (current && current.raw === raw && volume !== 1) {
+      current.setGain(volume);
+      return current.track;
+    }
+    current?.close();
+    gained.current = raw && volume !== 1 ? gainedMic(raw, volume) : undefined;
+    return gained.current?.track ?? raw;
+  }, []);
 
   const say = useCallback(
     (conversationId: string, change: Record<string, unknown>) =>
@@ -197,6 +224,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       s.current?.getTracks().forEach((t) => t.stop());
       s.current = null;
     }
+    gained.current?.close();
+    gained.current = undefined;
     conversation.current = null;
     cameraDevice.current = undefined;
     cameraBusy.current = null;
@@ -267,8 +296,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (before) {
       const moved = whoMoved(before, call, user.id);
       if (sounds && !audioRef.current.deafened) {
-        if (moved.left) void playCallSound("leave", speakerId);
-        else if (moved.joined) void playCallSound("join", speakerId);
+        if (moved.left) void playCallSound("leave", speakerId, outputVolume);
+        else if (moved.joined) void playCallSound("join", speakerId, outputVolume);
       }
       const nowIn = new Set(call.participants.map((p) => p.userId));
       const people = queryClient.getQueryData<{ people: ChatPerson[] }>(callKeys.chat(conversationId))?.people ?? [];
@@ -376,7 +405,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       });
       session.current = s;
 
-      const audio = mic.current!.getAudioTracks()[0];
+      const audio = sendable()!;
       const cam = camera.current?.getVideoTracks()[0];
       const share = screen.current?.getVideoTracks()[0];
       names.current.audio = newTrackName("audio");
@@ -390,9 +419,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
         await s.publish("screen", share, names.current.screen);
       }
       if (session.current !== s) return;
-      // The microphone may have been reopened while this was publishing.
-      const sent = mic.current!.getAudioTracks()[0];
+      // The microphone may have been reopened, or its volume changed, while this was publishing.
+      const sent = sendable()!;
       if (sent !== audio) await s.replace("audio", sent);
+      const own = mic.current!.getAudioTracks()[0];
       if (session.current !== s) return;
 
       const camOn = cam?.readyState === "live";
@@ -402,12 +432,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
       setCameraOn(camOn);
       setScreenOn(sharing);
       setLocal({
-        stream: new MediaStream([sent, ...(cam && camOn ? [cam] : [])]),
+        stream: new MediaStream([own, ...(cam && camOn ? [cam] : [])]),
         screen: sharing ? screen.current : null,
       });
       await say(id, {
         tracks: { ...names.current },
-        muted: !sent.enabled,
+        muted: !own.enabled,
         deafened: audioRef.current.deafened,
         cameraOn: camOn,
         screenOn: sharing,
@@ -416,7 +446,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       setActive((a) => a && { ...a, call: a.call ?? joined.call, connecting: false });
       void sync(queryClient.getQueryData<{ call: CallState | null }>(callKeys.chat(id))?.call ?? joined.call);
     },
-    [queryClient, say, sync],
+    [queryClient, say, sendable, sync],
   );
 
   const join = useCallback(
@@ -511,46 +541,63 @@ export function CallProvider({ children }: { children: ReactNode }) {
    * Open the microphone afresh (another device, or other processing) and send that instead. The old one is closed first:
    * browsers keep the processing a device was first opened with for as long as it stays open.
    */
-  const reopenMic = useCallback((deviceId?: string) => {
-    const run = micQueue.current.then(async () => {
-      const ticket = attempt.current;
-      const old = mic.current?.getAudioTracks()[0];
-      if (!ticket || !old) return;
-      const previous = old.getSettings().deviceId;
-      old.stop();
-      const open = (id?: string) =>
-        navigator.mediaDevices.getUserMedia({ audio: micConstraints(processingRef.current, id) });
-      let next: MediaStream;
-      let failure: unknown;
-      try {
-        next = await open(deviceId ?? previous);
-      } catch (e) {
-        // Go back to the one that was working.
-        failure = e;
-        next = await open(previous);
-      }
-      // The call ended while the browser was opening it. (A reconnect keeps the same call, and picks this one up.)
-      if (attempt.current !== ticket) {
-        next.getTracks().forEach((t) => t.stop());
-        return;
-      }
-      const track = next.getAudioTracks()[0];
-      track.enabled = !audioRef.current.muted;
-      mic.current = next;
-      setLocal((l) => ({
-        ...l,
-        stream: new MediaStream([...next.getTracks(), ...(camera.current?.getTracks() ?? [])]),
-      }));
-      const s = session.current;
-      await s?.replace("audio", track).catch((e) => {
-        // A connection replaced meanwhile sends the new microphone itself.
-        if (session.current === s) throw e;
+  const reopenMic = useCallback(
+    (deviceId?: string) => {
+      const run = micQueue.current.then(async () => {
+        const ticket = attempt.current;
+        const old = mic.current?.getAudioTracks()[0];
+        if (!ticket || !old) return;
+        const previous = old.getSettings().deviceId;
+        old.stop();
+        const open = (id?: string) =>
+          navigator.mediaDevices.getUserMedia({ audio: micConstraints(processingRef.current, id) });
+        let next: MediaStream;
+        let failure: unknown;
+        try {
+          next = await open(deviceId ?? previous);
+        } catch (e) {
+          // Go back to the one that was working.
+          failure = e;
+          next = await open(previous);
+        }
+        // The call ended while the browser was opening it. (A reconnect keeps the same call, and picks this one up.)
+        if (attempt.current !== ticket) {
+          next.getTracks().forEach((t) => t.stop());
+          return;
+        }
+        const track = next.getAudioTracks()[0];
+        track.enabled = !audioRef.current.muted;
+        mic.current = next;
+        setLocal((l) => ({
+          ...l,
+          stream: new MediaStream([...next.getTracks(), ...(camera.current?.getTracks() ?? [])]),
+        }));
+        const s = session.current;
+        await s?.replace("audio", sendable()!).catch((e) => {
+          // A connection replaced meanwhile sends the new microphone itself.
+          if (session.current === s) throw e;
+        });
+        if (failure) throw failure;
       });
-      if (failure) throw failure;
-    });
-    micQueue.current = run.catch(() => undefined);
-    return run;
-  }, []);
+      micQueue.current = run.catch(() => undefined);
+      return run;
+    },
+    [sendable],
+  );
+
+  const setInputVolume = useCallback(
+    (volume: number) => {
+      inputVolumeRef.current = volume;
+      storeInputVolume(volume);
+      const s = session.current;
+      if (!s?.has("audio")) return;
+      // Crossing 100% swaps between the microphone's own track and the louder or quieter one; otherwise only the gain moves.
+      const before = gained.current?.track ?? mic.current?.getAudioTracks()[0];
+      const after = sendable();
+      if (after && after !== before) void s.replace("audio", after).catch(() => undefined);
+    },
+    [sendable, storeInputVolume],
+  );
 
   const setProcessing = useCallback(
     (next: AudioProcessing) => {
@@ -748,6 +795,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
       setUserAudio,
       sounds,
       setSounds,
+      inputVolume,
+      setInputVolume,
+      outputVolume,
+      setOutputVolume,
     }),
     [
       status.data,
@@ -779,6 +830,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
       setUserAudio,
       sounds,
       setSounds,
+      inputVolume,
+      setInputVolume,
+      outputVolume,
+      setOutputVolume,
     ],
   );
   return <CallContext.Provider value={value}>{children}</CallContext.Provider>;

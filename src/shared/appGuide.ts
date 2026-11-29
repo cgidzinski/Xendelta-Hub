@@ -53,6 +53,7 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       "Turn noise suppression, echo cancellation and automatic volume for your microphone on or off during a call.",
       "Make one person in a call louder or quieter, or mute them, just for yourself.",
       "Hear a short sound when someone joins or leaves your call, or switch it off.",
+      "Turn your microphone or the whole call up or down, and test your microphone with a bar that moves as you talk.",
       "Mute a chat or channel for 15 minutes, an hour, eight hours, a day, or until you unmute it.",
       "Mark a message as unread to come back to it, or mark every channel in a community as read at once.",
       "Slow a busy channel down with a wait between each person's messages.",
@@ -102,6 +103,10 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       },
       {
         text: "Try the phone or camera button at the top of a chat to call someone. Minimise the call to keep using the app.",
+        link: "/internal/messages",
+      },
+      {
+        text: "In a call, open the settings button and say something to test your microphone: the bar moves when the others can hear you.",
         link: "/internal/messages",
       },
       {
