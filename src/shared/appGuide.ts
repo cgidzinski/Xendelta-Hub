@@ -80,6 +80,7 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       "Make a community for a group, with its own channels, roles and people, and invite hub users to join.",
       "Make a channel private or read-only, and give people roles with the permissions you choose.",
       "Go by a different name in each community, shown on your messages, in the member list and when people mention you. People you trust can change the names others use there.",
+      "Give a role every permission at once, in every channel, for the people who help you run your community.",
       "Find the people you share groups, books and notebooks with, and message them.",
       "Get notifications on your phone or computer, and by email for the apps you choose.",
       "Choose for each app whether its notifications reach you in the app or by push, and turn on email for the apps you want it from.",

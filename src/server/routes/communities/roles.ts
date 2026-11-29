@@ -2,7 +2,14 @@ import type { Application, Request, Response } from "express";
 import { authenticateToken } from "../../middleware/auth";
 import { Conversation } from "../../models/conversation";
 import { loadChannel, permissionsIn, serializeChannel } from "../../communities/channels";
-import { canGrantPermissions, canManageRole, hasPermission, memberOf, rankOf } from "../../communities/policy";
+import {
+  canGrantPermissions,
+  canManageRole,
+  hasPermission,
+  isCommunityAdministrator,
+  memberOf,
+  rankOf,
+} from "../../communities/policy";
 import { announceCommunity, loadCommunity, presentCommunity, communityMemberIds } from "../../communities/service";
 import { realtime } from "../../realtime";
 import { AppError, callerId } from "../../utils/http";
@@ -104,7 +111,7 @@ export function registerRoleRoutes(app: Application) {
       const change = updateRoleSchema.parse(req.body);
       needRoles(
         hasPermission(community, me, "manageRoles") &&
-          (canManageRole(community, me, role) || (role.everyone && canManageEveryone(community, me))),
+          (canManageRole(community, me, role) || (role.everyone && canManageEveryone(community, me, role))),
       );
       if (role.everyone && (change.name !== undefined || change.color !== undefined)) {
         throw new AppError(400, "The everyone role keeps its name and colour");
@@ -239,7 +246,15 @@ export function registerRoleRoutes(app: Application) {
   );
 }
 
-/** Editing what everyone can do is a big change, so it needs manage roles and the community's top rank or the owner. */
-function canManageEveryone(community: Parameters<typeof rankOf>[0], actor: string) {
+/**
+ * Editing what everyone can do is a big change, so it needs manage roles and a role of your own (or being the owner).
+ * If everyone has been given administrator, only an administrator may change it.
+ */
+function canManageEveryone(
+  community: Parameters<typeof rankOf>[0],
+  actor: string,
+  role: { permissions: readonly string[] },
+) {
+  if (role.permissions.includes("administrator") && !isCommunityAdministrator(community, actor)) return false;
   return rankOf(community, actor) >= 1;
 }

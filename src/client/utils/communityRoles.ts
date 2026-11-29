@@ -16,9 +16,11 @@ export function rankOf(community: Pick<Community, "members" | "roles">, userId: 
 export function canManageRoleClient(
   community: Pick<Community, "members" | "roles" | "permissions" | "ownerId">,
   viewerId: string,
-  role: Pick<CommunityRoleInfo, "everyone" | "position">,
+  role: Pick<CommunityRoleInfo, "everyone" | "position" | "permissions">,
 ): boolean {
   if (community.ownerId === viewerId) return true;
+  // A role that has administrator is only for administrators to change or hand out.
+  if (role.permissions.includes("administrator") && !community.permissions.includes("administrator")) return false;
   return community.permissions.includes("manageRoles") && !role.everyone && role.position < rankOf(community, viewerId);
 }
 

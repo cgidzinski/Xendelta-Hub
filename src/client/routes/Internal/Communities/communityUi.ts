@@ -77,6 +77,11 @@ export const PERMISSION_INFO: Array<{ key: CommunityPermission; label: string; d
   { key: "manageChannels", label: "Manage channels", description: "Add, rename, reorder and delete channels" },
   { key: "manageRoles", label: "Manage roles", description: "Make roles and give them to people" },
   { key: "manageCommunity", label: "Manage the community", description: "Rename it. The owner always can." },
+  {
+    key: "administrator",
+    label: "Administrator",
+    description: "Every permission, in every channel. Use with care.",
+  },
 ];
 
 /** The settings tabs the viewer may open, in order. */

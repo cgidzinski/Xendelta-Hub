@@ -37,12 +37,23 @@ export const COMMUNITY_PERMISSIONS = [
   "manageChannels",
   "manageRoles",
   "manageCommunity",
+  /** Every permission at once, in every channel: channel overrides don't apply to it. */
+  "administrator",
 ] as const;
 export type CommunityPermission = (typeof COMMUNITY_PERMISSIONS)[number];
 
+/** Permissions that belong to the community as a whole: a channel can never allow or deny them. */
+const COMMUNITY_WIDE: readonly CommunityPermission[] = [
+  "manageCommunity",
+  "manageRoles",
+  "manageChannels",
+  "manageNicknames",
+  "administrator",
+];
+
 /** The permissions a channel can allow or deny for a role. Running the community itself is never a channel matter. */
 export const CHANNEL_PERMISSIONS: readonly CommunityPermission[] = COMMUNITY_PERMISSIONS.filter(
-  (p) => p !== "manageCommunity" && p !== "manageRoles" && p !== "manageChannels" && p !== "manageNicknames",
+  (p) => !COMMUNITY_WIDE.includes(p),
 );
 
 /** The colours offered for a role. They read on a light page; the dark theme lightens them (see roleTextColor). */

@@ -44,6 +44,13 @@ describe("role rules", () => {
     );
   });
 
+  it("a role with administrator is only for administrators to change", () => {
+    const adminRole = { ...role("low", 1), permissions: ["administrator" as const] };
+    expect(canManageRoleClient(community, "b", adminRole)).toBe(false);
+    const asAdmin = { ...community, permissions: ["manageRoles", "administrator"] } as Community;
+    expect(canManageRoleClient(asAdmin, "b", adminRole)).toBe(true);
+  });
+
   it("only offers permissions the viewer holds", () => {
     expect(canGrantClient(community, "pinMessages")).toBe(true);
     expect(canGrantClient(community, "manageCommunity")).toBe(false);
