@@ -26,9 +26,21 @@ export const GEM_COLOR = "#26C6DA";
  * surfaces the deeper one, or the same hue fails contrast on one of the two grounds.
  */
 const BRAND = {
-  dark: { main: "#2196f3", light: "#42a5f5", dark: "#1976d2" },
+  // White on #2196f3 is 3.1:1, under the 4.5:1 a 14px button label needs; near-black is 6:1.
+  dark: { main: "#2196f3", light: "#42a5f5", dark: "#1976d2", contrastText: "rgba(0, 0, 0, 0.87)" },
   light: { main: "#1565c0", light: "#4285cd", dark: "#0d47a1" },
 } as const;
+
+/**
+ * Contrast fixes over MUI's defaults (pinned by theme/contrast.test.ts; values mirrored in
+ * docs/design-system/tokens.json):
+ * - light `text.disabled`: MUI's 0.38 black is 2.7:1. The app uses it for content (every SectionLabel,
+ *   EmptyState icons, timestamps), not only for disabled controls, so it has to pass 4.5:1.
+ * - light `info`: MUI's #0288d1 is 3.9:1 as text on white.
+ * - input outlines and switch tracks: MUI's are ~2:1; a control's edge needs 3:1.
+ */
+const INPUT_OUTLINE = { dark: "rgba(255, 255, 255, 0.4)", light: "rgba(0, 0, 0, 0.45)" } as const;
+const SWITCH_TRACK_OPACITY = { dark: 0.4, light: 0.5 } as const;
 
 /**
  * The External marketing/auth pages' "neon" gradient-text accent. Same problem as BRAND
@@ -74,6 +86,8 @@ export function createAppTheme(mode: ThemeMode): Theme {
             // MUI's default warning orange (#ed6c02) read as too bright/traffic-cone on
             // white; this amber clears 5:1 contrast instead of the default's ~3.9:1.
             warning: { main: "#b45309" },
+            info: { main: "#01579b" },
+            text: { primary: "rgba(0, 0, 0, 0.87)", secondary: "rgba(0, 0, 0, 0.6)", disabled: "rgba(0, 0, 0, 0.56)" },
           }),
     },
 
@@ -124,6 +138,13 @@ export function createAppTheme(mode: ThemeMode): Theme {
       // per form, not a defaults cleanup.
       MuiTooltip: {
         defaultProps: { arrow: true },
+      },
+      // Only the resting outline: MUI's hover, focus and error rules are more specific and still win.
+      MuiOutlinedInput: {
+        styleOverrides: { notchedOutline: { borderColor: INPUT_OUTLINE[mode] } },
+      },
+      MuiSwitch: {
+        styleOverrides: { track: { opacity: SWITCH_TRACK_OPACITY[mode] } },
       },
     },
   });

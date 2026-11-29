@@ -7,6 +7,9 @@ design language: theme tokens, the shared components in `src/client/components/u
 `ResponsiveDialog`, `Banner`) and the colour/radius/elevation rules.
 
 - Use theme tokens, not hex or `rgba()` literals. `src/client/designLint.test.ts` fails on new ones.
+- `docs/design-system/` (README + `tokens.json`) mirrors the theme for mockups. Change a theme colour, radius or width
+  and update `tokens.json` in the same PR: `theme/designSystem.test.ts` fails on drift, and `theme/contrast.test.ts`
+  fails if a colour pair drops below WCAG AA.
 - Reuse the shared components before hand-writing headers, labels, empty states or dialogs.
 
 ## Checks
@@ -36,7 +39,7 @@ nobody can use (a fix, a refactor, an admin tool) is not listed.
 
 ## Adding a sub-app
 **Design first: before writing any code for a new sub-app, mock its main screens (list, detail, create/edit; phone and desktop)
-as published Artifacts using the hub's theme and shared components, share the links, and build from the agreed design. Skip
+as published Artifacts using the XenSuite design system (`docs/design-system/`, also published as the "XenSuite" design system), share the links, and build from the agreed design. Skip
 this only when the user says to skip.** Then follow `docs/adding-a-sub-app.md` (server model and sharing, routes, the client registry and `routes.tsx`, data
 hooks and query keys, tests, migrations). The short version: register the app in `server.ts` and `constants/apps.ts`;
 use `memberSchema` and `utils/membership.ts` for sharing; `lazyPage` for every page; `api.*` and a `keys.ts` factory

@@ -2,6 +2,9 @@
 
 Flat, outlined surfaces on one brand blue. Surfaces are separated by a 1px border, not by shadow.
 
+The full design system (every colour per theme, type, spacing, radii, writing and accessibility rules) is
+`docs/design-system/`, kept in step with the theme by `theme/designSystem.test.ts`. Mock new screens from it.
+
 ## Tokens
 | Token | Where | Use |
 |---|---|---|
@@ -28,6 +31,8 @@ Sub-apps with a left sidebar (XenDrive, XenNote) spread `railPanelSx`, `railItem
 - Cards are outlined, never raised. Do not pass `elevation` to `Paper`/`Card`; menus and snackbars keep theirs.
 - One page title per page, via `PageHeader` (h5, `component="h1"`).
 - Pick radii from `RADIUS`; do not invent values.
+- Contrast: text 4.5:1 and control edges 3:1 in both themes (`theme/contrast.test.ts`). `text.disabled` is content
+  here (section labels, empty-state icons), so it passes 4.5:1 too. `divider` is decorative: never a control's only edge.
 - Use `EmptyState` when a list is empty and a skeleton when the final shape is known.
 - Skeletons must look like what replaces them: `ListSkeleton` for rows, `ListSkeleton columns={...}` for a grid
   (pass the real grid's column counts), `DetailSkeleton` for a detail page, and a purpose-built one (like
