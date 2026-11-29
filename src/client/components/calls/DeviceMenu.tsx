@@ -45,6 +45,7 @@ export default function DeviceMenu() {
   const { speakerId, setSpeaker, processing, setProcessing, sounds, setSounds } = useCall();
   const { inputVolume, setInputVolume, outputVolume, setOutputVolume, muted, screenSound, setScreenSound } = useCall();
   const { inputMode, setInputMode, sensitivity, setSensitivity, pttKey, setPttKey } = useCall();
+  const { noiseFilter, setNoiseFilter } = useCall();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const keyboard = hasKeyboard();
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
@@ -123,7 +124,7 @@ export default function DeviceMenu() {
           </Typography>
         )}
         <ListSubheader>Microphone sound</ListSubheader>
-        {PROCESSING.map(([key, label]) => (
+        {PROCESSING.flatMap(([key, label]) => [
           <MenuItem
             key={key}
             role="menuitemcheckbox"
@@ -133,8 +134,24 @@ export default function DeviceMenu() {
             <ListItemText>{label}</ListItemText>
             {/* The row is the control; the switch only shows its state. */}
             <Switch edge="end" size="small" checked={processing[key]} tabIndex={-1} aria-hidden sx={{ ml: 2 }} />
-          </MenuItem>
-        ))}
+          </MenuItem>,
+          // The stronger filter sits under the browser's own, which it adds to.
+          ...(key === "noiseSuppression"
+            ? [
+                <MenuItem
+                  key="noiseFilter"
+                  role="menuitemcheckbox"
+                  aria-checked={noiseFilter}
+                  onClick={() => setNoiseFilter(!noiseFilter)}
+                >
+                  <ListItemText secondary="Removes more background noise, like typing or fans">
+                    Stronger noise filter
+                  </ListItemText>
+                  <Switch edge="end" size="small" checked={noiseFilter} tabIndex={-1} aria-hidden sx={{ ml: 2 }} />
+                </MenuItem>,
+              ]
+            : []),
+        ])}
         <MenuItem role="menuitemcheckbox" aria-checked={sounds} onClick={() => setSounds(!sounds)}>
           <ListItemText>Join and leave sounds</ListItemText>
           <Switch edge="end" size="small" checked={sounds} tabIndex={-1} aria-hidden sx={{ ml: 2 }} />

@@ -63,23 +63,40 @@ export interface MicChainOptions {
   /** The voice-activity line as a peak (0 to 1); 0 lets everything through. */
   threshold: number;
   pushToTalk: boolean;
+  /** The stronger noise filter (RNNoise), on top of the browser's own noise suppression. */
+  denoise: boolean;
 }
 
 /** The steps my microphone's sound goes through, in order. */
-export type MicStage = "microphone" | "volume" | "gate" | "pushToTalk" | "sent";
+export type MicStage = "microphone" | "noiseFilter" | "volume" | "gate" | "pushToTalk" | "sent";
 
 /**
  * Whether the microphone needs an audio graph at all. Without one its own track is sent untouched, which is what a
  * browser without Web Audio does too.
  */
-export const needsChain = (o: MicChainOptions) => o.gain !== 1 || o.threshold > 0 || o.pushToTalk;
+export const needsChain = (o: MicChainOptions) => o.gain !== 1 || o.threshold > 0 || o.pushToTalk || o.denoise;
 
 /**
- * The chain, in order. Volume comes before the gate, so the gate (and the meter that shows its line) hears what the others
- * would. The gate and the push-to-talk switch are always in it, so changing mode or line never rebuilds the chain or the
- * track the others receive: an open gate or an unheld switch costs nothing.
+ * The chain, in order. The noise filter comes first: it works best on the sound as the microphone heard it, and the gate
+ * then hears the voice without the noise, so the line can sit lower. Volume comes before the gate, so the gate (and the
+ * meter that shows its line) hears what the others would. The gate and the push-to-talk switch are always in it, so
+ * changing mode or line never rebuilds the chain or the track the others receive: an open gate or an unheld switch costs
+ * nothing. Turning the filter on or off builds a new chain, which is swapped in without renegotiating.
  */
-export const micStages = (): MicStage[] => ["microphone", "volume", "gate", "pushToTalk", "sent"];
+export const micStages = (o: Pick<MicChainOptions, "denoise">): MicStage[] => [
+  "microphone",
+  ...(o.denoise ? (["noiseFilter"] as const) : []),
+  "volume",
+  "gate",
+  "pushToTalk",
+  "sent",
+];
 
-/** The step the microphone meter reads: after the volume, before the gate, so it shows the level the gate compares. */
+/** The noise filter only works on sound at this rate; a chain with it runs in an audio context at this rate. */
+export const NOISE_FILTER_SAMPLE_RATE = 48000;
+
+/**
+ * The step the microphone meter reads: after the filter and the volume, before the gate, so it shows exactly the level
+ * the gate compares with its line (and, with the filter on, how quiet the room is once filtered).
+ */
 export const METER_STAGE: MicStage = "volume";

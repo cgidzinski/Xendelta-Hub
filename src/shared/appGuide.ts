@@ -52,6 +52,7 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       "Choose how many people fit in a voice channel at once, and how clear it sounds.",
       "Deafen yourself in a call with one button, which silences everyone and turns your microphone off.",
       "Turn noise suppression, echo cancellation and automatic volume for your microphone on or off during a call.",
+      "Turn on a stronger noise filter in a call to take out typing, fans and other background noise before anyone hears it.",
       "Make one person in a call louder or quieter, or mute them, just for yourself.",
       "Hear a short sound when someone joins or leaves your call, or switch it off.",
       "Turn your microphone or the whole call up or down, and test your microphone with a bar that moves as you talk.",
@@ -124,7 +125,7 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
         link: "/internal/messages",
       },
       {
-        text: "Noisy room? In a call's settings, drag the sensitivity line just above the bar while you're quiet, or switch to push to talk and pick a key.",
+        text: "Noisy room? In a call's settings, turn on Stronger noise filter, drag the sensitivity line just above the bar while you're quiet, or switch to push to talk and pick a key.",
         link: "/internal/messages",
       },
       {

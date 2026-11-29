@@ -10,6 +10,7 @@ import {
   METER_STAGE,
   micStages,
   needsChain,
+  NOISE_FILTER_SAMPLE_RATE,
   sensitivityToPeak,
   smoothing,
   type GateState,
@@ -78,17 +79,26 @@ describe("smoothing", () => {
 });
 
 describe("the microphone chain", () => {
-  const plain = { gain: 1, threshold: 0, pushToTalk: false };
+  const plain = { gain: 1, threshold: 0, pushToTalk: false, denoise: false };
   it("sends the microphone untouched when nothing needs a chain", () => {
     expect(needsChain(plain)).toBe(false);
     expect(needsChain({ ...plain, gain: 1.5 })).toBe(true);
     expect(needsChain({ ...plain, threshold: 0.02 })).toBe(true);
     expect(needsChain({ ...plain, pushToTalk: true })).toBe(true);
+    expect(needsChain({ ...plain, denoise: true })).toBe(true);
   });
   it("runs volume, then the gate, then push to talk, with the meter before the gate", () => {
-    const stages = micStages();
+    const stages = micStages({ denoise: false });
     expect(stages).toEqual(["microphone", "volume", "gate", "pushToTalk", "sent"]);
     expect(stages.indexOf(METER_STAGE)).toBeLessThan(stages.indexOf("gate"));
     expect(stages.indexOf("volume")).toBeLessThanOrEqual(stages.indexOf(METER_STAGE));
+  });
+  it("puts the noise filter first, so the volume, the meter and the gate hear the filtered voice", () => {
+    const stages = micStages({ denoise: true });
+    expect(stages).toEqual(["microphone", "noiseFilter", "volume", "gate", "pushToTalk", "sent"]);
+    expect(stages.indexOf("noiseFilter")).toBeLessThan(stages.indexOf(METER_STAGE));
+  });
+  it("runs the filter at the only rate it works at", () => {
+    expect(NOISE_FILTER_SAMPLE_RATE).toBe(48000);
   });
 });

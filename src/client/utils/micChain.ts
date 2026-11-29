@@ -1,9 +1,20 @@
 // My microphone on its way to the call: one audio graph, in the order micStages gives, with a track out of the end that
 // is what the others receive. Its settings change live (volume, the gate's line, push to talk), so the call never has to
-// renegotiate; only a new microphone builds a new chain.
+// renegotiate; only a new microphone, or turning the noise filter on or off, builds a new chain.
 import gateWorkletUrl from "./micGateWorklet?worker&url";
+// The noise filter's files are only fetched once someone turns it on (see noiseFilter).
+import rnnoiseWorkletUrl from "@sapphi-red/web-noise-suppressor/rnnoiseWorklet.js?url";
+import rnnoiseWasmUrl from "@sapphi-red/web-noise-suppressor/rnnoise.wasm?url";
+import rnnoiseSimdWasmUrl from "@sapphi-red/web-noise-suppressor/rnnoise_simd.wasm?url";
 import { callAudioContext } from "./audioContext";
-import { METER_STAGE, MIC_GATE_PROCESSOR, micStages, type MicChainOptions, type MicStage } from "./micProcessing";
+import {
+  METER_STAGE,
+  MIC_GATE_PROCESSOR,
+  micStages,
+  NOISE_FILTER_SAMPLE_RATE,
+  type MicChainOptions,
+  type MicStage,
+} from "./micProcessing";
 import { PTT_FADE_IN_S, PTT_FADE_OUT_S, PTT_RELEASE_MS } from "./pushToTalk";
 
 export interface MicChain {
@@ -15,6 +26,8 @@ export interface MicChain {
   monitor: MediaStream;
   /** Whether the voice-activity gate could be loaded (without it, voice activity sends all the time). */
   gated: boolean;
+  /** Whether the stronger noise filter is in it: false when it was asked for but this browser couldn't run it. */
+  denoised: boolean;
   apply: (options: MicChainOptions, talking: boolean) => void;
   close: () => void;
 }
@@ -34,14 +47,66 @@ export function addWorklet(ctx: BaseAudioContext, url: string): Promise<void> {
   return load;
 }
 
+// The noise filter needs 48 kHz. Where the call's own audio context runs at another rate (often 44.1 kHz), a chain with
+// the filter runs in a context of its own at 48 kHz, which the browser resamples the microphone into.
+let filterContext: AudioContext | null = null;
+
+function contextAt48k(): AudioContext | undefined {
+  const shared = callAudioContext();
+  if (!shared || shared.sampleRate === NOISE_FILTER_SAMPLE_RATE) return shared;
+  try {
+    filterContext ??= new AudioContext({ sampleRate: NOISE_FILTER_SAMPLE_RATE });
+  } catch {
+    return undefined;
+  }
+  void filterContext.resume().catch(() => undefined);
+  return filterContext;
+}
+
+/** Let go of the noise filter's audio context, when leaving a call. */
+export function closeMicAudio() {
+  const ctx = filterContext;
+  filterContext = null;
+  void ctx?.close().catch(() => undefined);
+}
+
+let rnnoiseWasm: Promise<ArrayBuffer> | null = null;
+
+/** The RNNoise filter, loaded on first use: its code, its worklet and its WebAssembly (the faster SIMD one where it runs). */
+async function noiseFilter(ctx: AudioContext) {
+  const { loadRnnoise, RnnoiseWorkletNode } = await import("@sapphi-red/web-noise-suppressor");
+  rnnoiseWasm ??= loadRnnoise({ url: rnnoiseWasmUrl, simdUrl: rnnoiseSimdWasmUrl }).catch((e) => {
+    rnnoiseWasm = null;
+    throw e;
+  });
+  const [wasmBinary] = await Promise.all([rnnoiseWasm, addWorklet(ctx, rnnoiseWorkletUrl)]);
+  return new RnnoiseWorkletNode(ctx, { wasmBinary, maxChannels: 2 });
+}
+
 /** Undefined where the browser has no audio graph: the microphone is then sent as it is. */
 export async function buildMicChain(
   raw: MediaStreamTrack,
   options: MicChainOptions,
   talking: boolean,
 ): Promise<MicChain | undefined> {
-  const ctx = callAudioContext();
+  let ctx = callAudioContext();
   if (!ctx) return undefined;
+
+  // The filter, if asked for and this browser can run it. Otherwise the chain is built without it and says so.
+  let filter: Awaited<ReturnType<typeof noiseFilter>> | undefined;
+  let source: MediaStreamAudioSourceNode | undefined;
+  const filterCtx = options.denoise ? contextAt48k() : undefined;
+  if (filterCtx) {
+    try {
+      filter = await noiseFilter(filterCtx);
+      // Some browsers (older Firefox) refuse a microphone at another rate than the context.
+      source = filterCtx.createMediaStreamSource(new MediaStream([raw]));
+      ctx = filterCtx;
+    } catch {
+      filter?.destroy();
+      filter = undefined;
+    }
+  }
 
   let gate: AudioWorkletNode | undefined;
   try {
@@ -51,13 +116,20 @@ export async function buildMicChain(
     // An older browser without audio worklets: voice activity then sends all the time. Push to talk still works.
   }
 
-  const source = ctx.createMediaStreamSource(new MediaStream([raw]));
+  source ??= ctx.createMediaStreamSource(new MediaStream([raw]));
   const volume = ctx.createGain();
   const ptt = ctx.createGain();
   const out = ctx.createMediaStreamDestination();
   const meter = ctx.createMediaStreamDestination();
-  const nodes: Partial<Record<MicStage, AudioNode>> = { microphone: source, volume, gate, pushToTalk: ptt, sent: out };
-  const chain = micStages()
+  const nodes: Partial<Record<MicStage, AudioNode>> = {
+    microphone: source,
+    noiseFilter: filter,
+    volume,
+    gate,
+    pushToTalk: ptt,
+    sent: out,
+  };
+  const chain = micStages({ denoise: !!filter })
     .map((stage) => nodes[stage])
     .filter((n): n is AudioNode => !!n);
   for (let i = 1; i < chain.length; i++) chain[i - 1].connect(chain[i]);
@@ -88,11 +160,13 @@ export async function buildMicChain(
     track,
     monitor: meter.stream,
     gated: !!gate,
+    denoised: !!filter,
     apply,
     close: () => {
       for (const node of chain) node.disconnect();
       volume.disconnect();
       gate?.port.postMessage("stop");
+      filter?.destroy();
       track.stop();
       meter.stream.getTracks().forEach((t) => t.stop());
     },

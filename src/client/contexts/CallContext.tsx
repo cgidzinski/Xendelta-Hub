@@ -37,7 +37,7 @@ import {
 } from "../utils/callMedia";
 import { mediaErrorText, type MediaWanted } from "../utils/mediaErrors";
 import { playCallSound } from "../utils/callSounds";
-import { buildMicChain, type MicChain } from "../utils/micChain";
+import { buildMicChain, closeMicAudio, type MicChain } from "../utils/micChain";
 import {
   DEFAULT_SENSITIVITY,
   isInputMode,
@@ -129,6 +129,9 @@ interface CallContextType {
   setTalking: (on: boolean) => void;
   /** My microphone as the meter should show it: after its volume, before the gate. Null when it is sent untouched. */
   micMonitor: MediaStream | null;
+  /** The stronger noise filter (RNNoise) on my microphone, on top of the browser's own. Remembered in this browser. */
+  noiseFilter: boolean;
+  setNoiseFilter: (on: boolean) => void;
 }
 
 const isString = (v: unknown): v is string => typeof v === "string";
@@ -193,6 +196,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const inputModeRef = useRef(inputMode);
   const sensitivityRef = useRef(sensitivity);
   const talkingRef = useRef(false);
+  const [noiseFilter, storeNoiseFilter] = useLocalStorageState("call.noiseFilter", false, isBoolean);
+  const noiseFilterRef = useRef(noiseFilter);
   // What the others receive from my microphone (for my own speaking ring), and what the meter reads.
   const [sentStream, setSentStream] = useState<MediaStream | null>(null);
   const [micMonitor, setMicMonitor] = useState<MediaStream | null>(null);
@@ -232,6 +237,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       gain: inputVolumeRef.current,
       threshold: inputModeRef.current === "voice" ? sensitivityToPeak(sensitivityRef.current) : 0,
       pushToTalk: inputModeRef.current === "push",
+      denoise: noiseFilterRef.current,
     }),
     [],
   );
@@ -244,29 +250,40 @@ export function CallProvider({ children }: { children: ReactNode }) {
 
   /**
    * The microphone track to send, for the open microphone and its settings. A setting changes the chain in place; only a
-   * new microphone, or needing a chain at all, builds another. Run it on the microphone queue.
+   * new microphone, the noise filter going on or off, or needing a chain at all builds another. Run it on the microphone
+   * queue.
    */
   const sendable = useCallback(async (): Promise<MediaStreamTrack | undefined> => {
     const raw = mic.current?.getAudioTracks()[0];
     const options = chainOptions();
     const current = chain.current;
-    if (current && current.raw === raw && needsChain(options)) {
+    if (current && current.raw === raw && current.denoised === options.denoise && needsChain(options)) {
       current.apply(options, talkingRef.current);
       return current.track;
     }
+    if (!raw || !needsChain(options)) {
+      current?.close();
+      chain.current = undefined;
+      return raw;
+    }
+    // The old chain keeps sending while the new one loads (the noise filter takes a moment the first time).
+    const built = await buildMicChain(raw, options, talkingRef.current).catch(() => undefined);
     current?.close();
     chain.current = undefined;
-    if (!raw || !needsChain(options)) return raw;
-    const built = await buildMicChain(raw, options, talkingRef.current).catch(() => undefined);
     // The call ended, or the microphone changed, while it was building.
     if (mic.current?.getAudioTracks()[0] !== raw) {
       built?.close();
       return mic.current?.getAudioTracks()[0];
     }
+    if (options.denoise && !built?.denoised) {
+      noiseFilterRef.current = false;
+      storeNoiseFilter(false);
+      enqueueSnackbar("The stronger noise filter doesn't work in this browser.", { variant: "warning" });
+    }
     built?.apply(chainOptions(), talkingRef.current);
     chain.current = built;
     return built?.track ?? raw;
-  }, [chainOptions]);
+  }, [chainOptions, enqueueSnackbar, storeNoiseFilter]);
 
   /** Run a microphone change after the ones before it: two at once would leave one of them open. */
   const onMicQueue = useCallback(<T,>(step: () => Promise<T>): Promise<T> => {
@@ -307,6 +324,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
     setTalkingState(false);
     setSentStream(null);
     setMicMonitor(null);
+    closeMicAudio();
     conversation.current = null;
     cameraDevice.current = undefined;
     cameraBusy.current = null;
@@ -726,6 +744,15 @@ export function CallProvider({ children }: { children: ReactNode }) {
     [refreshMic, storeSensitivity],
   );
 
+  const setNoiseFilter = useCallback(
+    (on: boolean) => {
+      noiseFilterRef.current = on;
+      storeNoiseFilter(on);
+      refreshMic();
+    },
+    [refreshMic, storeNoiseFilter],
+  );
+
   /** Push to talk held or let go. Straight onto the chain, not the queue: it must not wait behind a microphone change. */
   const setTalking = useCallback(
     (on: boolean) => {
@@ -989,6 +1016,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       talking,
       setTalking,
       micMonitor,
+      noiseFilter,
+      setNoiseFilter,
     }),
     [
       status.data,
@@ -1035,6 +1064,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       talking,
       setTalking,
       micMonitor,
+      noiseFilter,
+      setNoiseFilter,
     ],
   );
   return <CallContext.Provider value={value}>{children}</CallContext.Provider>;
