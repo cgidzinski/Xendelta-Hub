@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { useMutation, useQuery, useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useSnackbar } from "notistack";
 import { useConfirm } from "../../components/ui/ConfirmProvider";
 import { api } from "../../config/api";
@@ -7,6 +7,7 @@ import { useAuth } from "../../contexts/AuthContext";
 import type { PublicUser } from "../../types/user";
 import { peopleKeys } from "./keys";
 import { chatKeys } from "../chat/keys";
+import { useRealtime } from "../useRealtime";
 
 /** The people I blocked, most recent first. */
 export function useBlockedPeople() {
@@ -25,14 +26,23 @@ export function useBlockedIds(): ReadonlySet<string> {
   return useMemo(() => new Set((data ?? []).map((p) => p._id)), [data]);
 }
 
+/** What a block or unblock changes: the list, their profile, and the chats (a one-to-one chat locks or unlocks). */
+function refreshAfterBlock(queryClient: QueryClient, userId: string) {
+  void queryClient.invalidateQueries({ queryKey: peopleKeys.blocked() });
+  void queryClient.invalidateQueries({ queryKey: peopleKeys.profile(userId) });
+  void queryClient.invalidateQueries({ queryKey: chatKeys.conversations() });
+}
+
+/** A block or unblock made in another tab or on another device shows here at once. Mounted once (useNavBarSocket). */
+export function useBlocksRealtime() {
+  const queryClient = useQueryClient();
+  useRealtime("people:blocks", ({ userId }) => refreshAfterBlock(queryClient, userId));
+}
+
 /** Block or unblock someone. */
 export function useBlockActions() {
   const queryClient = useQueryClient();
-  const settle = (userId: string) => {
-    void queryClient.invalidateQueries({ queryKey: peopleKeys.blocked() });
-    void queryClient.invalidateQueries({ queryKey: peopleKeys.profile(userId) });
-    void queryClient.invalidateQueries({ queryKey: chatKeys.conversations() });
-  };
+  const settle = (userId: string) => refreshAfterBlock(queryClient, userId);
   const block = useMutation({
     mutationFn: (userId: string) => api.put(`/api/user/blocks/${userId}`),
     onSuccess: (_d, userId) => settle(userId),

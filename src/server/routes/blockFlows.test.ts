@@ -6,6 +6,7 @@ import { startTestApp, createUser, type TestApp } from "../testing/testApp";
 // in a one-to-one chat, inviting to a community, adding to a shared space), in both directions.
 
 let t: TestApp;
+let events: Array<{ room: string; event: string; payload: any }> = [];
 beforeAll(async () => {
   t = await startTestApp([
     () => import("./people.js"),
@@ -13,6 +14,11 @@ beforeAll(async () => {
     () => import("./communities/index.js"),
     () => import("./xensplit.js"),
   ]);
+  const { SocketManager } = await import("../infrastructure/SocketManager.js");
+  (SocketManager.getInstance() as any).io = {
+    to: (room: string) => ({ emit: (event: string, payload: any) => events.push({ room, event, payload }) }),
+    sockets: { adapter: { rooms: new Map() } },
+  };
 }, 180_000);
 afterAll(async () => {
   await t?.stop();
@@ -111,5 +117,19 @@ describe("blocking someone", () => {
       .set(as(a))
       .send({ name: "Trip", memberIds: [id(b)] });
     expect(group.status).toBe(403);
+  });
+});
+
+describe("your other tabs", () => {
+  it("hear a block and an unblock, and the blocked person hears nothing", async () => {
+    const [a, b] = [await createUser(), await createUser()];
+    events = [];
+    expect((await block(a, id(b))).status).toBe(200);
+    expect((await unblock(a, id(b))).status).toBe(200);
+    const heard = events.filter((e) => e.event === "people:blocks");
+    expect(heard).toEqual([
+      { room: `user:${id(a)}`, event: "people:blocks", payload: { userId: id(b), blocked: true } },
+      { room: `user:${id(a)}`, event: "people:blocks", payload: { userId: id(b), blocked: false } },
+    ]);
   });
 });

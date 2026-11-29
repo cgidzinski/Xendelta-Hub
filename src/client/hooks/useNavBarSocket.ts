@@ -1,6 +1,7 @@
 import { useChatRealtime } from "./chat/useChatRealtime";
 import { useCommunityRealtime } from "./communities/useCommunityRealtime";
 import { useEmojiRealtime } from "./emoji/useCustomEmoji";
+import { useBlocksRealtime } from "./people/useBlocks";
 import { usePresenceActivity, usePresenceRealtime } from "./presence/usePresence";
 import { useRealtime } from "./useRealtime";
 
@@ -18,6 +19,7 @@ export function useNavBarSocket(options: UseNavBarSocketOptions = {}) {
   useCommunityRealtime();
   useEmojiRealtime();
   usePresenceRealtime();
+  useBlocksRealtime();
   usePresenceActivity();
   useRealtime("notification:new", () => onNewNotification?.());
 }

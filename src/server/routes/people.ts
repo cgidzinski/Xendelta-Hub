@@ -7,6 +7,7 @@ import { knownPeopleOf, knownTallyOf, publicPerson, sharedSpacesBetween } from "
 import { userIdParamSchema, userSearchQuerySchema, validateParams, validateQuery } from "../utils/validation";
 import { escapeRegex } from "@shared/regex";
 import { MAX_BLOCKED } from "../social/policy";
+import { realtime } from "../realtime";
 
 const SEARCH_MIN = 2;
 const SEARCH_LIMIT = 20;
@@ -97,6 +98,8 @@ module.exports = function (app: express.Application) {
       if (updated.modifiedCount === 0 && !(await User.exists({ _id: me, blockedUserIds: userId }))) {
         throw new AppError(400, `You can block at most ${MAX_BLOCKED} people`);
       }
+      // Your other tabs fold their messages away too. They are never told.
+      realtime.toUsers([me], "people:blocks", { userId, blocked: true });
       return res.json({ status: true, message: "", data: { blocked: true } });
     },
   );
@@ -107,7 +110,9 @@ module.exports = function (app: express.Application) {
     validateParams(userIdParamSchema),
     async (req: express.Request, res: express.Response) => {
       const { userId } = req.params as { userId: string };
-      await User.updateOne({ _id: callerId(req) }, { $pull: { blockedUserIds: userId } });
+      const me = callerId(req);
+      await User.updateOne({ _id: me }, { $pull: { blockedUserIds: userId } });
+      realtime.toUsers([me], "people:blocks", { userId, blocked: false });
       return res.json({ status: true, message: "", data: { blocked: false } });
     },
   );

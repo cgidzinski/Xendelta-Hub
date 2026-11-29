@@ -19,6 +19,9 @@ export interface RealtimeEvents {
   "chat:read": { conversationId: string; userId: string; seq: number; rewind?: boolean };
   "chat:typing": { conversationId: string; userId: string; username: string; typing: boolean };
 
+  /** You blocked or unblocked someone (in another tab or device): your block list changed. Only your own tabs hear it. */
+  "people:blocks": { userId: string; blocked: boolean };
+
   /** Someone who shares a chat or community with you came online, went idle or away, or changed their status line. */
   "presence:update": PresenceEntry;
 
