@@ -2,6 +2,7 @@ import HomeOutlinedIcon from "@mui/icons-material/HomeOutlined";
 import { XENSTART_PATH } from "@shared/xenstart";
 import AccountBalanceWalletIcon from "@mui/icons-material/AccountBalanceWallet";
 import BrushIcon from "@mui/icons-material/Brush";
+import AssignmentOutlinedIcon from "@mui/icons-material/AssignmentOutlined";
 import FolderIcon from "@mui/icons-material/Folder";
 import LinkIcon from "@mui/icons-material/Link";
 import ReceiptLongIcon from "@mui/icons-material/ReceiptLong";
@@ -92,6 +93,14 @@ export const APPS_REGISTRY: AppRegistryItem[] = [
     path: "/internal/xenkitchen",
     description: "Save recipes and the cooking instructions off the box",
     noun: ["recipe", "recipes"],
+  },
+  {
+    key: "xenforms",
+    label: "XenForms",
+    icon: AssignmentOutlinedIcon,
+    path: "/internal/xenforms",
+    description: "Ask questions with a link anyone can fill in",
+    noun: ["form", "forms"],
   },
   {
     key: "xennote",

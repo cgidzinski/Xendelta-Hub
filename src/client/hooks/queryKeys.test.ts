@@ -9,6 +9,7 @@ import { chatKeys } from "./chat/keys";
 import { peopleKeys } from "./people/keys";
 import { communityKeys } from "./communities/keys";
 import { emojiKeys } from "./emoji/keys";
+import { xenformsKeys } from "./xenforms/keys";
 
 describe("query keys", () => {
   it("XenSplit keys are the arrays the screens always used", () => {
@@ -116,7 +117,7 @@ describe("query keys", () => {
         else if (
           /\.tsx?$/.test(name) &&
           !/keys\.ts$|\.test\./.test(name) &&
-          /\["(xensplit|xenbudget|xendrive|xennote|xenstart|chat|people|communities|emoji)"[,\]]/.test(
+          /\["(xensplit|xenbudget|xendrive|xennote|xenstart|xenforms|chat|people|communities|emoji)"[,\]]/.test(
             readFileSync(full, "utf8"),
           )
         )
@@ -129,5 +130,13 @@ describe("query keys", () => {
       bad.filter((f) => !f.endsWith("apps.ts")),
       "use the keys.ts factory for the app",
     ).toEqual([]);
+  });
+
+  it("XenForms keys sit under [xenforms], and a form's key is a prefix of its responses and summary", () => {
+    expect(xenformsKeys.list()).toEqual(["xenforms", "list"]);
+    expect(xenformsKeys.form("f1")).toEqual(["xenforms", "form", "f1"]);
+    expect(xenformsKeys.responses("f1").slice(0, 3)).toEqual([...xenformsKeys.form("f1")]);
+    expect(xenformsKeys.summary("f1").slice(0, 3)).toEqual([...xenformsKeys.form("f1")]);
+    expect(xenformsKeys.ownResponse("t", "r").slice(0, 3)).toEqual([...xenformsKeys.publicForm("t")]);
   });
 });

@@ -1,7 +1,7 @@
 import { useMemo } from "react";
 import { Box, Button, Typography } from "@mui/material";
 import DownloadIcon from "@mui/icons-material/Download";
-import { QR_BORDER, qrPath, qrSvgFile } from "../qrModules";
+import { QR_BORDER, qrPath, qrSvgFile } from "./qrModules";
 
 /** A QR code for a short link, to scan or print. Always black on white, whatever the theme, so it stays scannable. */
 export default function LinkQrCode({ url, name }: { url: string; name: string }) {
