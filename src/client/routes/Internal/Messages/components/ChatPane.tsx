@@ -3,6 +3,9 @@ import { Box, Button, Dialog, IconButton, Typography, useMediaQuery } from "@mui
 import { useTheme } from "@mui/material/styles";
 import CloseIcon from "@mui/icons-material/Close";
 import TimerOffOutlinedIcon from "@mui/icons-material/TimerOffOutlined";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import { CHAT_BULK_DELETE_MAX } from "@shared/chat";
+import DeleteRecentDialog from "../../../../components/chat/DeleteRecentDialog";
 import { useLocation, useNavigate } from "react-router-dom";
 import { useSnackbar } from "notistack";
 import type { ChatAttachment, ChatConversation } from "@shared/chat";
@@ -108,8 +111,20 @@ export default function ChatPane({
   const allEmoji = useCustomEmoji().emoji;
   const customEmoji = useMemo(() => emojiOfScope(allEmoji, emojiScope), [allEmoji, emojiScope.type, emojiScope.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const messagesQuery = useMessages(conversationId);
-  const { edit, remove, react, markRead, markUnread, removeEmbeds, pin, createPoll, votePoll, closePoll, forward } =
-    useChatActions();
+  const {
+    edit,
+    remove,
+    removeMany,
+    react,
+    markRead,
+    markUnread,
+    removeEmbeds,
+    pin,
+    createPoll,
+    votePoll,
+    closePoll,
+    forward,
+  } = useChatActions();
   const send = useSendMessage(conversationId);
   const discard = useDiscardLocalMessage(conversationId);
   const typingNames = useTypingUsers(conversationId);
@@ -121,6 +136,9 @@ export default function ChatPane({
   const [pickerOpen, setPickerOpen] = useState(false);
   const [pollOpen, setPollOpen] = useState(false);
   const [forwarding, setForwarding] = useState<LocalMessage | null>(null);
+  // Picking messages to delete together (a moderator), and whose recent messages to delete.
+  const [selection, setSelection] = useState<Set<number> | null>(null);
+  const [purging, setPurging] = useState<{ userId: string; name: string } | null>(null);
   // The thread open beside the chat (the number of the message it hangs off).
   const [openThread, setOpenThread] = useState<number | null>(null);
   const phone = useMediaQuery(useTheme().breakpoints.down("md"));
@@ -151,6 +169,8 @@ export default function ChatPane({
     setWindowSeq(null);
     setFocus(null);
     setOpenThread(null);
+    setSelection(null);
+    setPurging(null);
   }, [conversationId]);
 
   const jumpTo = useCallback(
@@ -303,6 +323,13 @@ export default function ChatPane({
         },
       );
     },
+    // Deleting in bulk is for people who may delete anyone's messages.
+    onSelect: canModerate ? (m: LocalMessage) => setSelection(new Set([m.seq])) : undefined,
+    onDeleteRecentFrom: canModerate
+      ? (m: LocalMessage) =>
+          m.from &&
+          setPurging({ userId: m.from, name: m.from === user.id ? "you" : (lookup(m.from)?.username ?? "them") })
+      : undefined,
     onVote: (m: LocalMessage, optionIds: string[]) =>
       votePoll.mutate(
         { conversationId, seq: m.seq, optionIds },
@@ -346,6 +373,38 @@ export default function ChatPane({
         fail(e, "Couldn't open the file");
       }
     },
+  };
+
+  const toggleSelected = (seq: number) =>
+    setSelection((current) => {
+      if (!current) return current;
+      const next = new Set(current);
+      if (next.has(seq)) next.delete(seq);
+      else if (next.size < CHAT_BULK_DELETE_MAX) next.add(seq);
+      return next;
+    });
+  const deleteSelected = async () => {
+    if (!selection || selection.size === 0) return;
+    const count = selection.size;
+    const ok = await confirm({
+      title: `Delete ${count} ${count === 1 ? "message" : "messages"}?`,
+      message: "They will be removed for everyone. This can't be undone.",
+      confirmLabel: "Delete",
+      destructive: true,
+    });
+    if (!ok) return;
+    removeMany.mutate(
+      { conversationId, seqs: [...selection] },
+      {
+        onSuccess: ({ deleted }) => {
+          setSelection(null);
+          enqueueSnackbar(`Deleted ${deleted.length} ${deleted.length === 1 ? "message" : "messages"}`, {
+            variant: "success",
+          });
+        },
+        onError: (e) => fail(e, "Couldn't delete the messages"),
+      },
+    );
   };
 
   const threadPanel =
@@ -445,11 +504,43 @@ export default function ChatPane({
             layout={layout}
             canModerate={canModerate}
             senderMeta={senderMeta}
+            selection={selection}
+            onToggleSelect={toggleSelected}
             actions={actions}
           />
         )}
 
-        {blockedNotice ? (
+        {selection ? (
+          <Box
+            sx={{
+              flexShrink: 0,
+              px: { xs: 1.5, md: 2.5 },
+              py: 1.5,
+              pb: "max(12px, env(safe-area-inset-bottom))",
+              borderTop: 1,
+              borderColor: "divider",
+              display: "flex",
+              alignItems: "center",
+              gap: 1,
+            }}
+          >
+            <Typography variant="body2" sx={{ flex: 1, minWidth: 0 }} aria-live="polite">
+              {selection.size === 0
+                ? "Tap messages to pick them"
+                : `${selection.size} picked${selection.size >= CHAT_BULK_DELETE_MAX ? ` (at most ${CHAT_BULK_DELETE_MAX})` : ""}`}
+            </Typography>
+            <Button onClick={() => setSelection(null)}>Cancel</Button>
+            <Button
+              variant="contained"
+              color="error"
+              startIcon={<DeleteOutlineIcon />}
+              disabled={selection.size === 0 || removeMany.isPending}
+              onClick={deleteSelected}
+            >
+              Delete
+            </Button>
+          </Box>
+        ) : blockedNotice ? (
           <Box
             role="status"
             sx={{
@@ -557,6 +648,28 @@ export default function ChatPane({
             }
           />
         )}
+
+        <DeleteRecentDialog
+          name={purging?.name}
+          place={communityId ? "channel" : "chat"}
+          busy={removeMany.isPending}
+          onClose={() => setPurging(null)}
+          onDelete={(count) =>
+            purging &&
+            removeMany.mutate(
+              { conversationId, fromUserId: purging.userId, count },
+              {
+                onSuccess: ({ deleted }) => {
+                  setPurging(null);
+                  enqueueSnackbar(`Deleted ${deleted.length} ${deleted.length === 1 ? "message" : "messages"}`, {
+                    variant: "success",
+                  });
+                },
+                onError: (e) => fail(e, "Couldn't delete the messages"),
+              },
+            )
+          }
+        />
 
         {pollOpen && (
           <CreatePollDialog

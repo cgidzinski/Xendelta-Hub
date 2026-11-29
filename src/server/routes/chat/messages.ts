@@ -39,6 +39,7 @@ import {
   chatMessagesQuerySchema,
   chatReactionParamSchema,
   chatSearchQuerySchema,
+  bulkDeleteMessagesSchema,
   editChatMessageSchema,
   sendChatMessageSchema,
 } from "../../utils/validation";
@@ -370,6 +371,34 @@ export function registerMessageRoutes(app: Application) {
     },
   );
 
+  // Delete several messages at once: the ones a moderator picked, or the last few one person sent here. Needs manage
+  // messages (in a DM or group chat, owning it). Each goes as a single delete would, with the same live update; ones
+  // already deleted, and lines the app wrote itself, are left alone. Must come before the routes on /messages/:seq.
+  app.post(
+    "/api/chat/conversations/:conversationId/messages/bulk-delete",
+    authenticateToken,
+    validateParams(chatConversationParamSchema),
+    validate(bulkDeleteMessagesSchema),
+    async (req: Request, res: Response) => {
+      const me = callerId(req);
+      const context = await loadChatContext(req.params.conversationId as string, me);
+      if (!canManageChat(context.access, me, "manageMessages")) {
+        throw new AppError(403, "You can't delete other people's messages here");
+      }
+      const input = bulkDeleteMessagesSchema.parse(req.body);
+      const deletable = { conversationId: context.chat._id, kind: { $in: ["text", "poll"] }, deletedAt: null };
+      const messages =
+        "seqs" in input
+          ? await Message.find({ ...deletable, seq: { $in: input.seqs } }).exec()
+          : await Message.find({ ...deletable, from: input.fromUserId })
+              .sort({ seq: -1 })
+              .limit(input.count)
+              .exec();
+      for (const message of messages) await deleteMessage(context, message);
+      res.json({ status: true, message: "", data: { deleted: messages.map((m) => m.seq).sort((a, b) => a - b) } });
+    },
+  );
+
   // Delete a message: your own, or any if you own the chat. It stays as "deleted" so replies still make sense.
   app.delete(
     "/api/chat/conversations/:conversationId/messages/:seq",
@@ -383,23 +412,7 @@ export function registerMessageRoutes(app: Application) {
       if ((message.kind !== "text" && message.kind !== "poll") || !canDeleteChatMessage(context.access, message, me)) {
         throw new AppError(403, "You can't delete that message");
       }
-
-      const attachedFileIds = message.attachments.map((a) => String(a.fileId));
-      message.deletedAt = new Date();
-      message.pinnedAt = undefined;
-      message.pinnedBy = undefined;
-      message.body = "";
-      message.set("attachments", []);
-      message.set("reactions", []);
-      await message.save();
-      // A deleted message takes its earlier versions with it, and leaves everyone's saved lists.
-      await Message.updateOne({ _id: message._id }, { $unset: { edits: "" } }).exec();
-      await SavedMessage.deleteMany({ messageId: message._id }).exec();
-      // A community channel's file is the community's cost: it goes with its last message (another message may use it).
-      await removeUnusedChannelFiles(attachedFileIds);
-      await refreshLastPreview(chat._id, message.seq, "This message was deleted");
-      if (typeof message.threadRoot === "number") await recordThreadReplyDeleted(context, message.threadRoot);
-      await announceUpdate(context, message);
+      await deleteMessage(context, message);
       res.json({ status: true, message: "", data: { message: await serializeMessage(message) } });
     },
   );
@@ -468,6 +481,26 @@ async function loadMessage(conversationId: unknown, seq: string) {
   const message = await Message.findOne({ conversationId, seq: Number(seq) }).exec();
   if (!message) throw new AppError(404, "Message not found");
   return message;
+}
+
+/** Delete a message for everyone. It stays as "deleted" so replies still make sense, and the chat hears of it. */
+async function deleteMessage(context: ChatContext, message: MessageDocument) {
+  const attachedFileIds = message.attachments.map((a) => String(a.fileId));
+  message.deletedAt = new Date();
+  message.pinnedAt = undefined;
+  message.pinnedBy = undefined;
+  message.body = "";
+  message.set("attachments", []);
+  message.set("reactions", []);
+  await message.save();
+  // A deleted message takes its earlier versions with it, and leaves everyone's saved lists.
+  await Message.updateOne({ _id: message._id }, { $unset: { edits: "" } }).exec();
+  await SavedMessage.deleteMany({ messageId: message._id }).exec();
+  // A community channel's file is the community's cost: it goes with its last message (another message may use it).
+  await removeUnusedChannelFiles(attachedFileIds);
+  await refreshLastPreview(context.chat._id, message.seq, "This message was deleted");
+  if (typeof message.threadRoot === "number") await recordThreadReplyDeleted(context, message.threadRoot);
+  await announceUpdate(context, message);
 }
 
 async function announceUpdate(context: ChatContext, message: Awaited<ReturnType<typeof loadMessage>>) {

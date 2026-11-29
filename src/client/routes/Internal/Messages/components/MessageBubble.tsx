@@ -19,6 +19,8 @@ import PollOutlinedIcon from "@mui/icons-material/PollOutlined";
 import ShortcutOutlinedIcon from "@mui/icons-material/ShortcutOutlined";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import DeleteSweepOutlinedIcon from "@mui/icons-material/DeleteSweepOutlined";
+import CheckBoxOutlinedIcon from "@mui/icons-material/CheckBoxOutlined";
 import InsertDriveFileOutlinedIcon from "@mui/icons-material/InsertDriveFileOutlined";
 import DownloadIcon from "@mui/icons-material/Download";
 import type { ChatAttachment } from "@shared/chat";
@@ -124,6 +126,10 @@ export interface MessageBubbleProps {
   /** Add it to my saved messages, or take it off. Absent inside a thread. */
   onSave?: (m: LocalMessage, on: boolean) => void;
   isSaved?: (m: LocalMessage) => boolean;
+  /** Start picking messages to delete together, with this one picked. Only for people who may delete anyone's. */
+  onSelect?: (m: LocalMessage) => void;
+  /** Delete the last few messages this message's sender posted here. Only for people who may delete anyone's. */
+  onDeleteRecentFrom?: (m: LocalMessage) => void;
   onRetry: (m: LocalMessage) => void;
   onDiscard: (m: LocalMessage) => void;
   onOpenAttachment: (m: LocalMessage, a: ChatAttachment) => void;
@@ -458,6 +464,16 @@ function MessageContent(props: MessageBubbleProps) {
             <EditOutlinedIcon fontSize="small" sx={{ mr: 1.5 }} /> Edit
           </MenuItem>
         )}
+        {props.onSelect && stored && (
+          <MenuItem
+            onClick={() => {
+              props.onSelect!(m);
+              close();
+            }}
+          >
+            <CheckBoxOutlinedIcon fontSize="small" sx={{ mr: 1.5 }} /> Select messages
+          </MenuItem>
+        )}
         {canDelete && (
           <MenuItem
             sx={{ color: "error.main" }}
@@ -467,6 +483,18 @@ function MessageContent(props: MessageBubbleProps) {
             }}
           >
             <DeleteOutlineIcon fontSize="small" sx={{ mr: 1.5 }} /> Delete
+          </MenuItem>
+        )}
+        {props.onDeleteRecentFrom && stored && m.from && (
+          <MenuItem
+            sx={{ color: "error.main" }}
+            onClick={() => {
+              props.onDeleteRecentFrom!(m);
+              close();
+            }}
+          >
+            <DeleteSweepOutlinedIcon fontSize="small" sx={{ mr: 1.5 }} /> Delete recent from{" "}
+            {mine ? "you" : (sender?.username ?? "them")}
           </MenuItem>
         )}
       </Menu>
