@@ -40,6 +40,7 @@ const BODY_EXEMPT: Record<string, string> = {
   "POST /api/chat/conversations/:conversationId/messages/:seq/poll/close": "no body: the path names the poll to close",
   "POST /api/calls/:conversationId/leave": "no body: the path names the call to leave",
   "POST /api/calls/:conversationId/decline": "no body: the path names the call to turn down",
+  "POST /api/communities/:communityId/read": "no body: the path names the community to mark as read",
   "POST /api/emoji": "multipart upload: the text fields are validated after multer reads them (uploadEmojiSchema)",
   "POST /api/recipaint/upload-asset": "multipart upload handled by multer, not JSON",
   "POST /api/admin/blog/upload-asset": "multipart upload handled by multer, not JSON",
