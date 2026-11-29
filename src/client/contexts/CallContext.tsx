@@ -20,6 +20,7 @@ import {
   newTrackName,
   staleTracks,
   tracksToPull,
+  whoMoved,
   withUserAudio,
   type AudioProcessing,
   type MyAudio,
@@ -28,6 +29,7 @@ import {
   type UserAudioMap,
 } from "../utils/callMedia";
 import { mediaErrorText, type MediaWanted } from "../utils/mediaErrors";
+import { playCallSound } from "../utils/callSounds";
 
 export interface RemoteStreams {
   audio?: MediaStream;
@@ -78,9 +80,13 @@ interface CallContextType {
   /** How I hear particular people (by user id). Remembered in this browser. */
   userAudio: UserAudioMap;
   setUserAudio: (userId: string, change: Partial<UserAudio>) => void;
+  /** Whether a sound plays when someone joins or leaves my call. Remembered in this browser. */
+  sounds: boolean;
+  setSounds: (on: boolean) => void;
 }
 
 const isString = (v: unknown): v is string => typeof v === "string";
+const isBoolean = (v: unknown): v is boolean => typeof v === "boolean";
 
 const NOBODY_CHANGED: UserAudioMap = {};
 
@@ -125,6 +131,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [speakerId, setSpeaker] = useLocalStorageState("call.speaker", "", isString);
   const [processing, storeProcessing] = useLocalStorageState("call.processing", DEFAULT_PROCESSING, isProcessing);
   const processingRef = useRef(processing);
+  const [sounds, setSounds] = useLocalStorageState("call.sounds", true, isBoolean);
   const [userAudio, storeUserAudio] = useLocalStorageState("call.users", NOBODY_CHANGED, isUserAudioMap);
   const setUserAudio = useCallback(
     (userId: string, change: Partial<UserAudio>) => storeUserAudio(withUserAudio(userAudio, userId, change)),
@@ -230,6 +237,11 @@ export function CallProvider({ children }: { children: ReactNode }) {
     // Say when someone leaves, and in a two-person call end it when the other person has gone.
     const before = activeRef.current?.call;
     if (before) {
+      const moved = whoMoved(before, call, user.id);
+      if (sounds && !audioRef.current.deafened) {
+        if (moved.left) void playCallSound("leave", speakerId);
+        else if (moved.joined) void playCallSound("join", speakerId);
+      }
       const nowIn = new Set(call.participants.map((p) => p.userId));
       const people = queryClient.getQueryData<{ people: ChatPerson[] }>(callKeys.chat(conversationId))?.people ?? [];
       for (const p of before.participants) {
@@ -587,6 +599,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       setProcessing,
       userAudio,
       setUserAudio,
+      sounds,
+      setSounds,
     }),
     [
       status.data,
@@ -613,6 +627,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
       setProcessing,
       userAudio,
       setUserAudio,
+      sounds,
+      setSounds,
     ],
   );
   return <CallContext.Provider value={value}>{children}</CallContext.Provider>;

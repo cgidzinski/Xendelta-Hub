@@ -135,3 +135,11 @@ export function withUserAudio(all: UserAudioMap, userId: string, change: Partial
   const { [userId]: _old, ...rest } = all;
   return next.volume === AS_SENT.volume && !next.muted ? rest : { ...rest, [userId]: next };
 }
+
+/** Whether anyone other than me came into the call, or went out of it, between two views of it. */
+export function whoMoved(before: CallState, after: CallState, meId: string): { joined: boolean; left: boolean } {
+  const ids = (call: CallState) => new Set(call.participants.map((p) => p.userId).filter((id) => id !== meId));
+  const was = ids(before);
+  const now = ids(after);
+  return { joined: [...now].some((id) => !was.has(id)), left: [...was].some((id) => !now.has(id)) };
+}

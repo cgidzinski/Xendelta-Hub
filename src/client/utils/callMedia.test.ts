@@ -15,6 +15,7 @@ import {
   newTrackName,
   staleTracks,
   tracksToPull,
+  whoMoved,
   withUserAudio,
 } from "./callMedia";
 
@@ -122,5 +123,17 @@ describe("how I hear each person", () => {
     expect(isUserAudioMap({ b: { volume: 9, muted: false } })).toBe(false);
     expect(isUserAudioMap({ b: null })).toBe(false);
     expect(isUserAudioMap([])).toBe(false);
+  });
+});
+
+describe("whoMoved", () => {
+  const room = (...ids: string[]) => call(ids.map((id) => ({ userId: id, sessionId: `s-${id}` })));
+  it("notices others coming and going", () => {
+    expect(whoMoved(room("me"), room("me", "b"), "me")).toEqual({ joined: true, left: false });
+    expect(whoMoved(room("me", "b"), room("me", "c"), "me")).toEqual({ joined: true, left: true });
+  });
+  it("ignores me, and a change that moves nobody", () => {
+    expect(whoMoved(room("b"), room("b", "me"), "me")).toEqual({ joined: false, left: false });
+    expect(whoMoved(room("me", "b"), room("me", "b"), "me")).toEqual({ joined: false, left: false });
   });
 });

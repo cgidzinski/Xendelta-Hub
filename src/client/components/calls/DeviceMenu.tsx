@@ -12,7 +12,7 @@ const PROCESSING: Array<[keyof AudioProcessing, string]> = [
 
 /** A settings button for the call: pick which microphone, speaker and camera to use. Names appear once the browser has allowed them. */
 export default function DeviceMenu() {
-  const { switchDevice, cameraOn, speakerId, setSpeaker, processing, setProcessing } = useCall();
+  const { switchDevice, cameraOn, speakerId, setSpeaker, processing, setProcessing, sounds, setSounds } = useCall();
   const [anchor, setAnchor] = useState<HTMLElement | null>(null);
   const [devices, setDevices] = useState<MediaDeviceInfo[]>([]);
   const [chosen, setChosen] = useState<{ audio?: string; video?: string }>({});
@@ -66,6 +66,10 @@ export default function DeviceMenu() {
             <Switch edge="end" size="small" checked={processing[key]} tabIndex={-1} aria-hidden sx={{ ml: 2 }} />
           </MenuItem>
         ))}
+        <MenuItem role="menuitemcheckbox" aria-checked={sounds} onClick={() => setSounds(!sounds)}>
+          <ListItemText>Join and leave sounds</ListItemText>
+          <Switch edge="end" size="small" checked={sounds} tabIndex={-1} aria-hidden sx={{ ml: 2 }} />
+        </MenuItem>
         {/* A flat list: MUI's menu can't take a fragment, so the two parts are separate conditions. */}
         {canChooseSpeaker() && <ListSubheader>Speaker</ListSubheader>}
         {canChooseSpeaker() && speakers.length === 0 && <MenuItem disabled>No speakers to choose from</MenuItem>}

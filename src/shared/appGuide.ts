@@ -52,6 +52,7 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       "Deafen yourself in a call with one button, which silences everyone and turns your microphone off.",
       "Turn noise suppression, echo cancellation and automatic volume for your microphone on or off during a call.",
       "Make one person in a call louder or quieter, or mute them, just for yourself.",
+      "Hear a short sound when someone joins or leaves your call, or switch it off.",
       "Forward a message to other chats, with the original sender named.",
       "Create a poll with up to ten options, let people vote live, and close it when you are done.",
       "Record a voice message and send it, then play it with a waveform, a speed button and a slider to jump around.",
