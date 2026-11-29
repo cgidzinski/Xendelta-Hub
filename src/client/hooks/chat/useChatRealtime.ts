@@ -88,13 +88,13 @@ export function useChatRealtime() {
     refreshLists();
   });
 
-  useRealtime("chat:read", ({ conversationId, userId, seq }) => {
+  useRealtime("chat:read", ({ conversationId, userId, seq, rewind }) => {
     queryClient.setQueryData<ChatConversation>(chatKeys.conversation(conversationId), (c) =>
       c
         ? {
             ...c,
             members: c.members.map((m) =>
-              m.user_id === userId ? { ...m, lastReadSeq: Math.max(m.lastReadSeq, seq) } : m,
+              m.user_id === userId ? { ...m, lastReadSeq: rewind ? seq : Math.max(m.lastReadSeq, seq) } : m,
             ),
             unread: userId === user.id ? Math.max(0, c.seq - seq) : c.unread,
           }

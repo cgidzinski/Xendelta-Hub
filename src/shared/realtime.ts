@@ -15,7 +15,8 @@ export interface RealtimeEvents {
   "chat:message_update": { conversationId: string; message: ChatMessage };
   /** The chat itself changed: it was created, renamed, or its members changed. `removed` means you are out of it. */
   "chat:conversation": { conversationId: string; removed?: boolean };
-  "chat:read": { conversationId: string; userId: string; seq: number };
+  /** `rewind`: they marked messages unread, so their read position went back to `seq`. Only their own tabs hear it. */
+  "chat:read": { conversationId: string; userId: string; seq: number; rewind?: boolean };
   "chat:typing": { conversationId: string; userId: string; username: string; typing: boolean };
 
   /** Someone who shares a chat or community with you came online, went idle or away, or changed their status line. */

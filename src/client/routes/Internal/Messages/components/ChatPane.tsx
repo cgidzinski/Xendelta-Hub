@@ -96,7 +96,7 @@ export default function ChatPane({
   const allEmoji = useCustomEmoji().emoji;
   const customEmoji = useMemo(() => emojiOfScope(allEmoji, emojiScope), [allEmoji, emojiScope.type, emojiScope.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const messagesQuery = useMessages(conversationId);
-  const { edit, remove, react, markRead, removeEmbeds, pin, createPoll, votePoll, closePoll, forward } =
+  const { edit, remove, react, markRead, markUnread, removeEmbeds, pin, createPoll, votePoll, closePoll, forward } =
     useChatActions();
   const send = useSendMessage(conversationId);
   const discard = useDiscardLocalMessage(conversationId);
@@ -182,10 +182,14 @@ export default function ChatPane({
 
   // Opening a chat, or a message arriving while it is open, marks it read.
   const readUpTo = useRef(0);
+  // Set once something here is marked unread: it stays unread until the person leaves the chat.
+  const keepUnread = useRef(false);
   useEffect(() => {
     readUpTo.current = 0;
+    keepUnread.current = false;
   }, [conversationId]);
   useEffect(() => {
+    if (keepUnread.current) return;
     if (conversation.unread === 0 || document.visibilityState === "hidden") return;
     if (readUpTo.current >= conversation.seq) return;
     readUpTo.current = conversation.seq;
@@ -256,6 +260,22 @@ export default function ChatPane({
     // Absent where there are no threads (a DM or group chat), which is what removes the reply-in-thread action.
     onOpenThread: threads ? (m: LocalMessage) => setOpenThread(m.seq) : undefined,
     onForward: (m: LocalMessage) => setForwarding(m),
+    onMarkUnread: (m: LocalMessage) => {
+      keepUnread.current = true;
+      markUnread.mutate(
+        { conversationId, seq: m.seq },
+        {
+          onSuccess: () => {
+            setUnread({ from: m.seq, count: conversation.seq - m.seq + 1 });
+            setBarDismissed(true);
+          },
+          onError: (e) => {
+            keepUnread.current = false;
+            fail(e, "Couldn't mark it unread");
+          },
+        },
+      );
+    },
     onVote: (m: LocalMessage, optionIds: string[]) =>
       votePoll.mutate(
         { conversationId, seq: m.seq, optionIds },

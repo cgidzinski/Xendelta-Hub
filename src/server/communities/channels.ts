@@ -193,3 +193,25 @@ export async function deleteChannelsOf(communityId: string): Promise<void> {
   await ChannelState.deleteMany({ conversationId: { $in: ids } }).exec();
   await Conversation.deleteMany({ _id: { $in: ids } }).exec();
 }
+
+/** Mark every channel the person can see as read to its newest message. Returns the channels that had something unread. */
+export async function markCommunityRead(
+  community: CommunityDocument,
+  userId: string,
+): Promise<Array<{ conversationId: string; seq: number }>> {
+  const unread = (await listChannels(community, userId))
+    .filter((c) => c.unread > 0)
+    .map((c) => ({ conversationId: c._id, seq: c.seq }));
+  if (unread.length > 0) {
+    await ChannelState.bulkWrite(
+      unread.map((c) => ({
+        updateOne: {
+          filter: { userId, conversationId: new Types.ObjectId(c.conversationId) },
+          update: { $max: { lastReadSeq: c.seq } },
+          upsert: true,
+        },
+      })),
+    );
+  }
+  return unread;
+}

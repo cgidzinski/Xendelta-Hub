@@ -26,6 +26,11 @@ const setup = async () => {
   return { a, b, outsider, communityId: community._id as string, channelId: general._id as string };
 };
 const base = (chatId: string) => `/api/chat/conversations/${chatId}`;
+const send = (who: U, chatId: string, body: string) =>
+  request(t.app)
+    .post(`${base(chatId)}/messages`)
+    .set(as(who))
+    .send({ body });
 const channel = async (who: U, communityId: string) =>
   (await request(t.app).get(`/api/communities/${communityId}/channels`).set(as(who))).body.data.channels[0];
 
@@ -55,5 +60,64 @@ describe("muting for a while", () => {
     const { b, channelId } = await setup();
     expect((await mute(b, channelId, { muted: true, muteMinutes: 0 })).status).toBe(400);
     expect((await mute(b, channelId, { muted: true, muteMinutes: 1_000_000 })).status).toBe(400);
+  });
+});
+
+describe("unread, on purpose", () => {
+  const read = (who: U, chatId: string, seq: number) =>
+    request(t.app)
+      .post(`${base(chatId)}/read`)
+      .set(as(who))
+      .send({ seq });
+  const unread = (who: U, chatId: string, seq: number) =>
+    request(t.app)
+      .post(`${base(chatId)}/unread`)
+      .set(as(who))
+      .send({ seq });
+
+  it("counts a message and the ones after it as unread again, for me only", async () => {
+    const { a, b, communityId, channelId } = await setup();
+    const first = (await send(a, channelId, "one")).body.data.message;
+    await send(a, channelId, "two");
+    await send(a, channelId, "three");
+    await read(b, channelId, first.seq + 2);
+    expect((await channel(b, communityId)).unread).toBe(0);
+
+    expect((await unread(b, channelId, first.seq + 1)).status).toBe(200);
+    expect((await channel(b, communityId)).unread).toBe(2);
+    expect((await channel(a, communityId)).unread).toBe(0);
+  });
+
+  it("works in a direct message, and not for someone outside the chat", async () => {
+    const { a, b, outsider } = await setup();
+    const chat = (
+      await request(t.app)
+        .post("/api/chat/conversations")
+        .set(as(a))
+        .send({ userIds: [id(b)] })
+    ).body.data.conversation;
+    const m = (await send(a, chat._id, "hello")).body.data.message;
+    await read(b, chat._id, m.seq);
+    expect((await unread(b, chat._id, m.seq)).status).toBe(200);
+    const mine = (await request(t.app).get(base(chat._id)).set(as(b))).body.data.conversation;
+    expect(mine.unread).toBe(1);
+    expect((await unread(outsider, chat._id, m.seq)).status).toBe(404);
+  });
+
+  it("marks every channel of a community as read", async () => {
+    const { a, b, outsider, communityId, channelId } = await setup();
+    const other = (
+      await request(t.app).post(`/api/communities/${communityId}/channels`).set(as(a)).send({ name: "plans" })
+    ).body.data.channel;
+    await send(a, channelId, "one");
+    await send(a, other._id, "two");
+    const list = async () =>
+      (await request(t.app).get(`/api/communities/${communityId}/channels`).set(as(b))).body.data.channels as any[];
+    expect((await list()).map((c) => c.unread)).toEqual([1, 1]);
+
+    const res = await request(t.app).post(`/api/communities/${communityId}/read`).set(as(b));
+    expect(res.body.data).toEqual({ channels: 2 });
+    expect((await list()).map((c) => c.unread)).toEqual([0, 0]);
+    expect((await request(t.app).post(`/api/communities/${communityId}/read`).set(as(outsider))).status).toBe(404);
   });
 });

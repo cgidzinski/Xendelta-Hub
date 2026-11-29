@@ -7,6 +7,7 @@ import PushPinIcon from "@mui/icons-material/PushPin";
 import PushPinOutlinedIcon from "@mui/icons-material/PushPinOutlined";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import LinkIcon from "@mui/icons-material/Link";
+import MarkChatUnreadOutlinedIcon from "@mui/icons-material/MarkChatUnreadOutlined";
 import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
 import VoiceMessage from "../../../../components/chat/VoiceMessage";
 import PollCard from "../../../../components/chat/PollCard";
@@ -113,6 +114,8 @@ export interface MessageBubbleProps {
   onVote: (m: LocalMessage, optionIds: string[]) => void;
   onClosePoll: (m: LocalMessage) => void;
   onForward: (m: LocalMessage) => void;
+  /** Count this message and the ones after it as unread again. Absent inside a thread. */
+  onMarkUnread?: (m: LocalMessage) => void;
   onRetry: (m: LocalMessage) => void;
   onDiscard: (m: LocalMessage) => void;
   onOpenAttachment: (m: LocalMessage, a: ChatAttachment) => void;
@@ -354,6 +357,16 @@ export default function MessageBubble(props: MessageBubbleProps) {
             }}
           >
             <PollOutlinedIcon fontSize="small" sx={{ mr: 1.5 }} /> Close poll
+          </MenuItem>
+        )}
+        {props.onMarkUnread && stored && !m.threadRoot && (
+          <MenuItem
+            onClick={() => {
+              props.onMarkUnread!(m);
+              close();
+            }}
+          >
+            <MarkChatUnreadOutlinedIcon fontSize="small" sx={{ mr: 1.5 }} /> Mark unread
           </MenuItem>
         )}
         <MenuItem

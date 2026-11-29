@@ -12,6 +12,9 @@ import { useCall } from "../../../../contexts/CallContext";
 import { useChatCall } from "../../../../hooks/calls/useChatCall";
 import VolumeOffIcon from "@mui/icons-material/VolumeOff";
 import type { Community, CommunityChannel } from "@shared/communities";
+import DoneAllIcon from "@mui/icons-material/DoneAll";
+import { useSnackbar } from "notistack";
+import { useCommunityActions } from "../../../../hooks/communities/useCommunities";
 import { RADIUS } from "../../../../theme";
 import { groupChannels, hasCommunityPermission } from "../../../../utils/communityChat";
 import UserAvatar from "../../../../components/user/UserAvatar";
@@ -169,6 +172,8 @@ export default function ChannelSidebar({
   onInvite,
 }: ChannelSidebarProps) {
   const canAdd = hasCommunityPermission(community, "manageChannels");
+  const { markAllRead } = useCommunityActions();
+  const { enqueueSnackbar } = useSnackbar();
   const groups = groupChannels(channels);
 
   return (
@@ -187,6 +192,22 @@ export default function ChannelSidebar({
         <Typography noWrap sx={{ fontWeight: 600, fontSize: 16, flex: 1, minWidth: 0 }}>
           {community.name}
         </Typography>
+        {channels.some((c) => c.unread > 0) && (
+          <Tooltip title="Mark all as read">
+            <IconButton
+              size="small"
+              aria-label="Mark all as read"
+              disabled={markAllRead.isPending}
+              onClick={() =>
+                markAllRead.mutate(community._id, {
+                  onError: () => enqueueSnackbar("Couldn't mark the channels as read", { variant: "error" }),
+                })
+              }
+            >
+              <DoneAllIcon fontSize="small" />
+            </IconButton>
+          </Tooltip>
+        )}
         {hasCommunityPermission(community, "invite") && (
           <Tooltip title="Invite people">
             <IconButton size="small" aria-label="Invite people" onClick={onInvite}>

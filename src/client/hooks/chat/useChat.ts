@@ -335,6 +335,17 @@ export function useChatActions() {
     },
   });
 
+  const markUnread = useMutation({
+    mutationFn: (input: { conversationId: string; seq: number }) =>
+      api.post<{ lastReadSeq: number }>(`${base(input.conversationId)}/unread`, { seq: input.seq }),
+    onSuccess: (_data, input) => {
+      queryClient.invalidateQueries({ queryKey: chatKeys.conversation(input.conversationId) });
+      queryClient.invalidateQueries({ queryKey: chatKeys.unread() });
+      queryClient.invalidateQueries({ queryKey: chatKeys.conversations() });
+      queryClient.invalidateQueries({ queryKey: communityKeys.allChannels() });
+    },
+  });
+
   const edit = useMutation({
     mutationFn: async (input: { conversationId: string; seq: number; body: string }) =>
       (
@@ -435,6 +446,7 @@ export function useChatActions() {
     makeOwner,
     setMine,
     markRead,
+    markUnread,
     edit,
     remove,
     react,

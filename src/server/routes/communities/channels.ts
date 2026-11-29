@@ -8,6 +8,7 @@ import {
   deleteChannel,
   listChannels,
   loadChannel,
+  markCommunityRead,
   permissionsIn,
   serializeChannel,
 } from "../../communities/channels";
@@ -40,6 +41,20 @@ export function registerChannelRoutes(app: Application) {
       const me = callerId(req);
       const community = await loadCommunity(req.params.communityId as string, me);
       ok(res, { channels: await listChannels(community, me) });
+    },
+  );
+
+  // Mark every channel I can see as read.
+  app.post(
+    "/api/communities/:communityId/read",
+    authenticateToken,
+    validateParams(communityParamSchema),
+    async (req: Request, res: Response) => {
+      const me = callerId(req);
+      const community = await loadCommunity(req.params.communityId as string, me);
+      const read = await markCommunityRead(community, me);
+      for (const channel of read) realtime.toUsers([me], "chat:read", { ...channel, userId: me });
+      ok(res, { channels: read.length });
     },
   );
 

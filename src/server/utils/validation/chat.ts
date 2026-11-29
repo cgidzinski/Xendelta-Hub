@@ -87,6 +87,8 @@ export const chatMeSchema = z.object({
   hidden: z.boolean().optional(),
 });
 export const chatReadSchema = z.object({ seq: z.number().int().min(0) });
+/** The first message to count as unread again. */
+export const chatUnreadSchema = z.object({ seq: z.number().int().min(1) });
 
 const gifUrl = z.string().max(500).refine(isGifHost, { message: "That isn't a GIF from the picker" });
 const chatGifSchema = z.object({
