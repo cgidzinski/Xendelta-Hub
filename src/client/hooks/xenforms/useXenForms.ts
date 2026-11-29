@@ -365,7 +365,7 @@ export function useOwnResponse(
   editToken: string | undefined,
 ) {
   return useQuery({
-    queryKey: xenformsKeys.ownResponse(token ?? "", responseId ?? ""),
+    queryKey: xenformsKeys.ownResponseWith(token ?? "", responseId ?? "", editToken ?? ""),
     queryFn: async () =>
       api.get<{ answers: Answers; submitted_at: string; can_edit: boolean; result: QuizResult | null }>(
         `${base}/public/${token}/responses/${responseId}`,

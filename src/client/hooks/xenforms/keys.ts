@@ -10,5 +10,8 @@ export const xenformsKeys = {
   publicSummary: (token: string) => [...xenformsKeys.publicForm(token), "summary"] as const,
   ownResponse: (token: string, responseId: string) =>
     [...xenformsKeys.publicForm(token), "response", responseId] as const,
+  /** The same, read through one private link; a prefix match on ownResponse refreshes it. */
+  ownResponseWith: (token: string, responseId: string, editToken: string) =>
+    [...xenformsKeys.ownResponse(token, responseId), editToken] as const,
   sharedLink: (token: string) => [...xenformsKeys.all, "shared", token] as const,
 };

@@ -20,6 +20,8 @@ export interface ApiError extends Error {
   status?: number;
   requestUrl?: string;
   requestMethod?: string;
+  /** Per-field messages when the server names which fields were wrong (`errors: { field: message }`). */
+  fieldErrors?: Record<string, string>;
 }
 
 function makeApiError(message: string, error: any, status?: number): ApiError {
@@ -27,6 +29,9 @@ function makeApiError(message: string, error: any, status?: number): ApiError {
   err.status = status;
   err.requestUrl = error.config?.url;
   err.requestMethod = error.config?.method;
+  const fields = error.response?.data?.errors;
+  if (fields && typeof fields === "object" && !Array.isArray(fields))
+    err.fieldErrors = fields as Record<string, string>;
   return err;
 }
 
