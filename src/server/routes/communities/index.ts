@@ -3,6 +3,7 @@ import { registerCommunityMemberRoutes } from "./members";
 import { registerChannelRoutes } from "./channels";
 import { registerRoleRoutes } from "./roles";
 import { registerInviteRoutes } from "./invites";
+import { registerBanRoutes } from "./bans";
 import { registerCommunityFundRoutes } from "./fund";
 import { registerNicknameRoutes } from "./nicknames";
 
@@ -15,6 +16,7 @@ module.exports = function (app: any) {
   registerChannelRoutes(app);
   registerRoleRoutes(app);
   registerInviteRoutes(app);
+  registerBanRoutes(app);
   registerCommunityFundRoutes(app);
   registerNicknameRoutes(app);
 };

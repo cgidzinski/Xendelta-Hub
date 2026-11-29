@@ -1,8 +1,12 @@
 import { describe, it, expect } from "vitest";
 import { COMMUNITY_PERMISSIONS, type ChannelOverride } from "@shared/communities";
 import {
+  canGrantPermissions,
+  canManageRole,
   channelPermissions,
   hasPermission,
+  isCommunityAdministrator,
+  timedOutUntil,
   isCommunityMember,
   isCommunityOwner,
   communityPermissions,
@@ -90,6 +94,90 @@ describe("channel overrides", () => {
   it("an override for a role you do not have changes nothing", () => {
     const o: ChannelOverride[] = [{ roleId: "r-mod", allow: [], deny: ["readMessages"] }];
     expect(hasPermission(community, "plain", "readMessages", o)).toBe(true);
+  });
+});
+
+describe("administrator", () => {
+  const withAdmin: CommunityLike = {
+    members: [
+      { user_id: "owner", role: "owner", roleIds: [] },
+      { user_id: "admin", role: "member", roleIds: ["r-admin"] },
+      { user_id: "manager", role: "member", roleIds: ["r-manager"] },
+      { user_id: "plain", role: "member", roleIds: [] },
+    ],
+    roles: [
+      { _id: "r-everyone", everyone: true, position: 0, permissions: ["readMessages", "sendMessages"] },
+      { _id: "r-manager", position: 3, permissions: ["manageRoles"] },
+      { _id: "r-admin", position: 2, permissions: ["administrator"] },
+      { _id: "r-lowadmin", position: 1, permissions: ["administrator"] },
+    ],
+  };
+
+  it("gives every permission", () => {
+    expect([...communityPermissions(withAdmin, "admin")].sort()).toEqual([...COMMUNITY_PERMISSIONS].sort());
+    expect(isCommunityAdministrator(withAdmin, "admin")).toBe(true);
+    expect(isCommunityAdministrator(withAdmin, "owner")).toBe(true);
+    expect(isCommunityAdministrator(withAdmin, "manager")).toBe(false);
+  });
+
+  it("skips channel overrides", () => {
+    const o: ChannelOverride[] = [
+      { roleId: "r-everyone", allow: [], deny: ["readMessages", "sendMessages"] },
+      { roleId: "r-admin", allow: [], deny: ["readMessages"] },
+    ];
+    expect(hasPermission(withAdmin, "admin", "readMessages", o)).toBe(true);
+    expect(hasPermission(withAdmin, "admin", "sendMessages", o)).toBe(true);
+    expect(hasPermission(withAdmin, "plain", "readMessages", o)).toBe(false);
+  });
+
+  it("can only be handed out by an administrator", () => {
+    expect(canGrantPermissions(withAdmin, "manager", ["administrator"])).toBe(false);
+    expect(canGrantPermissions(withAdmin, "admin", ["administrator"])).toBe(true);
+    expect(canGrantPermissions(withAdmin, "owner", ["administrator"])).toBe(true);
+  });
+
+  it("a role that has it is only for administrators to manage, and still below their own rank", () => {
+    const lowAdmin = withAdmin.roles.find((r) => r._id === "r-lowadmin")!;
+    const admin = withAdmin.roles.find((r) => r._id === "r-admin")!;
+    const manager = withAdmin.roles.find((r) => r._id === "r-manager")!;
+    // The manager outranks the role but isn't an administrator.
+    expect(canManageRole(withAdmin, "manager", lowAdmin)).toBe(false);
+    expect(canManageRole(withAdmin, "admin", lowAdmin)).toBe(true);
+    // An administrator can't touch their own role or one above it.
+    expect(canManageRole(withAdmin, "admin", admin)).toBe(false);
+    expect(canManageRole(withAdmin, "admin", manager)).toBe(false);
+    expect(canManageRole(withAdmin, "owner", admin)).toBe(true);
+  });
+});
+
+describe("timeouts", () => {
+  const later = new Date(Date.now() + 60_000);
+  const timedOut: CommunityLike = {
+    members: [
+      { user_id: "owner", role: "owner", roleIds: [], timeoutUntil: later },
+      { user_id: "out", role: "member", roleIds: [], timeoutUntil: later },
+      { user_id: "over", role: "member", roleIds: [], timeoutUntil: new Date(Date.now() - 1) },
+      { user_id: "admin", role: "member", roleIds: ["r-admin"], timeoutUntil: later },
+    ],
+    roles: [
+      { _id: "r-everyone", everyone: true, position: 0, permissions: ["readMessages", "sendMessages"] },
+      { _id: "r-admin", position: 1, permissions: ["administrator"] },
+    ],
+  };
+  const channel = { chat: { members: [] }, community: timedOut };
+
+  it("someone timed out can read but not post until it ends", () => {
+    expect(timedOutUntil(timedOut, "out")).toEqual(later);
+    expect(canReadChat(channel, "out")).toBe(true);
+    expect(canPostChat(channel, "out")).toBe(false);
+    expect(timedOutUntil(timedOut, "over")).toBeNull();
+    expect(canPostChat(channel, "over")).toBe(true);
+  });
+
+  it("never applies to the owner or an administrator", () => {
+    expect(timedOutUntil(timedOut, "owner")).toBeNull();
+    expect(timedOutUntil(timedOut, "admin")).toBeNull();
+    expect(canPostChat(channel, "admin")).toBe(true);
   });
 });
 

@@ -336,6 +336,12 @@ export function CallProvider({ children }: { children: ReactNode }) {
     if (ending) void leave(true);
   });
 
+  useRealtime("call:removed", ({ conversationId, message }) => {
+    if (conversationId !== conversation.current) return;
+    enqueueSnackbar(message, { variant: "warning" });
+    void leave(true);
+  });
+
   useRealtime("call:ring", (ring) => {
     if (!ring.ringing) {
       setIncoming((i) => (i?.conversationId === ring.conversationId ? null : i));

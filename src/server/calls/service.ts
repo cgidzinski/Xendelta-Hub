@@ -96,6 +96,20 @@ export async function leaveCall(context: ChatContext, userId: string) {
   announceCall(context);
 }
 
+/**
+ * Take a person out of every voice channel call in a community, and tell their own devices why. Call it while they are
+ * still a member, so the leave is announced to the channel.
+ */
+export async function leaveCommunityCalls(communityId: string, userId: string, message: string) {
+  for (const conversationId of callRegistry.callsOf(userId)) {
+    if (callRegistry.get(conversationId)?.communityId !== communityId) continue;
+    const context = await resolveChatAccess(conversationId, userId);
+    if (context) await leaveCall(context, userId);
+    else callRegistry.leave(conversationId, userId);
+    realtime.toUsers([userId], "call:removed", { conversationId, message });
+  }
+}
+
 /** When a person's last tab closes they drop out of any call (their media is gone anyway). */
 export async function leaveAllCalls(userId: string) {
   for (const conversationId of callRegistry.callsOf(userId)) {

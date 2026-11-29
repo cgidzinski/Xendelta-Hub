@@ -365,6 +365,64 @@ describe("voice channels", () => {
     expect(await lines(a, general._id)).toEqual([]);
     expect(callRegistry.get(general._id)).toBeUndefined();
   });
+
+  const lounge = async (a: U, others: U[]) => {
+    const community = (await request(t.app).post("/api/communities").set(as(a)).send({ name: "Crew" })).body.data
+      .community;
+    const { Community } = await import("../../models/community.js");
+    for (const o of others) {
+      await Community.updateOne({ _id: community._id }, { $push: { members: { user_id: id(o), role: "member" } } });
+    }
+    const channel = (
+      await request(t.app)
+        .post(`/api/communities/${community._id}/channels`)
+        .set(as(a))
+        .send({ name: "Lounge", kind: "voice" })
+    ).body.data.channel;
+    return { communityId: community._id as string, channelId: channel._id as string };
+  };
+
+  it("someone timed out is taken out of the voice channel and can't join until the timeout ends", async () => {
+    const [a, b] = [await createUser(), await createUser()];
+    const { communityId, channelId } = await lounge(a, [b]);
+    expect((await join(a, channelId)).status).toBe(200);
+    expect((await join(b, channelId)).status).toBe(200);
+    events = [];
+    const timeout = await request(t.app)
+      .put(`/api/communities/${communityId}/members/${id(b)}/timeout`)
+      .set(as(a))
+      .send({ seconds: 300 });
+    expect(timeout.status).toBe(200);
+    expect(callRegistry.get(channelId)?.participants.has(id(b))).toBe(false);
+    expect(events.find((e) => e.event === "call:removed" && e.room === `user:${id(b)}`)?.payload).toMatchObject({
+      conversationId: channelId,
+    });
+    const again = await join(b, channelId);
+    expect(again.status).toBe(403);
+    expect(again.body.message).toMatch(/timed out/);
+
+    await request(t.app)
+      .delete(`/api/communities/${communityId}/members/${id(b)}/timeout`)
+      .set(as(a));
+    expect((await join(b, channelId)).status).toBe(200);
+  });
+
+  it("someone banned is taken out of the voice channel", async () => {
+    const [a, b] = [await createUser(), await createUser()];
+    const { communityId, channelId } = await lounge(a, [b]);
+    await join(a, channelId);
+    await join(b, channelId);
+    expect(
+      (
+        await request(t.app)
+          .put(`/api/communities/${communityId}/bans/${id(b)}`)
+          .set(as(a))
+          .send({})
+      ).status,
+    ).toBe(200);
+    expect(callRegistry.get(channelId)?.participants.has(id(b))).toBe(false);
+    expect(callRegistry.get(channelId)?.participants.has(id(a))).toBe(true);
+  });
 });
 
 describe("voice channel settings", () => {

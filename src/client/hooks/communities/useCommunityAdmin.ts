@@ -2,6 +2,7 @@ import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import type {
   ChannelOverride,
   Community,
+  CommunityBanInfo,
   CommunityChannel,
   CommunityPermission,
   PendingCommunityInvite,
@@ -17,6 +18,16 @@ export function usePendingInvites(communityId: string, enabled: boolean) {
     queryKey: communityKeys.pendingInvites(communityId),
     queryFn: async () =>
       (await api.get<{ invites: PendingCommunityInvite[] }>(`/api/communities/${communityId}/invites`)).invites,
+    enabled: isAuthenticated && enabled,
+  });
+}
+
+/** The people this community has banned, newest first. Only for people who can ban. */
+export function useCommunityBans(communityId: string, enabled: boolean) {
+  const { isAuthenticated } = useAuth();
+  return useQuery({
+    queryKey: communityKeys.bans(communityId),
+    queryFn: async () => (await api.get<{ bans: CommunityBanInfo[] }>(`/api/communities/${communityId}/bans`)).bans,
     enabled: isAuthenticated && enabled,
   });
 }
@@ -37,6 +48,7 @@ export function useCommunityAdmin(communityId: string) {
     queryClient.invalidateQueries({ queryKey: communityKeys.list() });
     queryClient.invalidateQueries({ queryKey: communityKeys.channels(communityId) });
     queryClient.invalidateQueries({ queryKey: communityKeys.pendingInvites(communityId) });
+    queryClient.invalidateQueries({ queryKey: communityKeys.bans(communityId) });
   };
   /** The answer is the whole community: put it in the cache, then refresh the rest. */
   const setCommunity = (community: Community) => {
@@ -137,6 +149,28 @@ export function useCommunityAdmin(communityId: string) {
       (await api.patch<{ community: Community }>(`${base}/owner`, { userId })).community,
     onSuccess: setCommunity,
   });
+  /** Ban someone (they are taken out, and can't come back until the ban is lifted). */
+  const ban = useMutation({
+    mutationFn: async (input: { userId: string; reason: string }) =>
+      (await api.put<{ community: Community }>(`${base}/bans/${input.userId}`, { reason: input.reason })).community,
+    onSuccess: setCommunity,
+  });
+  const unban = useMutation({
+    mutationFn: (userId: string) => api.delete<unknown>(`${base}/bans/${userId}`),
+    onSuccess: refresh,
+  });
+  /** Time someone out for a number of seconds, or end it early. */
+  const timeout = useMutation({
+    mutationFn: async (input: { userId: string; seconds: number }) =>
+      (await api.put<{ community: Community }>(`${base}/members/${input.userId}/timeout`, { seconds: input.seconds }))
+        .community,
+    onSuccess: setCommunity,
+  });
+  const endTimeout = useMutation({
+    mutationFn: async (userId: string) =>
+      (await api.delete<{ community: Community }>(`${base}/members/${userId}/timeout`)).community,
+    onSuccess: setCommunity,
+  });
   const invite = useMutation({
     mutationFn: (userIds: string[]) => api.post<{ invited: number }>(`${base}/invites`, { userIds }),
     onSuccess: refresh,
@@ -161,6 +195,10 @@ export function useCommunityAdmin(communityId: string) {
     setNickname,
     removeMember,
     makeOwner,
+    ban,
+    unban,
+    timeout,
+    endTimeout,
     invite,
     cancelInvite,
   };

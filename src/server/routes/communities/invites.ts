@@ -5,7 +5,8 @@ import { CommunityInvite } from "../../models/communityInvite";
 import { User } from "../../models/user";
 import { loadPeople } from "../../chat/service";
 import { hasPermission, isCommunityMember } from "../../communities/policy";
-import { announceCommunity, loadCommunity } from "../../communities/service";
+import { announceCommunity, isBannedFrom, loadCommunity } from "../../communities/service";
+import { CommunityBan } from "../../models/communityBan";
 import { firstBlocked } from "../../social/policy";
 import { realtime } from "../../realtime";
 import { notify } from "../../utils/notificationUtils";
@@ -49,6 +50,9 @@ export function registerInviteRoutes(app: Application) {
         .lean()
         .exec();
       if (users.length !== userIds.length) throw new AppError(404, "Someone you picked doesn't exist");
+      if (await CommunityBan.exists({ communityId: String(community._id), userId: { $in: userIds } }).exec()) {
+        throw new AppError(403, "Someone you picked is banned from this community");
+      }
 
       const already = new Set(community.members.map((m) => m.user_id));
       const open = new Set(
@@ -178,6 +182,10 @@ export function registerInviteRoutes(app: Application) {
         throw new AppError(404, "That community no longer exists");
       }
       if (!isCommunityMember(community, me)) {
+        if (await isBannedFrom(communityId, me)) {
+          await invite.deleteOne();
+          throw new AppError(403, "You're banned from that community");
+        }
         if (community.members.length >= COMMUNITY_MAX_MEMBERS) throw new AppError(400, "That community is full");
         if ((await Community.countDocuments({ "members.user_id": me }).exec()) >= COMMUNITY_MAX_COMMUNITIES_PER_USER) {
           throw new AppError(400, `You can be in at most ${COMMUNITY_MAX_COMMUNITIES_PER_USER} communities`);

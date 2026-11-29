@@ -21,12 +21,25 @@ import SearchIcon from "@mui/icons-material/Search";
 import { useSnackbar } from "notistack";
 import type { Community } from "@shared/communities";
 import { useAuth } from "../../../../contexts/AuthContext";
-import { useCommunityAdmin, usePendingInvites } from "../../../../hooks/communities/useCommunityAdmin";
+import {
+  useCommunityAdmin,
+  useCommunityBans,
+  usePendingInvites,
+} from "../../../../hooks/communities/useCommunityAdmin";
 import { useConfirm } from "../../../../components/ui/ConfirmProvider";
 import SectionCard from "../../../../components/ui/SectionCard";
-import { canManageRoleClient, rankOf } from "../../../../utils/communityRoles";
+import EmptyState from "../../../../components/ui/EmptyState";
+import {
+  canManageRoleClient,
+  canModerateClient,
+  isAdministratorClient,
+  rankOf,
+} from "../../../../utils/communityRoles";
+import { activeTimeout, timeoutEndText } from "../../../../utils/timeout";
 import { roleTextColor } from "../communityUi";
 import InvitePeopleDialog from "./InvitePeopleDialog";
+import BanDialog from "./BanDialog";
+import TimeoutDialog from "./TimeoutDialog";
 import UserAvatar from "../../../../components/user/UserAvatar";
 import SectionLabel from "../../../../components/ui/SectionLabel";
 import { nicknameIn } from "../../../../utils/communityChat";
@@ -35,7 +48,7 @@ const failure = (e: any, fallback: string) => e?.response?.data?.message || e?.m
 const joined = (iso: string) =>
   new Date(iso).toLocaleDateString(undefined, { month: "short", day: "numeric", year: "numeric" });
 
-/** Everyone in the community, with roles and removal, and the invitations nobody has answered yet. */
+/** Everyone in the community, with roles, removal and bans, the invitations nobody has answered yet, and the ban list. */
 export default function MembersTab({ community }: { community: Community }) {
   const { user } = useAuth();
   const { enqueueSnackbar } = useSnackbar();
@@ -43,8 +56,13 @@ export default function MembersTab({ community }: { community: Community }) {
   const admin = useCommunityAdmin(community._id);
   const canInvite = community.permissions.includes("invite");
   const canKick = community.permissions.includes("kickMembers");
+  const canBan = community.permissions.includes("banMembers");
+  const canTimeout = community.permissions.includes("timeoutMembers");
+  const [timingOut, setTimingOut] = useState<{ userId: string; name: string } | undefined>();
   const isOwner = community.ownerId === user.id;
   const pending = usePendingInvites(community._id, canInvite).data ?? [];
+  const bans = useCommunityBans(community._id, canBan).data ?? [];
+  const [banning, setBanning] = useState<{ userId: string; name: string } | undefined>();
   const [query, setQuery] = useState("");
   const [inviteOpen, setInviteOpen] = useState(false);
   const [menu, setMenu] = useState<{ anchor: HTMLElement; userId: string } | undefined>();
@@ -74,6 +92,8 @@ export default function MembersTab({ community }: { community: Community }) {
     target.user_id !== user.id &&
     community.permissions.includes("manageRoles") &&
     (isOwner || rankOf(community, target.user_id) < mine);
+  // Removing and banning work on people below you (the owner can act on anyone but themselves).
+  const canModerateTarget = !!target && canModerateClient(community, user.id, target.user_id);
   const closeMenu = () => setMenu(undefined);
   const onError = (fallback: string) => (e: unknown) => enqueueSnackbar(failure(e, fallback), { variant: "error" });
 
@@ -111,6 +131,43 @@ export default function MembersTab({ community }: { community: Community }) {
       destructive: true,
     });
     if (ok) admin.removeMember.mutate(target.user_id, { onError: onError("Couldn't remove them") });
+  };
+
+  // When a member's timeout ends, if one is running (the owner and administrators never have one).
+  const timeoutOf = (m: (typeof community.members)[number]) =>
+    isAdministratorClient(community, m.user_id) || !m.timeoutUntil
+      ? null
+      : activeTimeout({ ...community, members: [m], permissions: [] }, m.user_id);
+  const targetTimeout = target ? timeoutOf(target) : null;
+  const canTimeoutTarget =
+    canTimeout && canModerateTarget && !!target && !isAdministratorClient(community, target.user_id);
+  const startTimeout = () => {
+    if (!target) return;
+    setTimingOut({ userId: target.user_id, name: people.get(target.user_id)?.username ?? "them" });
+    closeMenu();
+  };
+  const endTimeout = () => {
+    if (!target) return;
+    const name = people.get(target.user_id)?.username ?? "Their";
+    closeMenu();
+    admin.endTimeout.mutate(target.user_id, {
+      onSuccess: () => enqueueSnackbar(`${name}'s timeout was removed`, { variant: "success" }),
+      onError: onError("Couldn't remove the timeout"),
+    });
+  };
+
+  const startBan = () => {
+    if (!target) return;
+    setBanning({ userId: target.user_id, name: people.get(target.user_id)?.username ?? "them" });
+    closeMenu();
+  };
+  const unban = async (userId: string, name: string) => {
+    const ok = await confirm({
+      title: `Lift the ban on ${name}?`,
+      message: `${name} can be invited to ${community.name} again.`,
+      confirmLabel: "Lift ban",
+    });
+    if (ok) admin.unban.mutate(userId, { onError: onError("Couldn't lift the ban") });
   };
 
   return (
@@ -158,7 +215,7 @@ export default function MembersTab({ community }: { community: Community }) {
               m.role !== "owner" &&
               !self &&
               ((community.permissions.includes("manageRoles") && (isOwner || rankOf(community, m.user_id) < mine)) ||
-                canKick ||
+                ((canKick || canBan || canTimeout) && canModerateClient(community, user.id, m.user_id)) ||
                 isOwner);
             return (
               <Box key={m.user_id} sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 1 }}>
@@ -178,6 +235,11 @@ export default function MembersTab({ community }: { community: Community }) {
                   <Typography variant="caption" color="text.secondary">
                     {m.nickname && person ? `${person.username} · ` : ""}Joined {joined(m.joinedAt)}
                   </Typography>
+                  {timeoutOf(m) && (
+                    <Typography variant="caption" sx={{ display: "block", color: "warning.main" }}>
+                      Timed out until {timeoutEndText(timeoutOf(m)!)}
+                    </Typography>
+                  )}
                 </Box>
                 <Stack direction="row" spacing={0.5} sx={{ flexWrap: "wrap", justifyContent: "flex-end", rowGap: 0.5 }}>
                   {m.role === "owner" && <Chip size="small" variant="outlined" color="warning" label="Owner" />}
@@ -253,6 +315,48 @@ export default function MembersTab({ community }: { community: Community }) {
         </SectionCard>
       )}
 
+      {canBan && (
+        <SectionCard title="Banned" description="They can't be invited back until the ban is lifted.">
+          {bans.length === 0 ? (
+            <EmptyState description="Nobody is banned." sx={{ py: 1 }} />
+          ) : (
+            <Stack divider={<Box sx={{ borderTop: 1, borderColor: "divider" }} />}>
+              {bans.map((b) => (
+                <Box key={b.person._id} sx={{ display: "flex", alignItems: "center", gap: 1.5, py: 1 }}>
+                  <UserAvatar user={b.person} sx={{ width: 36, height: 36 }}>
+                    {b.person.username[0]?.toUpperCase()}
+                  </UserAvatar>
+                  <Box sx={{ flex: 1, minWidth: 0 }}>
+                    <Typography noWrap variant="body2" sx={{ fontWeight: 500 }}>
+                      {b.person.username}
+                    </Typography>
+                    <Typography variant="caption" color="text.secondary" sx={{ display: "block" }}>
+                      Banned by {people.get(b.bannedBy)?.username ?? "someone"} on {joined(b.createdAt)}
+                    </Typography>
+                    {b.reason && (
+                      <Typography
+                        variant="caption"
+                        color="text.secondary"
+                        sx={{ display: "block", overflowWrap: "anywhere" }}
+                      >
+                        {b.reason}
+                      </Typography>
+                    )}
+                  </Box>
+                  <Button
+                    size="small"
+                    disabled={admin.unban.isPending}
+                    onClick={() => unban(b.person._id, b.person.username)}
+                  >
+                    Lift ban
+                  </Button>
+                </Box>
+              ))}
+            </Stack>
+          )}
+        </SectionCard>
+      )}
+
       <Menu anchorEl={menu?.anchor} open={!!menu} onClose={closeMenu}>
         {canEditRoles && manageableRoles.length > 0 && <SectionLabel sx={{ px: 2 }}>Roles</SectionLabel>}
         {canEditRoles &&
@@ -271,12 +375,58 @@ export default function MembersTab({ community }: { community: Community }) {
             </MenuItem>
           ))}
         {isOwner && target && target.role !== "owner" && <MenuItem onClick={makeOwner}>Make owner</MenuItem>}
-        {canKick && target && target.role !== "owner" && (
+        {canTimeoutTarget && !targetTimeout && <MenuItem onClick={startTimeout}>Time out</MenuItem>}
+        {canTimeoutTarget && targetTimeout && <MenuItem onClick={endTimeout}>Remove timeout</MenuItem>}
+        {canKick && canModerateTarget && (
           <MenuItem onClick={removeMember} sx={{ color: "error.main" }}>
             Remove from community
           </MenuItem>
         )}
+        {canBan && canModerateTarget && (
+          <MenuItem onClick={startBan} sx={{ color: "error.main" }}>
+            Ban from community
+          </MenuItem>
+        )}
       </Menu>
+
+      <TimeoutDialog
+        name={timingOut?.name}
+        busy={admin.timeout.isPending}
+        onClose={() => setTimingOut(undefined)}
+        onTimeout={(seconds) =>
+          timingOut &&
+          admin.timeout.mutate(
+            { userId: timingOut.userId, seconds },
+            {
+              onSuccess: () => {
+                enqueueSnackbar(`${timingOut.name} was timed out`, { variant: "success" });
+                setTimingOut(undefined);
+              },
+              onError: onError("Couldn't time them out"),
+            },
+          )
+        }
+      />
+
+      <BanDialog
+        name={banning?.name}
+        communityName={community.name}
+        busy={admin.ban.isPending}
+        onClose={() => setBanning(undefined)}
+        onBan={(reason) =>
+          banning &&
+          admin.ban.mutate(
+            { userId: banning.userId, reason },
+            {
+              onSuccess: () => {
+                enqueueSnackbar(`${banning.name} was banned`, { variant: "success" });
+                setBanning(undefined);
+              },
+              onError: onError("Couldn't ban them"),
+            },
+          )
+        }
+      />
 
       <InvitePeopleDialog open={inviteOpen} onClose={() => setInviteOpen(false)} community={community} />
     </Stack>

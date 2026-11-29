@@ -212,6 +212,12 @@ export default function RoleEditor({ community, role, onDone }: Props) {
         </Box>
       </Box>
 
+      {permissions.includes("administrator") && (
+        <Alert severity="warning">
+          People with this role can do everything, in every channel, whatever a channel allows or denies.
+        </Alert>
+      )}
+
       <Stack direction="row" spacing={1} alignItems="center">
         {role && !role.everyone && editable && (
           <Button color="error" onClick={remove} disabled={busy}>

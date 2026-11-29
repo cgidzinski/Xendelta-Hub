@@ -39,6 +39,8 @@ export interface RealtimeEvents {
   "call:state": { conversationId: string; call: CallState | null };
   /** Billing cut a call short: a warning first, then the call ends for whoever can no longer pay. */
   "call:billing": { conversationId: string; message: string; ending: boolean };
+  /** A moderator took you out of a call (you were banned, removed or timed out): the call ends for you. */
+  "call:removed": { conversationId: string; message: string };
   /** Someone is calling you: it rings until you join or decline, or it times out. */
   "call:ring": { conversationId: string; fromUserId: string; fromName: string; video: boolean; ringing: boolean };
 

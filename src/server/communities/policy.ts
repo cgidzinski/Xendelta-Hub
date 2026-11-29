@@ -2,11 +2,16 @@
 // themselves.
 //
 //   The owner                  may do everything, in every channel
+//   An administrator           (anyone with a role that has `administrator`) too, and channels can't take any of it away
 //   Anyone else                gets the union of the `everyone` role and the roles they were given
 //   A channel                  can then allow or deny permissions for a role (shared/communities.ts `ChannelOverride`)
 //
-// Resolution order for a channel: owner → the channel's override for `everyone` → the channel's overrides for the
-// person's other roles (every deny, then every allow). A deny from any of those roles wins over the base permissions.
+// Resolution order for a channel: owner or administrator → the channel's override for `everyone` → the channel's
+// overrides for the person's other roles (every deny, then every allow). A deny from any of those roles wins over the
+// base permissions.
+//
+// Administrator still sits inside the role ranking: an administrator can only manage roles and people below their own
+// highest role, and only an administrator (or the owner) can hand out administrator or manage a role that has it.
 import type { ChannelOverride, CommunityPermission, CommunityRole } from "@shared/communities";
 import { CHANNEL_PERMISSIONS, COMMUNITY_PERMISSIONS } from "@shared/communities";
 
@@ -20,6 +25,7 @@ export interface CommunityMemberLike {
   user_id: string;
   role?: string | null;
   roleIds?: readonly string[] | null;
+  timeoutUntil?: Date | null;
 }
 export interface CommunityLike {
   members: readonly CommunityMemberLike[];
@@ -53,8 +59,12 @@ export function communityPermissions(community: CommunityLike, userId: string): 
   for (const role of community.roles) {
     if (role.everyone || given.has(idOf(role._id))) known(role.permissions).forEach((p) => granted.add(p));
   }
-  return granted;
+  return granted.has("administrator") ? new Set(ALL) : granted;
 }
+
+/** The owner, or someone whose roles give them administrator. */
+export const isCommunityAdministrator = (community: CommunityLike, userId: string) =>
+  communityPermissions(community, userId).has("administrator");
 
 /** The permissions a person has in one channel: the community's, changed by the channel's overrides. */
 export function channelPermissions(
@@ -66,7 +76,7 @@ export function channelPermissions(
   if (!member) return new Set();
   if (member.role === "owner") return new Set(ALL);
   const permissions = communityPermissions(community, userId);
-  if (overrides.length === 0) return permissions;
+  if (overrides.length === 0 || permissions.has("administrator")) return permissions;
 
   const apply = (matching: readonly ChannelOverride[]) => {
     for (const o of matching) known(o.deny).forEach((p) => CHANNEL_SCOPED.has(p) && permissions.delete(p));
@@ -103,12 +113,37 @@ export function rankOf(community: CommunityLike, userId: string): number {
   return Math.max(0, ...community.roles.filter((r) => held.has(idOf(r._id))).map((r) => r.position ?? 0));
 }
 
-/** May the person edit this role (its name, colour, permissions, place) or give it to people and take it away? */
+/**
+ * May the person edit this role (its name, colour, permissions, place) or give it to people and take it away? A role
+ * that has administrator is only for administrators to touch, so nobody can hand it to a friend to get around it.
+ */
 export function canManageRole(community: CommunityLike, actor: string, role: CommunityRoleLike): boolean {
   if (isCommunityOwner(community, actor)) return true;
+  if (role.permissions.includes("administrator") && !isCommunityAdministrator(community, actor)) return false;
   return (
     hasPermission(community, actor, "manageRoles") && !role.everyone && (role.position ?? 0) < rankOf(community, actor)
   );
+}
+
+/**
+ * May `actor` act on `target` as a moderator (remove, ban)? Never on yourself or the owner; the owner may act on anyone
+ * else, and others only on people ranked below their own highest role. Someone who isn't a member has no rank, so a
+ * person who already left can still be banned.
+ */
+export function canModerateMember(community: CommunityLike, actor: string, target: string): boolean {
+  if (actor === target || isCommunityOwner(community, target)) return false;
+  if (isCommunityOwner(community, actor)) return true;
+  return rankOf(community, target) < rankOf(community, actor);
+}
+
+/**
+ * When the person's timeout ends, if they are timed out now; null otherwise. The owner and administrators are never
+ * timed out (they can't be given one, and one left over from before they had the role no longer applies).
+ */
+export function timedOutUntil(community: CommunityLike, userId: string, now = Date.now()): Date | null {
+  const until = memberOf(community, userId)?.timeoutUntil;
+  if (!until || until.getTime() <= now || isCommunityAdministrator(community, userId)) return null;
+  return until;
 }
 
 /** May the person give these permissions to a role? Only ones they hold themselves (the owner holds all). */

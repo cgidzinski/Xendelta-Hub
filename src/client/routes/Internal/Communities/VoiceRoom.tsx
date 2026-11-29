@@ -13,6 +13,7 @@ import EmptyState from "../../../components/ui/EmptyState";
 import { useCall } from "../../../contexts/CallContext";
 import { useChatCall } from "../../../hooks/calls/useChatCall";
 import UserAvatar from "../../../components/user/UserAvatar";
+import { timeoutEndText } from "../../../utils/timeout";
 
 interface Props {
   community: Community;
@@ -22,6 +23,8 @@ interface Props {
   otherUnread: boolean;
   membersOpen: boolean;
   onToggleMembers: () => void;
+  /** When my timeout here ends, while I'm timed out (I can't join until then). */
+  timeoutEnd?: Date | null;
 }
 
 /** A voice channel: who is in the room, and a button to join. Once you are in, the call itself takes over the screen. */
@@ -33,12 +36,13 @@ export default function VoiceRoom({
   otherUnread,
   membersOpen,
   onToggleMembers,
+  timeoutEnd,
 }: Props) {
   const { enabled, active, join, leave, setExpanded } = useCall();
   const { call, people } = useChatCall(channel._id, enabled);
   const inHere = active?.conversationId === channel._id;
   const names = useMemo(() => new Map(people.map((p) => [p._id, p])), [people]);
-  const canJoin = channel.permissions.includes("sendMessages");
+  const canJoin = channel.permissions.includes("sendMessages") && !timeoutEnd;
   const here = call?.participants.length ?? 0;
   // The call's own limit is the one the server holds it to; before anyone is in, the channel's setting.
   const limit = call?.userLimit ?? voiceUserLimit(channel.userLimit);
@@ -183,7 +187,9 @@ export default function VoiceRoom({
               </Box>
             ) : (
               <Typography variant="body2" color="text.secondary">
-                You can see who is here but not join.
+                {timeoutEnd
+                  ? `You're timed out until ${timeoutEndText(timeoutEnd)}. You can see who is here but not join.`
+                  : "You can see who is here but not join."}
               </Typography>
             )}
             {full && canJoin && (

@@ -2,7 +2,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { alpha } from "@mui/material/styles";
 import KeyboardArrowDownIcon from "@mui/icons-material/KeyboardArrowDown";
 import type { CustomEmoji } from "@shared/emoji";
-import { Box, Button, Chip, CircularProgress, Fab, Typography } from "@mui/material";
+import { Box, Button, Checkbox, Chip, CircularProgress, Fab, Typography } from "@mui/material";
 import type { ChatAttachment, ChatConversation } from "@shared/chat";
 import type { LocalMessage } from "../../../../utils/chatCache";
 import { dayLabel, systemText, type PeopleLookup } from "../chatUi";
@@ -37,6 +37,9 @@ interface MessageListProps {
   /** What is shown is a window around a message, not the live end: the button goes back to the present. */
   windowMode?: boolean;
   onJumpToPresent: () => void;
+  /** While picking messages to delete together: the ones picked. Clicking a message then picks or unpicks it. */
+  selection?: ReadonlySet<number> | null;
+  onToggleSelect?: (seq: number) => void;
   actions: {
     onReply: (m: LocalMessage) => void;
     onEdit: (m: LocalMessage) => void;
@@ -54,12 +57,17 @@ interface MessageListProps {
     onMarkUnread?: (m: LocalMessage) => void;
     onSave?: (m: LocalMessage, on: boolean) => void;
     isSaved?: (m: LocalMessage) => boolean;
+    onSelect?: (m: LocalMessage) => void;
+    onDeleteRecentFrom?: (m: LocalMessage) => void;
     onRetry: (m: LocalMessage) => void;
     onDiscard: (m: LocalMessage) => void;
     onOpenAttachment: (m: LocalMessage, a: ChatAttachment) => void;
     onAttachmentUrl: (m: LocalMessage, a: ChatAttachment) => Promise<string>;
   };
 }
+
+/** A message a moderator can pick to delete with others: one that was sent, is still there, and isn't a line the app wrote. */
+const isSelectable = (m: LocalMessage) => !m.status && !m.deletedAt && (m.kind === "text" || m.kind === "poll");
 
 type Row =
   | { kind: "day"; key: string; label: string }
@@ -90,6 +98,8 @@ export default function MessageList({
   unreadFromSeq,
   windowMode,
   onJumpToPresent,
+  selection,
+  onToggleSelect,
   actions,
 }: MessageListProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
@@ -229,36 +239,63 @@ export default function MessageList({
             );
           }
           const m = row.message;
+          const selectable = !!selection && isSelectable(m);
+          const picked = selectable && selection.has(m.seq);
           return (
             <Box
               key={row.key}
               data-seq={m.seq}
+              onClickCapture={
+                selectable
+                  ? (e) => {
+                      // While picking, a click anywhere on the message picks it instead of opening links or menus.
+                      e.preventDefault();
+                      e.stopPropagation();
+                      onToggleSelect?.(m.seq);
+                    }
+                  : undefined
+              }
               sx={{
                 mt: row.gap ? 1.5 : 0.25,
                 borderRadius: 1,
                 transition: "background-color 0.4s",
-                bgcolor: flashed === m.seq ? (t) => alpha(t.palette.primary.main, 0.16) : "transparent",
+                bgcolor: flashed === m.seq || picked ? (t) => alpha(t.palette.primary.main, 0.16) : "transparent",
+                ...(selection && { display: "flex", alignItems: "flex-start", gap: 0.5 }),
+                ...(selectable && { cursor: "pointer" }),
+                ...(selection && !selectable && { opacity: 0.5 }),
               }}
             >
-              <MessageBubble
-                message={m}
-                meId={meId}
-                lookup={lookup}
-                showSender={row.showSender}
-                replyTarget={m.replyTo ? bySeq.get(m.replyTo) : undefined}
-                seenBy={seen?.id === m._id ? seen.names : undefined}
-                canDelete={
-                  m.from === meId ||
-                  (canModerate ?? conversation.members.find((x) => x.user_id === meId)?.role === "owner")
-                }
-                layout={layout}
-                customEmoji={customEmoji}
-                customById={customById}
-                canPin={canPin}
-                showPinned={showPinned}
-                senderMeta={senderMeta?.(m.from)}
-                {...actions}
-              />
+              {selection && (
+                <Checkbox
+                  size="small"
+                  checked={picked}
+                  disabled={!selectable}
+                  tabIndex={-1}
+                  slotProps={{ input: { "aria-label": picked ? "Unpick this message" : "Pick this message" } }}
+                  sx={{ p: 0.5, flexShrink: 0 }}
+                />
+              )}
+              <Box sx={{ flex: 1, minWidth: 0 }}>
+                <MessageBubble
+                  message={m}
+                  meId={meId}
+                  lookup={lookup}
+                  showSender={row.showSender}
+                  replyTarget={m.replyTo ? bySeq.get(m.replyTo) : undefined}
+                  seenBy={seen?.id === m._id ? seen.names : undefined}
+                  canDelete={
+                    m.from === meId ||
+                    (canModerate ?? conversation.members.find((x) => x.user_id === meId)?.role === "owner")
+                  }
+                  layout={layout}
+                  customEmoji={customEmoji}
+                  customById={customById}
+                  canPin={canPin}
+                  showPinned={showPinned}
+                  senderMeta={senderMeta?.(m.from)}
+                  {...actions}
+                />
+              </Box>
             </Box>
           );
         })}

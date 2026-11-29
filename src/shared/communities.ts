@@ -32,17 +32,32 @@ export const COMMUNITY_PERMISSIONS = [
   "mentionEveryone",
   "invite",
   "kickMembers",
+  "banMembers",
+  "timeoutMembers",
   "manageEmoji",
   "manageNicknames",
   "manageChannels",
   "manageRoles",
   "manageCommunity",
+  /** Every permission at once, in every channel: channel overrides don't apply to it. */
+  "administrator",
 ] as const;
 export type CommunityPermission = (typeof COMMUNITY_PERMISSIONS)[number];
 
+/** Permissions that belong to the community as a whole: a channel can never allow or deny them. */
+const COMMUNITY_WIDE: readonly CommunityPermission[] = [
+  "manageCommunity",
+  "manageRoles",
+  "manageChannels",
+  "manageNicknames",
+  "administrator",
+  "banMembers",
+  "timeoutMembers",
+];
+
 /** The permissions a channel can allow or deny for a role. Running the community itself is never a channel matter. */
 export const CHANNEL_PERMISSIONS: readonly CommunityPermission[] = COMMUNITY_PERMISSIONS.filter(
-  (p) => p !== "manageCommunity" && p !== "manageRoles" && p !== "manageChannels" && p !== "manageNicknames",
+  (p) => !COMMUNITY_WIDE.includes(p),
 );
 
 /** The colours offered for a role. They read on a light page; the dark theme lightens them (see roleTextColor). */
@@ -76,6 +91,8 @@ export interface CommunityMember {
   joinedAt: string;
   /** What they go by in this community, if they set a name of their own here. */
   nickname?: string;
+  /** While set and in the future, the person is timed out: they can read but not post, react or talk in voice. */
+  timeoutUntil?: string | null;
 }
 
 /** A channel's allow/deny list for one role: the way a channel is made private or read-only. */
@@ -136,6 +153,43 @@ export interface CommunityChannel {
   overrides: ChannelOverride[];
   /** What the person asking may do in this channel: the community's permissions changed by the overrides. */
   permissions: CommunityPermission[];
+  createdAt: string;
+}
+
+/** The shortest and longest timeout, in seconds. */
+export const COMMUNITY_TIMEOUT_MIN_SECONDS = 60;
+export const COMMUNITY_TIMEOUT_MAX_SECONDS = 7 * 24 * 60 * 60;
+/** The timeouts offered when timing someone out. */
+export const TIMEOUT_OPTIONS = [
+  { seconds: 60, label: "60 seconds" },
+  { seconds: 5 * 60, label: "5 minutes" },
+  { seconds: 10 * 60, label: "10 minutes" },
+  { seconds: 60 * 60, label: "1 hour" },
+  { seconds: 24 * 60 * 60, label: "1 day" },
+  { seconds: 7 * 24 * 60 * 60, label: "1 week" },
+] as const;
+
+/** "5 minutes", "2 hours", "3 days": how long is left of a timeout, rounded up so it never reads as nothing. */
+export function timeoutLeftText(ms: number): string {
+  const unit = (n: number, word: string) => `${n} ${word}${n === 1 ? "" : "s"}`;
+  const minutes = Math.max(1, Math.ceil(ms / 60_000));
+  if (minutes < 60) return unit(minutes, "minute");
+  const hours = Math.ceil(minutes / 60);
+  if (hours < 24) return unit(hours, "hour");
+  return unit(Math.ceil(hours / 24), "day");
+}
+
+/** The longest reason a ban can carry. */
+export const COMMUNITY_BAN_REASON_MAX = 200;
+/** How many people one community can have banned at once. */
+export const COMMUNITY_MAX_BANS = 1000;
+
+/** Someone banned from a community, as its moderators see them in its settings. */
+export interface CommunityBanInfo {
+  person: ChatPerson;
+  reason: string;
+  /** Who banned them (a user id), or empty if that person's account is gone. */
+  bannedBy: string;
   createdAt: string;
 }
 

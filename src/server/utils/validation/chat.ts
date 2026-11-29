@@ -4,6 +4,7 @@ import { customIdOfReaction } from "../../../shared/emoji";
 import { isGifHost } from "../../../shared/gif";
 import {
   CHAT_BODY_MAX,
+  CHAT_BULK_DELETE_MAX,
   CHAT_MAX_ATTACHMENTS,
   CHAT_MAX_FORWARD_TARGETS,
   CHAT_MAX_MEMBERS,
@@ -48,6 +49,28 @@ export const chatSavedQuerySchema = z.object({
   cursor: objectIdSchema.optional(),
   limit: z.coerce.number().int().min(1).max(50).optional(),
 });
+
+/**
+ * Delete several messages at once: the ones picked (by number), or the last `count` that one person sent here. A
+ * moderator's tool, so it is all one or the other.
+ */
+export const bulkDeleteMessagesSchema = z.union([
+  z
+    .object({
+      seqs: z
+        .array(z.number().int().min(1))
+        .min(1, "Pick at least one message")
+        .max(CHAT_BULK_DELETE_MAX)
+        .transform((l) => [...new Set(l)]),
+    })
+    .strict(),
+  z
+    .object({
+      fromUserId: objectIdSchema,
+      count: z.number().int().min(1).max(CHAT_BULK_DELETE_MAX),
+    })
+    .strict(),
+]);
 
 export const chatListQuerySchema = z.object({
   /** The `lastMessage.at` of the last conversation on the previous page. */

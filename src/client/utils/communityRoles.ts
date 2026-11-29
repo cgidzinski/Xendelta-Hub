@@ -16,9 +16,11 @@ export function rankOf(community: Pick<Community, "members" | "roles">, userId: 
 export function canManageRoleClient(
   community: Pick<Community, "members" | "roles" | "permissions" | "ownerId">,
   viewerId: string,
-  role: Pick<CommunityRoleInfo, "everyone" | "position">,
+  role: Pick<CommunityRoleInfo, "everyone" | "position" | "permissions">,
 ): boolean {
   if (community.ownerId === viewerId) return true;
+  // A role that has administrator is only for administrators to change or hand out.
+  if (role.permissions.includes("administrator") && !community.permissions.includes("administrator")) return false;
   return community.permissions.includes("manageRoles") && !role.everyone && role.position < rankOf(community, viewerId);
 }
 
@@ -30,6 +32,26 @@ export function canSetNicknameClient(
 ): boolean {
   if (viewerId === targetId) return true;
   return community.permissions.includes("manageNicknames") && rankOf(community, targetId) < rankOf(community, viewerId);
+}
+
+/** May the viewer remove or ban this person? Never themselves or the owner; others only below the viewer's rank. */
+export function canModerateClient(
+  community: Pick<Community, "members" | "roles" | "ownerId">,
+  viewerId: string,
+  targetId: string,
+): boolean {
+  if (viewerId === targetId || community.ownerId === targetId) return false;
+  if (community.ownerId === viewerId) return true;
+  return rankOf(community, targetId) < rankOf(community, viewerId);
+}
+
+/** Whether someone is the owner or has a role with administrator (they can't be timed out). */
+export function isAdministratorClient(community: Pick<Community, "members" | "roles">, userId: string): boolean {
+  const member = community.members.find((m) => m.user_id === userId);
+  if (!member) return false;
+  if (member.role === "owner") return true;
+  const held = new Set(member.roleIds);
+  return community.roles.some((r) => (r.everyone || held.has(r._id)) && r.permissions.includes("administrator"));
 }
 
 /** May the viewer give this permission to a role? Only ones they hold themselves. */

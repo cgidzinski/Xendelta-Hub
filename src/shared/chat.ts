@@ -58,6 +58,8 @@ export type ChatSystemEvent =
 export const CHAT_MAX_PINS = 50;
 /** How many messages one person can keep in their saved list. */
 export const CHAT_MAX_SAVED = 1000;
+/** The most messages a moderator can delete at once (picked, or the last ones from one person). */
+export const CHAT_BULK_DELETE_MAX = 100;
 /** The most chats one message may be forwarded to at once. */
 export const CHAT_MAX_FORWARD_TARGETS = 5;
 

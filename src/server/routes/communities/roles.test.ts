@@ -309,3 +309,89 @@ describe("channel overrides", () => {
     ).toBe(200);
   });
 });
+
+describe("administrator", () => {
+  it("has every permission, and a channel's overrides don't take any of it away", async () => {
+    const [a, b] = [await createUser(), await createUser()];
+    const community = await make(a);
+    await addMember(community._id, b);
+    const admins = roleNamed(
+      (await newRole(community._id, a, { name: "admins", permissions: ["administrator"] })).body.data.community,
+      "admins",
+    );
+    expect((await giveRoles(community._id, a, b, [admins._id])).status).toBe(200);
+    const mine = await getCommunity(community._id, b);
+    expect(mine.permissions).toEqual(expect.arrayContaining(["manageCommunity", "kickMembers", "administrator"]));
+
+    const extra = (
+      await request(t.app).post(`/api/communities/${community._id}/channels`).set(as(b.token)).send({ name: "hidden" })
+    ).body.data.channel;
+    const everyone = roleNamed(community, "everyone");
+    await request(t.app)
+      .put(`/api/communities/${community._id}/channels/${extra._id}/overrides`)
+      .set(as(a.token))
+      .send({
+        overrides: [
+          { roleId: everyone._id, allow: [], deny: ["readMessages", "sendMessages"] },
+          { roleId: admins._id, allow: [], deny: ["readMessages"] },
+        ],
+      });
+    const channels = (await request(t.app).get(`/api/communities/${community._id}/channels`).set(as(b.token))).body.data
+      .channels;
+    expect(channels.find((c: any) => c.name === "hidden")?.permissions).toEqual(
+      expect.arrayContaining(["readMessages", "sendMessages"]),
+    );
+    const posted = await request(t.app)
+      .post(`/api/chat/conversations/${extra._id}/messages`)
+      .set(as(b.token))
+      .send({ body: "still here" });
+    expect(posted.status).toBe(200);
+  });
+
+  it("only an administrator or the owner can hand it out, or give or take a role that has it", async () => {
+    const [a, b, c] = [await createUser(), await createUser(), await createUser()];
+    const community = await make(a);
+    await addMember(community._id, b);
+    await addMember(community._id, c);
+    // A manager ranked above an administrator role, but not an administrator themselves.
+    await newRole(community._id, a, { name: "manager", permissions: ["manageRoles"] });
+    const s = (await newRole(community._id, a, { name: "admins", permissions: ["administrator"] })).body.data.community;
+    const [manager, admins] = [roleNamed(s, "manager"), roleNamed(s, "admins")];
+    await giveRoles(community._id, a, b, [manager._id]);
+
+    expect((await newRole(community._id, b, { name: "sneaky", permissions: ["administrator"] })).status).toBe(403);
+    expect((await giveRoles(community._id, b, c, [admins._id])).status).toBe(403);
+    const patch = await request(t.app)
+      .patch(`/api/communities/${community._id}/roles/${admins._id}`)
+      .set(as(b.token))
+      .send({ name: "renamed" });
+    expect(patch.status).toBe(403);
+    const everyone = roleNamed(s, "everyone");
+    const toEveryone = await request(t.app)
+      .patch(`/api/communities/${community._id}/roles/${everyone._id}`)
+      .set(as(b.token))
+      .send({ permissions: ["readMessages", "sendMessages", "administrator"] });
+    expect(toEveryone.status).toBe(403);
+
+    // The owner can, and then that administrator can hand it on below their own rank.
+    expect((await giveRoles(community._id, a, c, [admins._id])).status).toBe(200);
+    expect((await newRole(community._id, c, { name: "deputies", permissions: ["administrator"] })).status).toBe(200);
+  });
+
+  it("an administrator still can't change roles at or above their own", async () => {
+    const [a, b, c] = [await createUser(), await createUser(), await createUser()];
+    const community = await make(a);
+    await addMember(community._id, b);
+    await addMember(community._id, c);
+    await newRole(community._id, a, { name: "high", permissions: ["pinMessages"] });
+    const s = (await newRole(community._id, a, { name: "admins", permissions: ["administrator"] })).body.data.community;
+    const [high, admins] = [roleNamed(s, "high"), roleNamed(s, "admins")];
+    await giveRoles(community._id, a, b, [admins._id]);
+    await giveRoles(community._id, a, c, [high._id]);
+    const patch = (r: any) =>
+      request(t.app).patch(`/api/communities/${community._id}/roles/${r._id}`).set(as(b.token)).send({ name: "x" });
+    expect((await patch(high)).status).toBe(403);
+    expect((await patch(admins)).status).toBe(403);
+    expect((await giveRoles(community._id, b, c, [])).status).toBe(403);
+  });
+});

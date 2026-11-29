@@ -362,6 +362,16 @@ export function useChatActions() {
     onSuccess: setMessage,
   });
 
+  /** Delete several messages at once (a moderator): the ones picked, or the last `count` one person sent. */
+  const removeMany = useMutation({
+    mutationFn: (input: { conversationId: string } & ({ seqs: number[] } | { fromUserId: string; count: number })) => {
+      const { conversationId, ...body } = input;
+      return api.post<{ deleted: number[] }>(`${base(conversationId)}/messages/bulk-delete`, body);
+    },
+    // Each deleted message also arrives as a live update; this catches up if one was missed.
+    onSuccess: (_data, input) => queryClient.invalidateQueries({ queryKey: chatKeys.messages(input.conversationId) }),
+  });
+
   /** Pin a message, or take its pin off. */
   const pin = useMutation({
     mutationFn: async (input: { conversationId: string; seq: number; on: boolean }) => {
@@ -449,6 +459,7 @@ export function useChatActions() {
     markUnread,
     edit,
     remove,
+    removeMany,
     react,
     removeEmbeds,
     pin,
