@@ -147,7 +147,7 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
         link: "/internal/communities",
       },
       {
-        text: "Try Save message in a message's menu to keep it for later. The bookmark button above your chats opens everything you saved.",
+        text: "Try Save message in a message's menu to keep it for later. The bookmark button above your chats, or beside a community's name, opens everything you saved.",
         link: "/internal/saved-messages",
       },
       {

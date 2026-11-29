@@ -13,6 +13,8 @@ import { useChatCall } from "../../../../hooks/calls/useChatCall";
 import VolumeOffIcon from "@mui/icons-material/VolumeOff";
 import type { Community, CommunityChannel } from "@shared/communities";
 import DoneAllIcon from "@mui/icons-material/DoneAll";
+import BookmarksOutlinedIcon from "@mui/icons-material/BookmarksOutlined";
+import { useNavigate } from "react-router-dom";
 import { useSnackbar } from "notistack";
 import { useCommunityActions } from "../../../../hooks/communities/useCommunities";
 import { RADIUS } from "../../../../theme";
@@ -174,6 +176,7 @@ export default function ChannelSidebar({
   const canAdd = hasCommunityPermission(community, "manageChannels");
   const { markAllRead } = useCommunityActions();
   const { enqueueSnackbar } = useSnackbar();
+  const navigate = useNavigate();
   const groups = groupChannels(channels);
 
   return (
@@ -208,6 +211,11 @@ export default function ChannelSidebar({
             </IconButton>
           </Tooltip>
         )}
+        <Tooltip title="Saved messages">
+          <IconButton size="small" aria-label="Saved messages" onClick={() => navigate("/internal/saved-messages")}>
+            <BookmarksOutlinedIcon fontSize="small" />
+          </IconButton>
+        </Tooltip>
         {hasCommunityPermission(community, "invite") && (
           <Tooltip title="Invite people">
             <IconButton size="small" aria-label="Invite people" onClick={onInvite}>
