@@ -28,9 +28,12 @@ describe("sensitivity", () => {
   it("puts the gate's line where the meter shows it", () => {
     for (const percent of [0, 10, 15, 50, 100]) expect(meterPercent(sensitivityToPeak(percent))).toBe(percent);
   });
-  it("defaults below the speaking ring's threshold, so anyone seen talking is heard", () => {
-    expect(sensitivityToPeak(DEFAULT_SENSITIVITY)).toBeLessThan(SPEAKING_PEAK);
-    expect(sensitivityToPeak(DEFAULT_SENSITIVITY)).toBeGreaterThan(0);
+  it("sends all the time by default, so a microphone that worked before isn't gated", () => {
+    expect(DEFAULT_SENSITIVITY).toBe(0);
+    expect(sensitivityToPeak(DEFAULT_SENSITIVITY)).toBe(0);
+  });
+  it("draws a line people can still be heard under", () => {
+    expect(sensitivityToPeak(15)).toBeLessThan(SPEAKING_PEAK);
   });
   it("only trusts sensible stored values", () => {
     expect(isSensitivity(15)).toBe(true);

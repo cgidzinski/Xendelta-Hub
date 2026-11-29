@@ -8,10 +8,11 @@ export const isInputMode = (v: unknown): v is InputMode => v === "voice" || v ==
 
 /**
  * The voice-activity line, on the microphone meter's own 0-100 scale (see meterPercent), so the line drawn on the meter
- * is exactly where the gate opens. 0 sends all the time. The default sits under the speaking ring's threshold (about 24):
- * anyone the others see as talking is sent, and a quiet room is not.
+ * is exactly where the gate opens. 0 sends all the time, and is the default: a microphone that worked before keeps
+ * working, and people who want a quiet room drag the line up while watching the meter. A line under the speaking
+ * ring's threshold (about 24) still sends anyone the others see as talking.
  */
-export const DEFAULT_SENSITIVITY = 15;
+export const DEFAULT_SENSITIVITY = 0;
 
 export const isSensitivity = (v: unknown): v is number =>
   typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= 100;
