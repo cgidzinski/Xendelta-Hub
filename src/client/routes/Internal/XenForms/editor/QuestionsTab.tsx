@@ -9,7 +9,15 @@ import UploadProgress from "../../../../components/ui/UploadProgress";
 import { useConfirm } from "../../../../components/ui/ConfirmProvider";
 import { useUploadProgress } from "../../../../hooks/useUploadProgress";
 import { discardFormPicture, uploadFormPicture } from "../../../../hooks/xenforms/useXenForms";
-import { type FormItem, type Question, type QuestionType, blankQuestion, newId } from "@shared/xenforms/form";
+import {
+  type FormItem,
+  type Question,
+  type QuestionType,
+  blankQuestion,
+  isGradable,
+  newId,
+  questionsOf,
+} from "@shared/xenforms/form";
 import { useFormEditor } from "../FormEditor";
 import { useFormDraft, type SaveStatus } from "./useFormDraft";
 import { useItemDrag } from "./useItemDrag";
@@ -181,15 +189,20 @@ export default function QuestionsTab() {
     );
   };
 
+  // Quiz questions that can be marked but have no right answer set yet: they score nothing until they do.
+  const unkeyed = questionsOf(draft.content).filter((q) => isGradable(q) && !q.quiz?.answers.length).length;
+
   return (
     <Box>
       {canEdit && (
         <Stack direction="row" justifyContent="space-between" alignItems="center" sx={{ mb: 1, minHeight: 32 }}>
           <SaveIndicator status={status} />
-          {form.quiz.enabled && (
+          {form.quiz.enabled && unkeyed > 0 && (
             <Stack direction="row" spacing={0.5} alignItems="center" sx={{ color: "text.secondary" }}>
               <QuizOutlinedIcon sx={{ fontSize: 16 }} />
-              <Typography variant="caption">Quiz: open a question to set its answer key</Typography>
+              <Typography variant="caption">
+                {unkeyed === 1 ? "1 question has" : `${unkeyed} questions have`} no answer key yet
+              </Typography>
             </Stack>
           )}
         </Stack>

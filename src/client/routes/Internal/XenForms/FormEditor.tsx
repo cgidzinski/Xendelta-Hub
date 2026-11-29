@@ -1,6 +1,6 @@
 import { useState } from "react";
 import { Link as RouterLink, Outlet, useLocation, useNavigate, useOutletContext, useParams } from "react-router-dom";
-import { Alert, Badge, Box, Button, Chip, Stack, Tab, Tabs, Typography } from "@mui/material";
+import { Alert, Box, Button, Chip, Stack, Tab, Tabs, Typography } from "@mui/material";
 import VisibilityOutlinedIcon from "@mui/icons-material/VisibilityOutlined";
 import LinkIcon from "@mui/icons-material/Link";
 import PageContainer from "../../../components/ui/PageContainer";
@@ -90,14 +90,10 @@ export default function FormEditor() {
             <Tab label="Questions" />
             <Tab
               label={
-                <Badge
-                  color="primary"
-                  badgeContent={form.response_count}
-                  max={999}
-                  sx={{ "& .MuiBadge-badge": { right: -14 } }}
-                >
-                  Responses
-                </Badge>
+                <Stack direction="row" spacing={1} alignItems="center">
+                  <span>Responses</span>
+                  {form.response_count > 0 && <Chip size="small" label={form.response_count} />}
+                </Stack>
               }
             />
             <Tab label="Settings" />

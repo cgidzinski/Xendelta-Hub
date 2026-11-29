@@ -20,9 +20,15 @@ function ScoreRing({ result }: { result: QuizResult }) {
         value={100}
         size={132}
         thickness={4}
-        sx={{ color: "action.hover", position: "absolute" }}
+        sx={{ color: "action.hover", position: "absolute", top: 0, left: 0 }}
       />
-      <CircularProgress variant="determinate" value={pct} size={132} thickness={4} sx={{ position: "absolute" }} />
+      <CircularProgress
+        variant="determinate"
+        value={pct}
+        size={132}
+        thickness={4}
+        sx={{ position: "absolute", top: 0, left: 0 }}
+      />
       <Stack alignItems="center" justifyContent="center" sx={{ position: "absolute", inset: 0 }}>
         <Typography sx={{ fontSize: 32, fontWeight: 700, lineHeight: 1, fontVariantNumeric: "tabular-nums" }}>
           {result.score}
