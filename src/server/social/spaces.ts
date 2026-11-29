@@ -4,6 +4,7 @@ import { XenBudgetBook } from "../models/xenBudget";
 import { XenNotebook } from "../models/xenNote";
 import { XenKitchenBook } from "../models/xenKitchen";
 import { XenRoutine } from "../models/xenRoutine";
+import { XenForm } from "../models/xenForm";
 import { Conversation } from "../models/conversation";
 import { Community } from "../models/community";
 
@@ -60,6 +61,14 @@ export const SPACE_SOURCES: SpaceSource[] = [
     model: XenRoutine,
     memberPath: "members.user_id",
     link: () => "/internal/xenroutine",
+    listOnProfile: true,
+  },
+  {
+    app: "xenforms",
+    label: "XenForms",
+    model: XenForm,
+    memberPath: "members.user_id",
+    link: (id) => `/internal/xenforms/${id}`,
     listOnProfile: true,
   },
   {

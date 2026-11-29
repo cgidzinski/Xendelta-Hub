@@ -9,6 +9,7 @@ const WATCHED: Array<{ collection: string; label: string; nameField: string }> =
   { collection: "xenbudgets", label: "XenBudget", nameField: "name" },
   { collection: "xenkitchens", label: "XenKitchen", nameField: "name" },
   { collection: "xenroutines", label: "XenRoutine", nameField: "name" },
+  { collection: "xenforms", label: "XenForms", nameField: "name" },
 ];
 
 export interface DocumentSize {

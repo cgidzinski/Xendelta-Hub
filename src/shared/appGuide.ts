@@ -13,6 +13,7 @@ export const GUIDE_APPS = [
   "xenkitchen",
   "xennote",
   "xenstart",
+  "xenforms",
 ] as const;
 
 /** An app's key, or "hub" for the parts that belong to no single app (Home, people, messages, notifications). */
@@ -380,6 +381,39 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       },
       { text: "Give a routine a checklist of steps so you can tick them off as you go.", link: "/internal/xenroutine" },
       { text: "Share a routine with someone at home so either of you can mark it done.", link: "/internal/xenroutine" },
+    ],
+  },
+  xenforms: {
+    about:
+      "XenForms is for asking questions and collecting the answers: sign-ups, RSVPs, surveys and quizzes. Share a link and anyone can fill it in, even without an account.",
+    pitch: { text: "Try XenForms to collect answers from anyone with a link.", link: "/internal/xenforms" },
+    features: [
+      "Build a form from questions, starting blank or from a ready-made RSVP, survey, quiz or sign-up sheet.",
+      "Share a link anyone can fill in, with no account needed, or show it as a QR code.",
+      "See the answers as charts, one person at a time, or as a spreadsheet file to download.",
+      "Ask short and long answers, multiple choice, checkboxes, dropdowns, scales, star ratings, dates, times and grids.",
+      "Split a form into sections, and send people to a different section depending on their answer.",
+      "Make a quiz that marks itself, with points, the right answers and a note for each right or wrong answer.",
+      "Show scores as soon as people finish, or hold them back and release them when you are ready.",
+      "Work on a form with other people as editors, or let them see the answers.",
+      "Add pictures between questions, a header picture and a colour.",
+      "Close a form yourself, on a date, or once it has enough answers.",
+      "Ask people to sign in, and let each person answer only once.",
+      "Let people change their answers afterwards with their own private link.",
+    ],
+    tips: [
+      {
+        text: "Make an answer skip ahead: pick a section next to an option and people who choose it go straight there.",
+        link: "/internal/xenforms",
+      },
+      {
+        text: "Show the Share link as a QR code so people can scan it from a poster or a screen.",
+        link: "/internal/xenforms",
+      },
+      {
+        text: "Turn on quiz mode in Settings to give questions points and see everyone's scores on one chart.",
+        link: "/internal/xenforms",
+      },
     ],
   },
   xenkitchen: {

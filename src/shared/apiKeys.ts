@@ -22,6 +22,7 @@ export const API_KEY_APPS: Record<string, readonly string[]> = {
   xenkitchen: ["/api/xenkitchen"],
   xennote: ["/api/xennote"],
   xenstart: ["/api/xenstart"],
+  xenforms: ["/api/xenforms"],
 };
 
 export const API_KEY_APP_KEYS = Object.keys(API_KEY_APPS);

@@ -305,6 +305,7 @@ require("./routes/xenkitchen.ts")(app);
 require("./routes/xenkitchenPlan.ts")(app);
 require("./routes/xenkitchenTimers.ts")(app);
 require("./routes/xennote")(app);
+require("./routes/xenforms")(app);
 require("./routes/xenstart.ts").default(app);
 require("./routes/feed")(app);
 

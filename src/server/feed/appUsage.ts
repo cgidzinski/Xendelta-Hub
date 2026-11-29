@@ -7,6 +7,7 @@ import { XenRoutine } from "../models/xenRoutine";
 import { XenSplit } from "../models/xenSplit";
 import { XenDriveFile } from "../models/xendriveFile";
 import { XenLink } from "../models/xenlink";
+import { XenForm } from "../models/xenForm";
 
 // Which apps this person already uses, so the "Did you know?" tips on Home can invite them to the ones they don't and only
 // teach tricks for the ones they do. "Uses" means they have something in it: a note they wrote, a routine they are in, a
@@ -21,6 +22,7 @@ const CHECKS: Record<string, (userId: string) => Promise<unknown>> = {
   xenroutine: (id) => XenRoutine.exists({ "members.user_id": id }),
   xenkitchen: (id) => XenKitchenItem.exists({ created_by: id }),
   xennote: (id) => XenNote.exists({ owner_id: id }),
+  xenforms: (id) => XenForm.exists({ "members.user_id": id }),
   xenstart: (id) =>
     XenStart.exists({
       owner_id: id,

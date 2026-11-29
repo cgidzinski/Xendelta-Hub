@@ -76,6 +76,7 @@ describe("policy", () => {
       "chat",
       "community",
       "xenbudget",
+      "xenforms",
       "xenkitchen",
       "xennote",
       "xenroutine",

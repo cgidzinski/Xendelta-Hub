@@ -145,4 +145,14 @@ describe("model indexes", () => {
       captured_at: 1,
     });
   });
+
+  it("forms are indexed by member and link, and one response per person is enforced only when asked", async () => {
+    await import("./xenForm.js");
+    expect(await indexKeys("XenForm")).toEqual(expect.arrayContaining(["members.user_id", "share.token"]));
+    expect(await indexKeys("XenFormResponse")).toEqual(
+      expect.arrayContaining(["form_id,submitted_at", "form_id,once_key"]),
+    );
+    const once = (await mongoose.model("XenFormResponse").collection.indexes()).find((i) => i.key.once_key);
+    expect(once).toMatchObject({ unique: true, partialFilterExpression: { once_key: { $type: "string" } } });
+  });
 });

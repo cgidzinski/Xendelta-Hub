@@ -6,6 +6,7 @@ import { XenNote, XenNotebook } from "../models/xenNote";
 import { XenRoutine } from "../models/xenRoutine";
 import { XenSplit } from "../models/xenSplit";
 import { XenDriveFile } from "../models/xendriveFile";
+import { XenForm } from "../models/xenForm";
 
 /**
  * How much the person has in each sub-app (recipes, notes, routines...), for the quiet count on a pinned-app tile.
@@ -20,6 +21,7 @@ export async function readTotals(userId: string): Promise<Record<string, number>
     xensplit: () => XenSplit.countDocuments({ members: userId }),
     xenbudget: () => XenBudgetBook.countDocuments({ members: userId }),
     xenroutine: () => XenRoutine.countDocuments({ ...member, enabled: true }),
+    xenforms: () => XenForm.countDocuments(member),
     xenkitchen: async () => {
       const books = await XenKitchenBook.find(member, "_id").lean();
       return XenKitchenItem.countDocuments({ book_id: { $in: books.map((b) => b._id) } });

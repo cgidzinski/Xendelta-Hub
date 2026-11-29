@@ -26,3 +26,4 @@ export * from "./feed";
 export * from "./feedback";
 export * from "./gifts";
 export * from "./xenstart";
+export * from "./xenforms";

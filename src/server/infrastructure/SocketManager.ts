@@ -217,6 +217,16 @@ export class SocketManager {
     this.emit(memberIds, "xenkitchen:books_updated");
   }
 
+  // Tell everyone on a form that it changed: its questions, settings or people, or a new response
+  notifyXenFormUpdate(formId: string, memberIds: string[]) {
+    this.emit(memberIds, "xenforms:form_update", { formId });
+  }
+
+  // Tell people their list of forms changed (one was created, renamed, deleted, or they joined or left one)
+  notifyXenFormsUpdated(memberIds: string[]) {
+    this.emit(memberIds, "xenforms:forms_updated");
+  }
+
   // Tell everyone on a routine that it changed: edited, ticked off, completed, postponed, or the people changed
   notifyXenRoutineUpdate(memberIds: string[]) {
     this.emit(memberIds, "xenroutine:update");
