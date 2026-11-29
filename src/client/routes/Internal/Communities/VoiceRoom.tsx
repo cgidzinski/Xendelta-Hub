@@ -8,6 +8,7 @@ import MicOffIcon from "@mui/icons-material/MicOff";
 import HeadsetOffIcon from "@mui/icons-material/HeadsetOff";
 import VideocamOutlinedIcon from "@mui/icons-material/VideocamOutlined";
 import type { Community, CommunityChannel } from "@shared/communities";
+import { voiceUserLimit } from "@shared/calls";
 import EmptyState from "../../../components/ui/EmptyState";
 import { useCall } from "../../../contexts/CallContext";
 import { useChatCall } from "../../../hooks/calls/useChatCall";
@@ -38,6 +39,10 @@ export default function VoiceRoom({
   const inHere = active?.conversationId === channel._id;
   const names = useMemo(() => new Map(people.map((p) => [p._id, p])), [people]);
   const canJoin = channel.permissions.includes("sendMessages");
+  const here = call?.participants.length ?? 0;
+  // The call's own limit is the one the server holds it to; before anyone is in, the channel's setting.
+  const limit = call?.userLimit ?? voiceUserLimit(channel.userLimit);
+  const full = !inHere && here >= limit;
 
   return (
     <Box sx={{ flex: 1, minWidth: 0, minHeight: 0, display: "flex", flexDirection: "column", height: "100%" }}>
@@ -104,6 +109,11 @@ export default function VoiceRoom({
                   ? `${call.participants.length} in ${community.name} voice right now`
                   : "Nobody is here yet. Join to start talking.")}
             </Typography>
+            {!!channel.userLimit && (
+              <Typography variant="body2" color="text.secondary" sx={{ mt: -1.5, mb: 2 }}>
+                {here} of {limit} places taken
+              </Typography>
+            )}
             {call && call.participants.length > 0 && (
               <Box sx={{ display: "flex", justifyContent: "center", flexWrap: "wrap", gap: 2, mb: 3 }}>
                 {call.participants.map((p) => {
@@ -157,7 +167,7 @@ export default function VoiceRoom({
                   variant="contained"
                   color="success"
                   startIcon={<VolumeUpOutlinedIcon />}
-                  disabled={!!active}
+                  disabled={!!active || full}
                   onClick={() => void join(channel._id, false)}
                 >
                   Join voice
@@ -165,7 +175,7 @@ export default function VoiceRoom({
                 <Button
                   variant="outlined"
                   startIcon={<VideocamOutlinedIcon />}
-                  disabled={!!active}
+                  disabled={!!active || full}
                   onClick={() => void join(channel._id, true)}
                 >
                   Join with video
@@ -174,6 +184,11 @@ export default function VoiceRoom({
             ) : (
               <Typography variant="body2" color="text.secondary">
                 You can see who is here but not join.
+              </Typography>
+            )}
+            {full && canJoin && (
+              <Typography variant="caption" color="text.secondary" sx={{ display: "block", mt: 1 }}>
+                This channel is full. You can join when someone leaves.
               </Typography>
             )}
             {active && !inHere && (

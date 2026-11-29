@@ -315,6 +315,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
           enqueueSnackbar(`${name} left the call`, { variant: "info" });
         }
       }
+      // A voice channel's sound quality was changed while I'm in it.
+      if (call.audioBitrate !== before.audioBitrate) {
+        void session.current?.setBitrate("audio", call.audioBitrate).catch(() => undefined);
+      }
       if (call.kind === "direct" && call.participants.length <= 1 && before.participants.length > 1) {
         enqueueSnackbar("The call ended", { variant: "info" });
         void leave(true);
@@ -418,7 +422,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       const share = screen.current?.getVideoTracks()[0];
       const shareSound = screen.current?.getAudioTracks()[0];
       names.current.audio = newTrackName("audio");
-      await s.publish("audio", audio, names.current.audio);
+      await s.publish("audio", audio, names.current.audio, joined.call.audioBitrate);
       if (cam?.readyState === "live" && session.current === s) {
         names.current.video = newTrackName("video");
         await s.publish("video", cam, names.current.video, CALL_VIDEO_QUALITIES[quality.current].bitrate);
@@ -537,14 +541,14 @@ export function CallProvider({ children }: { children: ReactNode }) {
       const previous = quality.current;
       const track = camera.current?.getVideoTracks()[0];
       try {
-        await s.setVideoBitrate(CALL_VIDEO_QUALITIES[next].bitrate);
+        await s.setBitrate("video", CALL_VIDEO_QUALITIES[next].bitrate);
         await track?.applyConstraints(callCameraConstraints(next));
         if (session.current !== s) return;
         quality.current = next;
         setQuality(next);
       } catch {
         if (session.current !== s) return;
-        await s.setVideoBitrate(CALL_VIDEO_QUALITIES[previous].bitrate).catch(() => undefined);
+        await s.setBitrate("video", CALL_VIDEO_QUALITIES[previous].bitrate).catch(() => undefined);
         enqueueSnackbar("Couldn't change the camera quality.", { variant: "error" });
       }
     },

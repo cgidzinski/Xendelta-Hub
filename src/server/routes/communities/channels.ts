@@ -14,6 +14,10 @@ import {
 } from "../../communities/channels";
 import { loadCommunity, communityMemberIds } from "../../communities/service";
 import { realtime } from "../../realtime";
+import { callRegistry } from "../../calls/registry";
+import { meterCall } from "../../calls/usage";
+import { announceCall } from "../../calls/service";
+import { loadChatContext } from "../../chat/service";
 import { AppError, callerId } from "../../utils/http";
 import {
   validate,
@@ -116,7 +120,8 @@ export function registerChannelRoutes(app: Application) {
     },
   );
 
-  // Rename, set the topic or slowmode, or move to another category. Needs manage channels.
+  // Rename, set the topic or slowmode, or move to another category; for a voice channel, its limit and sound quality.
+  // Needs manage channels.
   app.patch(
     "/api/communities/:communityId/channels/:channelId",
     authenticateToken,
@@ -134,8 +139,22 @@ export function registerChannelRoutes(app: Application) {
       if (change.topic !== undefined) channel.set("channel.topic", change.topic);
       if (change.category !== undefined) channel.set("channel.category", change.category);
       if (change.slowmodeSeconds !== undefined) channel.set("channel.slowmodeSeconds", change.slowmodeSeconds);
+      const room = { userLimit: change.userLimit, audioBitrate: change.audioBitrate };
+      const roomChanged = room.userLimit !== undefined || room.audioBitrate !== undefined;
+      if (roomChanged && channel.channel?.kind !== "voice") {
+        throw new AppError(400, "Only a voice channel has a limit and a sound quality");
+      }
+      if (room.userLimit !== undefined) channel.set("channel.userLimit", room.userLimit);
+      if (room.audioBitrate !== undefined) channel.set("channel.audioBitrate", room.audioBitrate);
       await channel.save();
       tell(community);
+      // A call going on in it takes the new settings now: billed up to here at the old quality, then told to everyone.
+      const conversationId = String(channel._id);
+      if (roomChanged && callRegistry.get(conversationId)) {
+        await meterCall(conversationId);
+        callRegistry.setRoom(conversationId, room);
+        announceCall(await loadChatContext(conversationId, me));
+      }
       ok(res, { channel: serializeChannel(channel, undefined, permissionsIn(community, channel, me)) });
     },
   );

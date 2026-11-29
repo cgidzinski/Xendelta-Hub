@@ -1,7 +1,8 @@
 // The calls going on right now. In memory, so a restart ends them (clients rejoin); the app runs as one process.
 import {
   CALL_BITRATE_BPS,
-  CALL_MAX_PARTICIPANTS,
+  voiceBitrate,
+  voiceUserLimit,
   type CallParticipant,
   type CallState,
   type CallTracks,
@@ -23,14 +24,26 @@ interface ActiveCall {
   lastMeteredAt: number;
   /** Payers (a user id, or "community") warned that they can no longer pay; a second miss ends their call. */
   warned: Set<string>;
+  /** What everyone's microphone is held to (bps): a voice channel's choice, or the standard one. */
+  audioBitrate: number;
+  /** The most people let in at once. */
+  userLimit: number;
+}
+
+/** What a voice channel sets for its calls. Any other call takes the standard sound and the overall size limit. */
+export interface CallRoom {
+  /** The community that pays for a voice channel. */
+  communityId?: string;
+  audioBitrate?: number;
+  userLimit?: number;
 }
 
 /**
  * What one person publishes costs this much to deliver to each other person, in bits per second. A screen's sound counts
  * while the screen is shared by someone who has ever sent its sound (an upper bound, like the rest).
  */
-const sendBps = (p: Pick<CallParticipant, "muted" | "cameraOn" | "screenOn" | "tracks">) =>
-  (p.muted ? 0 : CALL_BITRATE_BPS.audio) +
+const sendBps = (p: Pick<CallParticipant, "muted" | "cameraOn" | "screenOn" | "tracks">, audioBps: number) =>
+  (p.muted ? 0 : audioBps) +
   (p.cameraOn ? CALL_BITRATE_BPS.video : 0) +
   (p.screenOn ? CALL_BITRATE_BPS.screen : 0) +
   (p.screenOn && p.tracks.screenAudio ? CALL_BITRATE_BPS.screenAudio : 0);
@@ -45,15 +58,19 @@ export const callRegistry = {
     return calls.get(conversationId);
   },
 
-  /** Put a person in the call, starting it if there isn't one. Returns whether this started it. */
+  /**
+   * Put a person in the call, starting it if there isn't one. Returns whether this started it, or that it is full (at the
+   * room's limit, checked here so two people joining at once can't both take the last place).
+   */
   join(
     conversationId: string,
     userId: string,
     sessionId: string,
     video: boolean,
     kind: CallState["kind"],
-    communityId?: string,
+    room: CallRoom = {},
   ) {
+    const { communityId } = room;
     let call = calls.get(conversationId);
     const started = !call;
     if (!call) {
@@ -68,11 +85,14 @@ export const callRegistry = {
         communityId,
         lastMeteredAt: Date.now(),
         warned: new Set(),
+        audioBitrate: voiceBitrate(room.audioBitrate),
+        userLimit: voiceUserLimit(room.userLimit),
       };
       calls.set(conversationId, call);
     }
-    if (!call.participants.has(userId) && call.participants.size >= CALL_MAX_PARTICIPANTS)
-      return { full: true as const };
+    // The room's limit as it is now (it may have been changed while the call was going).
+    if (room.userLimit !== undefined) call.userLimit = voiceUserLimit(room.userLimit);
+    if (!call.participants.has(userId) && call.participants.size >= call.userLimit) return { full: true as const };
     call.participants.set(userId, {
       userId,
       sessionId,
@@ -101,6 +121,15 @@ export const callRegistry = {
     if (change.cameraOn !== undefined) me.cameraOn = change.cameraOn;
     if (change.screenOn !== undefined) me.screenOn = change.screenOn;
     return me;
+  },
+
+  /** A voice channel's settings changed while its call is going: its sound quality and limit from now on. */
+  setRoom(conversationId: string, room: Pick<CallRoom, "audioBitrate" | "userLimit">): ActiveCall | undefined {
+    const call = calls.get(conversationId);
+    if (!call) return undefined;
+    if (room.audioBitrate !== undefined) call.audioBitrate = voiceBitrate(room.audioBitrate);
+    if (room.userLimit !== undefined) call.userLimit = voiceUserLimit(room.userLimit);
+    return call;
   },
 
   /** Take a person out. When the last one goes the call ends and is returned (with how long it lasted). */
@@ -134,6 +163,8 @@ export const callRegistry = {
       startedBy: call.startedBy,
       video: call.video,
       kind: call.kind,
+      audioBitrate: call.audioBitrate,
+      userLimit: call.userLimit,
       participants: [...call.participants.values()],
     };
   },
@@ -158,7 +189,7 @@ export const callRegistry = {
     call.lastMeteredAt = now;
     const people = [...call.participants.values()];
     if (seconds <= 0 || people.length < 2) return null;
-    const bitsPerSecond = people.reduce((n, p) => n + sendBps(p) * (people.length - 1), 0);
+    const bitsPerSecond = people.reduce((n, p) => n + sendBps(p, call.audioBitrate) * (people.length - 1), 0);
     const bytes = (bitsPerSecond / 8) * seconds;
     if (bytes <= 0) return null;
     return {

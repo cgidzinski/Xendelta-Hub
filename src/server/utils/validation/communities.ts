@@ -13,6 +13,7 @@ import {
   COMMUNITY_NAME_MAX,
   SLOWMODE_OPTIONS,
 } from "../../../shared/communities";
+import { CALL_MAX_PARTICIPANTS, VOICE_BITRATE_OPTIONS } from "../../../shared/calls";
 
 export const communityParamSchema = z.object({ communityId: objectIdSchema });
 export const communityMemberParamSchema = z.object({ communityId: objectIdSchema, userId: objectIdSchema });
@@ -44,6 +45,20 @@ export const updateChannelSchema = z
     slowmodeSeconds: z
       .number()
       .refine((n) => SLOWMODE_OPTIONS.some((o) => o.seconds === n), { message: "That isn't one of the slowmode waits" })
+      .optional(),
+    // Voice channels only. 0 is no limit of its own; one person alone isn't a limit worth having.
+    userLimit: z
+      .number()
+      .int()
+      .min(0)
+      .max(CALL_MAX_PARTICIPANTS, { message: `A voice channel can hold at most ${CALL_MAX_PARTICIPANTS} people` })
+      .refine((n) => n !== 1, { message: "A limit lets in at least two people" })
+      .optional(),
+    audioBitrate: z
+      .number()
+      .refine((n) => VOICE_BITRATE_OPTIONS.some((o) => o.bps === n), {
+        message: "That isn't one of the sound qualities",
+      })
       .optional(),
   })
   .refine((v) => Object.values(v).some((value) => value !== undefined), {

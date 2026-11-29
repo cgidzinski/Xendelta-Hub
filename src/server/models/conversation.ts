@@ -44,6 +44,10 @@ const conversationSchema = new Schema(
       topic: { type: String, default: "" },
       // The wait between one person's messages, in seconds (0 is off). See chat/slowmode.ts.
       slowmodeSeconds: { type: Number, default: 0 },
+      // A voice channel: the most people in it at once (0 is no limit of its own), and the bitrate everyone's microphone
+      // is held to (0 is the standard one). See shared/calls.ts voiceUserLimit and voiceBitrate.
+      userLimit: { type: Number, default: 0 },
+      audioBitrate: { type: Number, default: 0 },
       // "voice": a room people join to talk (calls), listed with who is in it. A text channel is the default.
       kind: { type: String, enum: ["text", "voice"], default: "text" },
     },

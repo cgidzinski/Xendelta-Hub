@@ -31,6 +31,8 @@ const call = (participants: Array<{ userId: string; sessionId: string; tracks?: 
   startedBy: "a",
   video: false,
   kind: "direct",
+  audioBitrate: CALL_BITRATE_BPS.audio,
+  userLimit: 25,
   participants: participants.map((p) => ({
     userId: p.userId,
     sessionId: p.sessionId,

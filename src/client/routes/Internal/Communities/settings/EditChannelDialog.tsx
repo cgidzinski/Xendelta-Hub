@@ -8,6 +8,7 @@ import {
   SLOWMODE_OPTIONS,
   type CommunityChannel,
 } from "@shared/communities";
+import { CALL_MAX_PARTICIPANTS, VOICE_BITRATE_OPTIONS, voiceBitrate } from "@shared/calls";
 import ResponsiveDialog from "../../../../components/ui/ResponsiveDialog";
 import { useCommunityAdmin } from "../../../../hooks/communities/useCommunityAdmin";
 
@@ -19,12 +20,21 @@ interface Props {
   categories: string[];
 }
 
-/** Rename a channel, change its topic, or move it to another category. */
+/** The limits a voice channel can pick from (0 is none of its own). The server takes any number from 2 up. */
+const USER_LIMITS = [0, 2, 3, 4, 5, 6, 8, 10, 12, 15, 20, CALL_MAX_PARTICIPANTS] as const;
+
+/**
+ * Rename a channel, change its topic, or move it to another category. A text channel also has slowmode; a voice channel,
+ * how many people fit and how good it sounds.
+ */
 export default function EditChannelDialog({ open, onClose, communityId, channel, categories }: Props) {
   const [name, setName] = useState("");
   const [topic, setTopic] = useState("");
   const [category, setCategory] = useState("");
   const [slowmode, setSlowmode] = useState(0);
+  const [userLimit, setUserLimit] = useState(0);
+  const [bitrate, setBitrate] = useState<number>(voiceBitrate(0));
+  const voice = channel?.kind === "voice";
   const admin = useCommunityAdmin(communityId);
   const { enqueueSnackbar } = useSnackbar();
 
@@ -34,6 +44,8 @@ export default function EditChannelDialog({ open, onClose, communityId, channel,
       setTopic(channel.topic);
       setCategory(channel.category);
       setSlowmode(channel.slowmodeSeconds ?? 0);
+      setUserLimit(channel.userLimit ?? 0);
+      setBitrate(voiceBitrate(channel.audioBitrate));
     }
   }, [channel]);
 
@@ -43,7 +55,8 @@ export default function EditChannelDialog({ open, onClose, communityId, channel,
     (trimmed !== channel.name ||
       topic.trim() !== channel.topic ||
       category.trim() !== channel.category ||
-      slowmode !== (channel.slowmodeSeconds ?? 0));
+      slowmode !== (channel.slowmodeSeconds ?? 0) ||
+      (voice && (userLimit !== (channel.userLimit ?? 0) || bitrate !== voiceBitrate(channel.audioBitrate))));
   const submit = () => {
     if (!channel || !trimmed || !changed) return;
     admin.updateChannel.mutate(
@@ -53,6 +66,7 @@ export default function EditChannelDialog({ open, onClose, communityId, channel,
         topic: topic.trim(),
         category: category.trim(),
         slowmodeSeconds: slowmode,
+        ...(voice ? { userLimit, audioBitrate: bitrate } : {}),
       },
       {
         onSuccess: onClose,
@@ -105,7 +119,41 @@ export default function EditChannelDialog({ open, onClose, communityId, channel,
           onInputChange={(_e, value) => setCategory(value.slice(0, COMMUNITY_CATEGORY_MAX))}
           renderInput={(params) => <TextField {...params} label="Category (empty for none)" />}
         />
-        {channel?.kind !== "voice" && (
+        {voice && (
+          <TextField
+            select
+            fullWidth
+            size="small"
+            label="People at once"
+            value={userLimit}
+            onChange={(e) => setUserLimit(Number(e.target.value))}
+            helperText="When it is full, nobody else can join until someone leaves."
+          >
+            {USER_LIMITS.map((n) => (
+              <MenuItem key={n} value={n}>
+                {n === 0 ? `No limit (up to ${CALL_MAX_PARTICIPANTS})` : `${n} people`}
+              </MenuItem>
+            ))}
+          </TextField>
+        )}
+        {voice && (
+          <TextField
+            select
+            fullWidth
+            size="small"
+            label="Sound quality"
+            value={bitrate}
+            onChange={(e) => setBitrate(Number(e.target.value))}
+            helperText="Higher sounds clearer and costs the community more while people talk."
+          >
+            {VOICE_BITRATE_OPTIONS.map((o) => (
+              <MenuItem key={o.bps} value={o.bps}>
+                {o.label}
+              </MenuItem>
+            ))}
+          </TextField>
+        )}
+        {!voice && (
           <TextField
             select
             fullWidth

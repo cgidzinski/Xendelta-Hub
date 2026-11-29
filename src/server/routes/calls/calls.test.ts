@@ -367,6 +367,87 @@ describe("voice channels", () => {
   });
 });
 
+describe("voice channel settings", () => {
+  const setup = async () => {
+    const [a, b, c] = [await createUser(), await createUser(), await createUser()];
+    const community = (await request(t.app).post("/api/communities").set(as(a)).send({ name: "Crew" })).body.data
+      .community;
+    const { Community } = await import("../../models/community.js");
+    for (const who of [b, c]) {
+      await Community.updateOne({ _id: community._id }, { $push: { members: { user_id: id(who), role: "member" } } });
+    }
+    const lounge = (
+      await request(t.app)
+        .post(`/api/communities/${community._id}/channels`)
+        .set(as(a))
+        .send({ name: "Lounge", kind: "voice" })
+    ).body.data.channel;
+    const settings = (body: object) =>
+      request(t.app).patch(`/api/communities/${community._id}/channels/${lounge._id}`).set(as(a)).send(body);
+    return { a, b, c, community, lounge: lounge._id as string, settings };
+  };
+
+  it("lets in only as many people as the channel's limit", async () => {
+    const { a, b, c, lounge, settings } = await setup();
+    expect((await settings({ userLimit: 2 })).status).toBe(200);
+    const first = await join(a, lounge);
+    expect(first.body.data.call).toMatchObject({ userLimit: 2 });
+    expect((await join(b, lounge)).status).toBe(200);
+    const refused = await join(c, lounge);
+    expect(refused.status).toBe(409);
+    expect(refused.body).toMatchObject({ message: "This voice channel is full" });
+    expect(callRegistry.get(lounge)!.participants.has(id(c))).toBe(false);
+    // Someone already in can come back (another tab, a reconnect).
+    expect((await join(b, lounge)).status).toBe(200);
+
+    // Raising it while the call goes on lets the next person in.
+    events = [];
+    expect((await settings({ userLimit: 3 })).status).toBe(200);
+    expect(events.find((e) => e.event === "call:state")?.payload.call).toMatchObject({ userLimit: 3 });
+    expect((await join(c, lounge)).status).toBe(200);
+    await leave(c, lounge);
+    // And the limit set before anyone came is the one the next call keeps to.
+    await settings({ userLimit: 2 });
+    await leave(b, lounge);
+    expect((await join(b, lounge)).status).toBe(200);
+    expect((await join(c, lounge)).status).toBe(409);
+  });
+
+  it("sends and bills everyone's microphone at the channel's sound quality", async () => {
+    const { a, b, community, lounge, settings } = await setup();
+    await settings({ audioBitrate: 128_000 });
+    expect((await join(a, lounge)).body.data.call).toMatchObject({ audioBitrate: 128_000 });
+    await join(b, lounge);
+    const { meterCall } = await import("../../calls/usage.js");
+    const { usageFor } = await import("../../billing/usage.js");
+    const billed = async () =>
+      (await usageFor({ type: "community", id: String(community._id) })).find((l) => l.center === "calls")?.units ?? 0;
+    // Thirty seconds of both talking (give or take the milliseconds the route itself takes).
+    const near = async (bytes: number) => expect(Math.abs((await billed()) - bytes)).toBeLessThan(bytes / 100);
+    let now = Date.now();
+    callRegistry.get(lounge)!.lastMeteredAt = now - 30_000;
+    await meterCall(lounge, now);
+    expect(await billed()).toBe(Math.round(((2 * 128_000) / 8) * 30));
+
+    // Lowered during the call: what came before is billed at the old quality, and everyone is told the new one.
+    callRegistry.get(lounge)!.lastMeteredAt = Date.now() - 30_000;
+    events = [];
+    expect((await settings({ audioBitrate: 16_000 })).status).toBe(200);
+    await near(((2 * 128_000) / 8) * 60);
+    expect(events.find((e) => e.event === "call:state")?.payload.call).toMatchObject({ audioBitrate: 16_000 });
+    now = Date.now();
+    callRegistry.get(lounge)!.lastMeteredAt = now - 30_000;
+    await meterCall(lounge, now);
+    await near(((2 * 128_000) / 8) * 60 + ((2 * 16_000) / 8) * 30);
+  });
+
+  it("a call outside a community keeps the standard sound and size", async () => {
+    const [a, b] = [await createUser(), await createUser()];
+    const chat = await dm(a, b);
+    expect((await join(a, chat)).body.data.call).toMatchObject({ audioBitrate: CALL_BITRATE_BPS.audio, userLimit: 25 });
+  });
+});
+
 describe("calls on the bill", () => {
   const usageOf = async (account: { type: "user" | "community"; id: string }, month?: string) => {
     const { usageFor } = await import("../../billing/usage.js");

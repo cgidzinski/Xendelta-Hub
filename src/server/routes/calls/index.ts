@@ -27,7 +27,7 @@ import {
   callTracksSchema,
   joinCallSchema,
 } from "../../utils/validation";
-import { CALL_MAX_PARTICIPANTS, type JoinedCall } from "@shared/calls";
+import { voiceUserLimit, type JoinedCall } from "@shared/calls";
 
 // Voice and video calls. Media goes through Cloudflare Realtime; these routes hand out a session, relay the signalling with
 // our secret, and track who is in the call. Everything is checked against the chat: only people who can post in it
@@ -103,21 +103,28 @@ module.exports = function (app: Application) {
       }
       const { video } = joinCallSchema.parse(req.body);
       const conversationId = String(context.chat._id);
-      if (
-        (callRegistry.get(conversationId)?.participants.size ?? 0) >= CALL_MAX_PARTICIPANTS &&
-        !callRegistry.get(conversationId)?.participants.has(me)
-      ) {
-        throw new AppError(409, "This call is full");
+      // A voice channel can set its own limit and sound quality (communities' channel settings).
+      const communityId = context.community ? String(context.community._id) : undefined;
+      const room = communityId
+        ? {
+            communityId,
+            userLimit: context.chat.channel?.userLimit ?? 0,
+            audioBitrate: context.chat.channel?.audioBitrate ?? 0,
+          }
+        : {};
+      const full = () => new AppError(409, communityId ? "This voice channel is full" : "This call is full");
+      const running = callRegistry.get(conversationId);
+      if (running && !running.participants.has(me) && running.participants.size >= voiceUserLimit(room.userLimit)) {
+        throw full();
       }
 
       // Whoever pays for the call (you, or the community of a voice channel) must be able to.
-      const communityId = context.community ? String(context.community._id) : undefined;
       await assertCanCall(me, communityId);
       ensureCallMeter();
       await meterCall(conversationId); // up to now, before the number of people changes
       const sessionId = await createSession();
-      const joined = callRegistry.join(conversationId, me, sessionId, video, callKindOf(context), communityId);
-      if (joined.full) throw new AppError(409, "This call is full");
+      const joined = callRegistry.join(conversationId, me, sessionId, video, callKindOf(context), room);
+      if (joined.full) throw full();
       const name = (await loadCaller(req)).username ?? "Someone";
       if (joined.started && !isVoiceChannel(context)) await ringOthers(context, me, name, video);
       // Someone answered: the ringing stops, here and on the answerer's other devices.

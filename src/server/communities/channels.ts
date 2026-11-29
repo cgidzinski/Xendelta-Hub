@@ -64,6 +64,8 @@ export function serializeChannel(
     mentions,
     muted: isMutedNow(state),
     slowmodeSeconds: channel.channel?.slowmodeSeconds ?? 0,
+    userLimit: channel.channel?.userLimit ?? 0,
+    audioBitrate: channel.channel?.audioBitrate ?? 0,
     mutedUntil: muteEnd(state?.mutedUntil),
     overrides: channelOverrides(channel),
     permissions,
