@@ -8,10 +8,13 @@ import {
   callCameraConstraints,
   callClock,
   canShareScreen,
+  canShareScreenSound,
   DEFAULT_PROCESSING,
   gridColumns,
+  heardVolume,
   isProcessing,
   isUserAudioMap,
+  isVolume,
   LISTENING,
   micConstraints,
   newTrackName,
@@ -28,6 +31,8 @@ const call = (participants: Array<{ userId: string; sessionId: string; tracks?: 
   startedBy: "a",
   video: false,
   kind: "direct",
+  audioBitrate: CALL_BITRATE_BPS.audio,
+  userLimit: 25,
   participants: participants.map((p) => ({
     userId: p.userId,
     sessionId: p.sessionId,
@@ -55,6 +60,10 @@ describe("tracksToPull", () => {
   it("includes a shared screen", () => {
     const withScreen = call([{ userId: "b", sessionId: "s-b", tracks: { audio: "a", screen: "sc" } }]);
     expect(tracksToPull(withScreen, "me", new Set()).map((t) => t.kind)).toEqual(["audio", "screen"]);
+  });
+  it("includes a shared screen's sound", () => {
+    const withSound = call([{ userId: "b", sessionId: "s-b", tracks: { screen: "sc", screenAudio: "sa" } }]);
+    expect(tracksToPull(withSound, "me", new Set()).map((t) => t.kind)).toEqual(["screen", "screenAudio"]);
   });
 });
 
@@ -87,6 +96,22 @@ describe("track names and screen share", () => {
   });
   it("screen share is a question for the browser", () => {
     expect(typeof canShareScreen()).toBe("boolean");
+  });
+  it("offers a screen's sound only where the browser can capture it", () => {
+    const browser = (supported: Record<string, boolean>, getDisplayMedia: unknown = () => undefined) =>
+      vi.stubGlobal("navigator", { mediaDevices: { getDisplayMedia, getSupportedConstraints: () => supported } });
+    try {
+      browser({ suppressLocalAudioPlayback: true });
+      expect(canShareScreenSound()).toBe(true);
+      browser({ echoCancellation: true });
+      expect(canShareScreenSound()).toBe(false);
+      browser({ suppressLocalAudioPlayback: true }, null);
+      expect(canShareScreenSound()).toBe(false);
+      vi.stubGlobal("navigator", {});
+      expect(canShareScreenSound()).toBe(false);
+    } finally {
+      vi.unstubAllGlobals();
+    }
   });
 });
 
@@ -126,6 +151,22 @@ describe("how I hear each person", () => {
     expect(isUserAudioMap({ b: { volume: 9, muted: false } })).toBe(false);
     expect(isUserAudioMap({ b: null })).toBe(false);
     expect(isUserAudioMap([])).toBe(false);
+  });
+});
+
+describe("call and microphone volume", () => {
+  it("only remembers a volume from silent to twice as loud", () => {
+    expect(isVolume(0)).toBe(true);
+    expect(isVolume(1.5)).toBe(true);
+    expect(isVolume(2.5)).toBe(false);
+    expect(isVolume(-1)).toBe(false);
+    expect(isVolume(Number.NaN)).toBe(false);
+    expect(isVolume("1")).toBe(false);
+  });
+  it("plays a person at their own volume times the call's", () => {
+    expect(heardVolume(AS_SENT, 1)).toBe(1);
+    expect(heardVolume({ volume: 0.5, muted: false }, 2)).toBe(1);
+    expect(heardVolume({ volume: 2, muted: false }, 0)).toBe(0);
   });
 });
 

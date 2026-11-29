@@ -123,6 +123,10 @@ export interface CommunityChannel {
   mutedUntil?: string | null;
   /** The wait between one person's messages, in seconds (none when 0 or left out). */
   slowmodeSeconds?: number;
+  /** A voice channel: the most people in it at once (no limit of its own when 0 or left out). */
+  userLimit?: number;
+  /** A voice channel: its sound quality in bits per second (the standard one when 0 or left out; see shared/calls.ts). */
+  audioBitrate?: number;
   /** Who this channel is closed to, or open only to. Empty means it follows the community's roles. */
   overrides: ChannelOverride[];
   /** What the person asking may do in this channel: the community's permissions changed by the overrides. */

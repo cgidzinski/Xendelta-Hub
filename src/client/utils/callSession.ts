@@ -75,9 +75,10 @@ export class CallSession {
     await this.enqueue(async () => this.senders.get(kind)?.replaceTrack(track));
   }
 
-  setVideoBitrate(maxBitrate: number): Promise<void> {
+  /** Hold a track already being sent to another bitrate (the camera's quality, or a voice channel's sound). */
+  setBitrate(kind: TrackKind, maxBitrate: number): Promise<void> {
     return this.enqueue(async () => {
-      const sender = this.senders.get("video");
+      const sender = this.senders.get(kind);
       if (!sender) return;
       const params = sender.getParameters();
       const encoding = params.encodings?.[0];

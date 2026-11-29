@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState } from "react";
+import { audioMeter, SPEAKING_PEAK } from "../../utils/audioLevel";
 
 const NO_SPEAKERS: ReadonlySet<string> = new Set();
 
@@ -16,20 +17,12 @@ export function useSpeaking(sources: Array<{ id: string; stream?: MediaStream | 
     if (!Ctx || !audible.length) return;
     const ctx: AudioContext = new Ctx();
     void ctx.resume().catch(() => undefined);
-    const meters = audible.map((s) => {
-      const analyser = ctx.createAnalyser();
-      analyser.fftSize = 256;
-      ctx.createMediaStreamSource(s.stream!).connect(analyser);
-      return { id: s.id, analyser, buffer: new Uint8Array(analyser.fftSize), lastLoud: 0 };
-    });
+    const meters = audible.map((s) => ({ id: s.id, meter: audioMeter(ctx, s.stream!), lastLoud: 0 }));
     const timer = setInterval(() => {
       const now = Date.now();
       const next = new Set<string>();
       for (const m of meters) {
-        m.analyser.getByteTimeDomainData(m.buffer);
-        let peak = 0;
-        for (const v of m.buffer) peak = Math.max(peak, Math.abs(v - 128) / 128);
-        if (peak > 0.06) m.lastLoud = now;
+        if (m.meter.peak() > SPEAKING_PEAK) m.lastLoud = now;
         if (now - m.lastLoud < 600) next.add(m.id);
       }
       setSpeaking((old) =>

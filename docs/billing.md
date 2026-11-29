@@ -92,7 +92,9 @@ from the months before that have the status `shadow` and show as "Not charged".
 Cloudflare Realtime bills SFU and TURN together: **62.5 gems per GB** delivered (50 at cost, $0.05). While a call runs, every
 30 seconds (and whenever someone joins, leaves or changes what they send) the server adds what it delivered to the bill: each
 person receives what every other participant sends, at the most the client lets them (`CALL_BITRATE_BPS` in `shared/calls.ts`:
-audio 32 kbps, camera 1.5 Mbps, screen share 2.5 Mbps, set as `maxBitrate` when publishing), so the estimate is an upper bound.
+audio 32 kbps, camera 1.5 Mbps, screen share 2.5 Mbps and its sound 64 kbps, set as `maxBitrate` when publishing), so the
+estimate is an upper bound. A voice channel can choose its own sound quality (16 to 128 kbps, `VOICE_BITRATE_OPTIONS`); its
+calls hold the microphone to that and are billed at it, and a change during a call is billed from then on.
 **A call's cost is split evenly between the people in it.** A community's voice channel is paid from the community's fund,
 as it is used. A tab that never said goodbye is taken out of the call after 4 hours, and nobody is billed past that.
 

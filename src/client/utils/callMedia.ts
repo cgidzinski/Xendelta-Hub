@@ -2,7 +2,7 @@
 // are laid out, and how long the call has gone on.
 import { CALL_BITRATE_BPS, type CallState } from "@shared/calls";
 
-export type TrackKind = "audio" | "video" | "screen";
+export type TrackKind = "audio" | "video" | "screen" | "screenAudio";
 
 export interface RemoteTrack {
   userId: string;
@@ -13,7 +13,7 @@ export interface RemoteTrack {
   key: string;
 }
 
-const KINDS: TrackKind[] = ["audio", "video", "screen"];
+const KINDS: TrackKind[] = ["audio", "video", "screen", "screenAudio"];
 
 /** A name for a track we publish; the others ask Cloudflare for it by this name. */
 export const newTrackName = (kind: TrackKind) => `${kind}-${Math.random().toString(36).slice(2, 10)}`;
@@ -68,6 +68,17 @@ export const canChooseSpeaker = () =>
 
 /** Whether this browser can share its screen (not iOS, and few phones). */
 export const canShareScreen = () => typeof navigator !== "undefined" && !!navigator.mediaDevices?.getDisplayMedia;
+
+/**
+ * Whether this browser can send a shared screen's sound too: Chrome and Edge on a computer (a tab's sound anywhere, the
+ * whole computer's on Windows and ChromeOS). Firefox and Safari share pictures only. Those browsers are told apart by a
+ * setting only they know, which keeps a shared tab's sound from also playing on the sharer's own speakers.
+ */
+export const canShareScreenSound = () => {
+  if (!canShareScreen()) return false;
+  const known = navigator.mediaDevices.getSupportedConstraints?.() as Record<string, boolean> | undefined;
+  return !!known?.suppressLocalAudioPlayback;
+};
 
 export const CALL_VIDEO_QUALITIES = {
   standard: { label: "Standard (720p)", width: 1280, height: 720, frameRate: 30, bitrate: CALL_BITRATE_BPS.video },
@@ -142,6 +153,13 @@ export const MAX_USER_VOLUME = 2;
 export const AS_SENT: UserAudio = { volume: 1, muted: false };
 
 export type UserAudioMap = Record<string, UserAudio>;
+
+/** A remembered volume: my microphone's, or everyone else's together (1 is as it is, up to 2). */
+export const isVolume = (v: unknown): v is number =>
+  typeof v === "number" && Number.isFinite(v) && v >= 0 && v <= MAX_USER_VOLUME;
+
+/** How loud one person plays for me: the volume I gave them times the one I gave the whole call. */
+export const heardVolume = (person: UserAudio, callVolume: number) => person.volume * callVolume;
 
 export const isUserAudioMap = (v: unknown): v is UserAudioMap =>
   typeof v === "object" &&

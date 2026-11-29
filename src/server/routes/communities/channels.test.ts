@@ -90,6 +90,37 @@ describe("channels of a community", () => {
     expect(res.body.data.channel).toMatchObject({ name: "lobby", topic: "Hi", category: "Info" });
   });
 
+  it("a voice channel takes a limit and a sound quality, within bounds, and a text channel takes neither", async () => {
+    const [a, b] = [await createUser(), await createUser()];
+    const community = await make(a);
+    await addMember(community._id, b);
+    const [general] = await channels(community._id, a);
+    const voice = (await addChannel(community._id, a, { name: "Lounge", kind: "voice" })).body.data.channel;
+    expect(voice).toMatchObject({ kind: "voice", userLimit: 0, audioBitrate: 0 });
+    const url = `/api/communities/${community._id}/channels/${voice._id}`;
+    const patch = (who: U, body: object, at = url) => request(t.app).patch(at).set(as(who.token)).send(body);
+
+    const res = await patch(a, { userLimit: 5, audioBitrate: 64_000 });
+    expect(res.status).toBe(200);
+    expect(res.body.data.channel).toMatchObject({ userLimit: 5, audioBitrate: 64_000 });
+    expect((await channels(community._id, b)).find((c) => c._id === voice._id)).toMatchObject({ userLimit: 5 });
+    expect((await patch(a, { userLimit: 0 })).body.data.channel.userLimit).toBe(0);
+
+    for (const bad of [
+      { userLimit: 1 },
+      { userLimit: 26 },
+      { userLimit: 2.5 },
+      { audioBitrate: 50_000 },
+      { audioBitrate: 1e9 },
+    ]) {
+      expect((await patch(a, bad)).status, JSON.stringify(bad)).toBe(400);
+    }
+    expect((await patch(b, { userLimit: 3 })).status).toBe(403);
+    const textUrl = `/api/communities/${community._id}/channels/${general._id}`;
+    expect((await patch(a, { userLimit: 3 }, textUrl)).status).toBe(400);
+    expect((await channels(community._id, a)).find((c) => c._id === general._id)).toMatchObject({ userLimit: 0 });
+  });
+
   it("reorders, and must be told about every channel once", async () => {
     const a = await createUser();
     const community = await make(a);

@@ -61,6 +61,8 @@ export function useCommunityAdmin(communityId: string) {
       topic?: string;
       category?: string;
       slowmodeSeconds?: number;
+      userLimit?: number;
+      audioBitrate?: number;
     }) => {
       const { channelId, ...body } = input;
       return (await api.patch<{ channel: CommunityChannel }>(`${base}/channels/${channelId}`, body)).channel;
