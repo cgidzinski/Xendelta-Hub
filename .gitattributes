@@ -6,3 +6,4 @@
 *.ico binary
 *.woff2 binary
 *.pdf binary
+*.tflite binary
