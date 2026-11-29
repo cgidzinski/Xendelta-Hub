@@ -8,8 +8,12 @@ import OpenInFullIcon from "@mui/icons-material/OpenInFull";
 import { RADIUS } from "../../theme";
 import { useCall } from "../../contexts/CallContext";
 import { useElapsed } from "./CallScreen";
+import TalkButton from "./TalkButton";
 
-/** A small bar over the app while you are in a call but looking at something else: the time, mute, leave and back to the call. */
+/**
+ * A small bar over the app while you are in a call but looking at something else: the time, mute, leave and back to the
+ * call. In push-to-talk mode it has the Talk button too, so a phone can talk while the call is minimised.
+ */
 export default function CallPill() {
   const call = useCall();
   const elapsed = useElapsed(call.active?.call?.startedAt);
@@ -46,6 +50,7 @@ export default function CallPill() {
             ? "Connecting…"
             : `In call · ${elapsed}`}
       </Typography>
+      {call.inputMode === "push" && <TalkButton compact disabled={!call.local.stream} />}
       <IconButton
         color="inherit"
         disabled={!call.local.stream}

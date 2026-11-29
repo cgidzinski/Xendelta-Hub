@@ -49,13 +49,16 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       "Chat one to one or in groups, with photos, files, replies and reactions.",
       "Mention someone with @ so they are told even if they muted the chat, and see which channels name you.",
       "Start a voice or video call in a chat or group. Share your screen, choose your microphone, speaker and camera, or lower camera quality to save data.",
+      "Blur the room behind you on camera, or put a plain background or a picture of your own there instead.",
       "Add voice channels to a community: drop in to talk (with video or a shared screen), see who is there, and keep talking while you browse the app.",
       "Choose how many people fit in a voice channel at once, and how clear it sounds.",
       "Deafen yourself in a call with one button, which silences everyone and turns your microphone off.",
       "Turn noise suppression, echo cancellation and automatic volume for your microphone on or off during a call.",
+      "Turn on a stronger noise filter in a call to take out typing, fans and other background noise before anyone hears it.",
       "Make one person in a call louder or quieter, or mute them, just for yourself.",
       "Hear a short sound when someone joins or leaves your call, or switch it off.",
       "Turn your microphone or the whole call up or down, and test your microphone with a bar that moves as you talk.",
+      "Send your voice only when you talk louder than a line you set on the microphone bar, or use push to talk with a key you choose or a Talk button you hold.",
       "Share your screen with its sound, so everyone hears the video or game you are showing (in Chrome or Edge on a computer).",
       "Block someone so neither of you can message or invite the other, with their messages folded away in chats you share. Unblock them from Settings.",
       "Mute a chat or channel for 15 minutes, an hour, eight hours, a day, or until you unmute it.",
@@ -116,11 +119,19 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
         link: "/internal/messages",
       },
       {
+        text: "In a call, open the settings button and choose Background to blur the room behind you or show a picture instead.",
+        link: "/internal/messages",
+      },
+      {
         text: "Try Edit on a voice channel in your community's settings to cap how many people can join, or to make it sound clearer.",
         link: "/internal/communities",
       },
       {
         text: "In a call, open the settings button and say something to test your microphone: the bar moves when the others can hear you.",
+        link: "/internal/messages",
+      },
+      {
+        text: "Noisy room? In a call's settings, turn on Stronger noise filter, drag the sensitivity line just above the bar while you're quiet, or switch to push to talk and pick a key.",
         link: "/internal/messages",
       },
       {

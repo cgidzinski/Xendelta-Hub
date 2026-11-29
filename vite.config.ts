@@ -25,7 +25,15 @@ export default defineConfig({
       // wire up the update banner and re-check for updates on launch/focus.
       injectRegister: false,
       injectManifest: {
-        globIgnores: ["**/GraphCanvas3D-*.js", "**/xennote-graph3d-*.js"],
+        // Fetched only by those who turn them on: the call's stronger noise filter (RNNoise's worklet, beside its .wasm)
+        // and the camera background (MediaPipe, ~500 kB of script).
+        globIgnores: [
+          "**/GraphCanvas3D-*.js",
+          "**/xennote-graph3d-*.js",
+          "**/workletProcessor-*.js",
+          "**/backgroundEffect-*.js",
+          "**/vision_wasm_internal-*.js",
+        ],
         globPatterns: ["**/*.{js,css,html,ico,png,svg,woff2}"],
         // Main bundle is ~2 MB, just over Workbox's 2 MiB default; raise the limit so it precaches.
         maximumFileSizeToCacheInBytes: 4 * 1024 * 1024,
