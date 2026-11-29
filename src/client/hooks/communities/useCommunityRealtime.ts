@@ -1,7 +1,21 @@
-import { useQueryClient } from "@tanstack/react-query";
+import { useQueryClient, type QueryClient } from "@tanstack/react-query";
 import { useRealtime } from "../useRealtime";
 import { communityKeys } from "./keys";
 import { billingKeys } from "../billing/keys";
+import { callKeys } from "../calls/keys";
+import type { CallState } from "@shared/calls";
+
+/**
+ * Someone's nickname may have changed, so a voice channel's call shows the new name at once. A call's people are
+ * otherwise only fetched when someone new joins. Every voice call we hold is refetched: only the ones on screen
+ * actually refetch (the rest are marked stale), and a call's cache doesn't say which community it is in.
+ */
+export function refreshVoiceCallNames(queryClient: QueryClient) {
+  void queryClient.invalidateQueries({
+    queryKey: [...callKeys.all, "chat"],
+    predicate: (q) => (q.state.data as { call?: CallState | null } | undefined)?.call?.kind === "voice",
+  });
+}
 
 /**
  * Keeps the community caches current from what the server pushes. Mounted once while signed in, beside the chat's own
@@ -17,6 +31,7 @@ export function useCommunityRealtime() {
       queryClient.removeQueries({ queryKey: communityKeys.channels(communityId) });
     } else {
       queryClient.invalidateQueries({ queryKey: communityKeys.detail(communityId) });
+      refreshVoiceCallNames(queryClient);
     }
     queryClient.invalidateQueries({ queryKey: communityKeys.list() });
   });
