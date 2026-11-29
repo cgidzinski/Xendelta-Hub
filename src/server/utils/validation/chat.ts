@@ -7,6 +7,7 @@ import {
   CHAT_MAX_ATTACHMENTS,
   CHAT_MAX_FORWARD_TARGETS,
   CHAT_MAX_MEMBERS,
+  CHAT_MUTE_MAX_MINUTES,
   CHAT_NAME_MAX,
   CHAT_PAGE_SIZE,
   CHAT_SEARCH_HAS,
@@ -79,7 +80,12 @@ export const addChatMembersSchema = z.object({
     .max(CHAT_MAX_MEMBERS - 1),
 });
 export const chatOwnerSchema = z.object({ role: z.literal("owner") });
-export const chatMeSchema = z.object({ muted: z.boolean().optional(), hidden: z.boolean().optional() });
+export const chatMeSchema = z.object({
+  muted: z.boolean().optional(),
+  /** With `muted: true`: for how long. Left out, the mute has no end. */
+  muteMinutes: z.number().int().min(1).max(CHAT_MUTE_MAX_MINUTES).optional(),
+  hidden: z.boolean().optional(),
+});
 export const chatReadSchema = z.object({ seq: z.number().int().min(0) });
 
 const gifUrl = z.string().max(500).refine(isGifHost, { message: "That isn't a GIF from the picker" });

@@ -4,6 +4,9 @@ import { alpha, type Theme } from "@mui/material/styles";
 import MenuIcon from "@mui/icons-material/Menu";
 import PeopleOutlineIcon from "@mui/icons-material/PeopleOutline";
 import TagIcon from "@mui/icons-material/Tag";
+import NotificationsNoneIcon from "@mui/icons-material/NotificationsNone";
+import NotificationsOffOutlinedIcon from "@mui/icons-material/NotificationsOffOutlined";
+import MuteMenu from "../../../components/chat/MuteMenu";
 import type { Community, CommunityChannel } from "@shared/communities";
 import { useAuth } from "../../../contexts/AuthContext";
 import { channelConversation } from "../../../utils/communityChat";
@@ -97,6 +100,15 @@ export default function ChannelView({
         {search}
         {threads}
         {pins}
+        <MuteMenu conversationId={channel._id} muted={channel.muted} mutedUntil={channel.mutedUntil}>
+          {({ muted, label, onClick }) => (
+            <Tooltip title={label}>
+              <IconButton onClick={onClick} aria-label={label}>
+                {muted ? <NotificationsOffOutlinedIcon /> : <NotificationsNoneIcon />}
+              </IconButton>
+            </Tooltip>
+          )}
+        </MuteMenu>
         <Tooltip title={membersOpen && !phone ? "Hide members" : "Members"}>
           <IconButton
             onClick={onToggleMembers}

@@ -97,13 +97,5 @@ export function useCommunityActions() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: communityKeys.all }),
   });
 
-  const setChannelMuted = useMutation({
-    mutationFn: (input: { channelId: string; muted: boolean }) =>
-      api.patch<unknown>(`/api/chat/conversations/${input.channelId}/me`, { muted: input.muted }),
-    onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: communityKeys.allChannels() });
-    },
-  });
-
-  return { createCommunity, createChannel, respondToInvite, leave, setChannelMuted };
+  return { createCommunity, createChannel, respondToInvite, leave };
 }

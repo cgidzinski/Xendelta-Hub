@@ -22,6 +22,7 @@ export function channelConversation(community: Community, channel: CommunityChan
     lastMessage: channel.lastMessage ?? null,
     unread: channel.unread,
     muted: channel.muted,
+    mutedUntil: channel.mutedUntil,
     createdAt: channel.createdAt,
   };
 }

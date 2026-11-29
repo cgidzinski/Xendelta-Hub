@@ -53,6 +53,7 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       "Turn noise suppression, echo cancellation and automatic volume for your microphone on or off during a call.",
       "Make one person in a call louder or quieter, or mute them, just for yourself.",
       "Hear a short sound when someone joins or leaves your call, or switch it off.",
+      "Mute a chat or channel for 15 minutes, an hour, eight hours, a day, or until you unmute it.",
       "Forward a message to other chats, with the original sender named.",
       "Create a poll with up to ten options, let people vote live, and close it when you are done.",
       "Record a voice message, or hold the microphone on a phone and release to send. Play it with a waveform, speed control and slider.",

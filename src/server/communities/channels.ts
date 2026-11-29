@@ -8,6 +8,7 @@ import { Message } from "../models/message";
 import { Community, type CommunityDocument } from "../models/community";
 import { AppError } from "../utils/http";
 import { mentionCounts } from "../chat/mentionCounts";
+import { muteEnd } from "../chat/muteEnd";
 import { channelPermissions, hasPermission } from "./policy";
 import type { ChannelOverride, CommunityChannel, CommunityPermission } from "@shared/communities";
 
@@ -62,6 +63,7 @@ export function serializeChannel(
     unread: Math.max(0, seq - (state?.lastReadSeq ?? 0)),
     mentions,
     muted: isMutedNow(state),
+    mutedUntil: muteEnd(state?.mutedUntil),
     overrides: channelOverrides(channel),
     permissions,
     createdAt: (channel.createdAt ?? new Date(0)).toISOString(),

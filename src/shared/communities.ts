@@ -119,6 +119,8 @@ export interface CommunityChannel {
   /** Of those, how many mention the caller (or everyone). */
   mentions: number;
   muted: boolean;
+  /** When a timed mute ends. Empty for one with no end (and when not muted). */
+  mutedUntil?: string | null;
   /** Who this channel is closed to, or open only to. Empty means it follows the community's roles. */
   overrides: ChannelOverride[];
   /** What the person asking may do in this channel: the community's permissions changed by the overrides. */
