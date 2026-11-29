@@ -1,6 +1,5 @@
 import { Box, Card, Stack, Typography } from "@mui/material";
 import { useTheme } from "@mui/material/styles";
-import type { Theme } from "@mui/material/styles";
 import {
   Bar,
   BarChart,
@@ -17,25 +16,9 @@ import {
 
 import { INCOME_COLOR, MAGNITUDE_COLOR } from "../../../../../components/ui/chartColors";
 import { cardSx, sectionLabelSx } from "../../../../../components/ui/surfaceStyles";
+import { chartTheme } from "../../../../../components/ui/chartTheme";
 
-// Recharts elements take literal colors, not theme tokens, so every chart in this file
-// resolves its chrome through this once, from whichever mode is active.
-export function chartTheme(theme: Theme) {
-  return {
-    axis: { stroke: theme.palette.text.secondary, fontSize: 12 } as const,
-    grid: theme.palette.divider,
-    cursor: { fill: theme.palette.action.hover },
-    tooltipStyle: {
-      contentStyle: {
-        background: theme.palette.background.paper,
-        border: `1px solid ${theme.palette.divider}`,
-        borderRadius: 8,
-      },
-      labelStyle: { color: theme.palette.text.secondary },
-    },
-    labelFill: theme.palette.text.secondary,
-  };
-}
+export { chartTheme };
 
 // Wide enough for the longest formatted value sitting to the right of the longest bar;
 // at 72 the top bar's label was clipped by the container edge.

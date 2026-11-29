@@ -55,6 +55,8 @@ also its folder) and the keys of its thumbnail and preview. They are what storag
   by the community (#356): they don't count toward the uploader's quota, the uploader still sees and can delete their own
   channel files in the storage viewer, and `storageUsedBy` sums a payer's files. A channel file is deleted with its last
   message, its channel or its community (`chat/files.ts`). A DM's or group's attachments stay the sender's.
+  A XenForms picture is paid by the form's owner, whoever added it, and the owner's allowance is what the upload is
+  checked against (`utils/xenForms.ts`); handing a form to someone else moves its pictures to the new owner's bill.
 - Public files have records too: avatars and XenSplit group pictures and blog images (house), custom emoji (the community, or the person who added it to a group chat) and Recipaint
   images (the uploader).
 - The migration `1795600000000-file-records` makes the records for everything already stored. `npm run db:stats` lists XenDrive
@@ -105,6 +107,7 @@ can't store more (`assertCanStore`, a 402) but nothing is ever deleted and their
 | XenNote photos | record, `ref` = note id | private | 15 MB each (resized), 10 per note | the uploader |
 | XenRoutine "done" photos | record, `ref` = routine id, on a history entry | private | 15 MB each (resized), 5 per "done" | the uploader |
 | XenKitchen photos | record, `ref` = item id | private | 15 MB each (resized), 10 per item | the uploader |
+| XenForms pictures (header, image blocks) | record, `ref` = form id | private | 15 MB each (resized), 50 per form | the form's owner, whoever added it |
 | Custom emoji | `routes/emoji.ts` | public | resized | the community, or whoever added it to a group chat |
 | XenSplit group image | `mediaUtils.uploadXenSplitGroupImageFile` | public | resized, one per group | the house |
 | Avatars | `mediaUtils.uploadAvatarFile` | public | 5 MB, resized, one per person | the house |

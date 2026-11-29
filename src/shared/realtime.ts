@@ -70,6 +70,10 @@ export interface RealtimeEvents {
   /** The books themselves changed: one was created, renamed or deleted, or its people changed. */
   "xenkitchen:books_updated": undefined;
   "xenkitchen:timers_updated": undefined;
+  /** A form changed: its questions, settings or people, or a response came in. */
+  "xenforms:form_update": { formId: string };
+  /** The list of forms changed: one was created, renamed, deleted or shared, or its people changed. */
+  "xenforms:forms_updated": undefined;
   /** A routine changed: edited, ticked, completed, postponed, or its people did. */
   "xenroutine:update": undefined;
 }

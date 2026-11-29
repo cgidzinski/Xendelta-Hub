@@ -39,6 +39,7 @@ import { xenkitchenRoutes } from "./routes/Internal/XenKitchen/routes";
 import { xenbudgetRoutes } from "./routes/Internal/XenBudget/routes";
 import { xenstartRoutes } from "./routes/Internal/XenStart/routes";
 import { xennoteRoutes } from "./routes/Internal/XenNote/routes";
+import { xenformsRoutes } from "./routes/Internal/XenForms/routes";
 import { NavBarProvider } from "./contexts/NavBarContext";
 import { AuthProvider } from "./contexts/AuthContext";
 import { SocketProvider } from "./contexts/SocketContext";
@@ -63,6 +64,7 @@ const XenNotePublicNotebook = lazyPage<object>(() =>
 );
 const XenDriveDownload = lazyPage(() => import("./routes/External/XenDriveDownload/XenDriveDownload"));
 const XenDriveFolderPublic = lazyPage(() => import("./routes/External/XenDriveFolderPublic/XenDriveFolderPublic"));
+const XenFormsPublic = lazyPage(() => import("./routes/External/XenFormsPublic/XenFormsPublic"));
 
 // Routes - Internal
 const Home = lazyPage(() => import("./routes/Internal/Home/Home"));
@@ -186,6 +188,7 @@ const router = createBrowserRouter(
       <Route path="/xendrive/:shareToken" element={<XenDriveDownload />} errorElement={<ErrorPage />} />
       <Route path="/xendrive/f/:token" element={<XenDriveFolderPublic />} errorElement={<ErrorPage />} />
       <Route path="/n/:token" element={<XenNotePublicNote />} errorElement={<ErrorPage />} />
+      <Route path="/f/:token" element={<XenFormsPublic />} errorElement={<ErrorPage />} />
       <Route path="/n/b/:token" element={<XenNotePublicNotebook />} errorElement={<ErrorPage />} />
       <Route path="/x/:slug" element={<XenLinkRedirect />} errorElement={<ErrorPage />} />
       <Route path="/recipaint/:id" element={<RecipaintPublic />} errorElement={<ErrorPage />} />
@@ -254,6 +257,7 @@ const router = createBrowserRouter(
           {xenkitchenRoutes}
           {xenbudgetRoutes}
           {xennoteRoutes}
+          {xenformsRoutes}
         </Route>
       </Route>
       {/* Admin routes - require the admin role; AdminLayout is the sidebar shell */}

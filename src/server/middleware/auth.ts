@@ -95,3 +95,28 @@ export const authenticateToken = (req: Request, res: Response, next: NextFunctio
     },
   )(req, res, next);
 };
+
+/**
+ * For public routes that may also be used signed in (filling in a form): attaches the user when a valid session token
+ * comes with the request, and otherwise carries on without one, so a stale or missing token never blocks the page.
+ * An API key is checked strictly, as everywhere else. The route decides what a missing user means.
+ */
+export const optionalAuth = (req: Request, res: Response, next: NextFunction) => {
+  const token = bearerToken(req);
+  if (!token) return next();
+  if (token.startsWith(API_KEY_PREFIX)) {
+    void authenticateApiKey(token, req, res, next);
+    return;
+  }
+  passport.authenticate("jwt", { session: false }, (err: Error | null, user: UserDocument | false) => {
+    if (!err && user) {
+      (req as AuthenticatedRequest).user = {
+        _id: user._id,
+        username: user.username,
+        email: user.email,
+        avatar: user.avatar,
+      };
+    }
+    next();
+  })(req, res, next);
+};

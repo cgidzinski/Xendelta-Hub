@@ -1,6 +1,7 @@
 import type { AttentionCard, AttentionResponse, AttentionSeverity } from "@shared/feed";
 import type { AttentionProvider } from "./providers/types";
 import { routineProvider } from "./providers/xenroutine";
+import { formsProvider } from "./providers/xenforms";
 import { splitProvider } from "./providers/xensplit";
 import { budgetProvider } from "./providers/xenbudget";
 import { chatProvider } from "./providers/chat";
@@ -14,6 +15,7 @@ export const PROVIDERS: AttentionProvider[] = [
   splitProvider,
   chatProvider,
   mentionsProvider,
+  formsProvider,
 ];
 
 export const PROVIDER_TIMEOUT_MS = 4000;

@@ -124,7 +124,7 @@ while the hub is small: most accounts will never reach it. Change them in `src/s
 
 Avatars, group pictures and blog images are the house's, and not limited. Custom emoji are paid by where they were added: the
 community's fund for a community, the person who added it for a group chat (a group has no account of its own). Recipaint images
-are paid by the uploader. The house's own costs are **measured and shown, never billed**:
+are paid by the uploader, and a XenForms picture by the form's owner, whoever added it. The house's own costs are **measured and shown, never billed**:
 - `public_assets`: the bytes of the files the house pays for (avatars, group pictures, blog images), added daily by the same storage meter as byte-days.
 - `backups`: the bytes of the database backups in the private bucket, the same way.
 - `email`: one for each email sent (password resets and notifications), counted when it goes out.

@@ -1,0 +1,104 @@
+<!-- @dsCard height=288 -->
+<!doctype html>
+<html>
+  <head>
+    <meta charset="utf-8" />
+    <style>
+      html,
+      body {
+        margin: 0;
+        background: var(--bg-default);
+      }
+      .cover {
+        position: relative;
+        width: 960px;
+        height: 288px;
+        overflow: hidden;
+        background: var(--bg-default);
+        font-family: var(--font-sans);
+      }
+      .art {
+        position: absolute;
+        left: 480px;
+        top: 0;
+      }
+      .tile {
+        rx: var(--radius-lg);
+        ry: var(--radius-lg);
+      }
+      .brand {
+        fill: var(--primary);
+      }
+      .brand-light {
+        fill: var(--primary-light);
+      }
+      .brand-dark {
+        fill: var(--primary-dark);
+      }
+      .gem {
+        fill: var(--gem);
+      }
+      .accent {
+        fill: var(--secondary);
+      }
+      .outline {
+        fill: none;
+        stroke: var(--divider);
+        stroke-width: 1px;
+      }
+      .text {
+        position: absolute;
+        left: 40px;
+        bottom: 40px;
+        max-width: 440px;
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+      }
+      .name {
+        margin: 0;
+        font-size: 88px;
+        line-height: 0.95;
+        font-weight: 700;
+        letter-spacing: -0.02em;
+        color: var(--text-primary);
+      }
+      .tagline {
+        margin: 0;
+        font-size: 14px;
+        line-height: 1.43;
+        color: var(--text-secondary);
+      }
+    </style>
+  </head>
+  <body>
+    <div class="cover">
+      <svg class="art" width="480" height="288" viewBox="0 0 480 288" aria-hidden="true">
+        <!--
+      blocks: primary 224x104 (two tiles merged), primary-dark 224x104, primary-light, gem and secondary 104x104, the rest outlined tiles
+      arrangement: a flush modular grid bleeding off the right and bottom edges, like the hub's card grids, with some cards merged two-wide
+      pattern: "geometric, modular, dense UI": flat outlined tiles, because the README says surfaces are told apart by a 1px divider border, not shadow
+      scales: tile 104px pitch 120px (space-2 gap 16px, offset 24px = space-3), corners radius-lg, outlines divider at 1px
+    -->
+        <rect class="tile brand" x="16" y="24" width="224" height="104"></rect>
+        <rect class="tile outline" x="256.5" y="24.5" width="103" height="103"></rect>
+        <rect class="tile gem" x="376" y="24" width="104" height="104"></rect>
+
+        <rect class="tile outline" x="16.5" y="144.5" width="103" height="103"></rect>
+        <rect class="tile brand-light" x="136" y="144" width="104" height="104"></rect>
+        <rect class="tile brand-dark" x="256" y="144" width="224" height="104"></rect>
+
+        <rect class="tile outline" x="16.5" y="264.5" width="103" height="103"></rect>
+        <rect class="tile outline" x="136.5" y="264.5" width="103" height="103"></rect>
+        <rect class="tile accent" x="256" y="264" width="104" height="104"></rect>
+        <rect class="tile brand" x="376" y="264" width="104" height="104"></rect>
+      </svg>
+      <div class="text">
+        <h1 class="name">XenSuite</h1>
+        <p class="tagline">
+          Flat, outlined surfaces on one brand blue. Surfaces are separated by a 1px border, not by shadow.
+        </p>
+      </div>
+    </div>
+  </body>
+</html>

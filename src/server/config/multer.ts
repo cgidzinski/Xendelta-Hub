@@ -18,6 +18,7 @@ import {
   MAX_XENKITCHEN_IMAGE_SIZE,
   MAX_XENNOTE_IMAGE_SIZE,
   MAX_XENROUTINE_IMAGE_SIZE,
+  MAX_XENFORMS_IMAGE_SIZE,
   ALLOWED_IMAGE_MIMES,
 } from "../constants";
 
@@ -121,4 +122,11 @@ export const uploadEmoji = multer({
     if ((CUSTOM_EMOJI_MIMES as readonly string[]).includes(file.mimetype)) cb(null, true);
     else cb(new AppError(400, "An emoji must be a PNG, GIF or WebP picture"));
   },
+});
+
+// Pictures in a form (the header and image blocks): images only, resized server-side before storage.
+export const uploadXenFormsImages = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: MAX_XENFORMS_IMAGE_SIZE },
+  fileFilter: (req, file, cb) => (file.mimetype === "image/webp" ? cb(null, true) : imageFileFilter(req, file, cb)),
 });

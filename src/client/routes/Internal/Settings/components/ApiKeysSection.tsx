@@ -22,6 +22,7 @@ import { APPS_REGISTRY } from "../../../../constants/apps";
 import ResponsiveDialog from "../../../../components/ui/ResponsiveDialog";
 import EmptyState from "../../../../components/ui/EmptyState";
 import { useConfirm } from "../../../../components/ui/ConfirmProvider";
+import { FONT_MONO } from "../../../../theme";
 
 const EXPIRY_OPTIONS = [
   { label: "Never", value: 0 },
@@ -122,7 +123,7 @@ export default function ApiKeysSection() {
             slotProps={{
               input: {
                 readOnly: true,
-                sx: { fontFamily: "monospace" },
+                sx: { fontFamily: FONT_MONO },
                 endAdornment: (
                   <InputAdornment position="end">
                     <Tooltip title="Copy">

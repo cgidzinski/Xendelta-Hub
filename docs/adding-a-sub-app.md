@@ -10,8 +10,8 @@ Use **XenKitchen** (`routes/xenkitchen.ts`, `Internal/XenKitchen/`) as the worke
 ## Order of work
 
 1. **Design first, as Artifacts (unless the user says to skip).** Before writing any code, mock the app's main screens
-   (the list, the detail, the create/edit form; phone width and desktop) as published Artifacts, using the hub's theme
-   tokens and shared components as the reference (`components/ui/DESIGN.md`), and share the links. Build from the design
+   (the list, the detail, the create/edit form; phone width and desktop) as published Artifacts, using the XenSuite design system
+   (`docs/design-system/`, published as the "XenSuite" design system) and the shared components (`components/ui/DESIGN.md`), and share the links. Build from the design
    the user agreed to. This has produced much better looking apps than designing in code. Skip it only when the user
    says so, and say in the PR that it was skipped.
 2. Build it with the sections below. The [checklist](#everything-a-new-app-touches) is the full list of places a new app

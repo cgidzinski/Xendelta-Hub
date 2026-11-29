@@ -19,6 +19,7 @@ import {
   prepareMarkdown,
   type MentionContext,
 } from "./markdownPrep";
+import { FONT_MONO } from "../../theme";
 
 // A chat message's Markdown: headings, bold, italic, strikethrough, code, quotes, lists, links, and ||spoilers||. It is
 // drawn as React elements, never as an HTML string, and raw HTML is dropped, so a message can't inject markup or script.
@@ -60,7 +61,7 @@ const sx: SxProps<Theme> = {
   "& code": {
     px: 0.5,
     borderRadius: 0.5,
-    fontFamily: "monospace",
+    fontFamily: FONT_MONO,
     fontSize: "0.9em",
     bgcolor: "color-mix(in srgb, currentColor 16%, transparent)",
   },

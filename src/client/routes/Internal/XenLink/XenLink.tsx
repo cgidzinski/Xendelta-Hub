@@ -37,7 +37,7 @@ import {
 import { SLUG_PATTERN } from "@shared/xenlink";
 import LinkList from "./components/LinkList";
 import { LINK_SORTS, filterLinks, sortLinks, type LinkSort } from "./linkView";
-import LinkQrCode from "./components/LinkQrCode";
+import LinkQrCode from "../../../components/ui/LinkQrCode";
 import LinkStatsChart from "./components/LinkStatsChart";
 import { format } from "date-fns";
 import { useSnackbar } from "notistack";

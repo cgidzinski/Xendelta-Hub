@@ -1,5 +1,6 @@
 import { alpha, type Theme } from "@mui/material/styles";
 import type { SxProps } from "@mui/material";
+import { FONT_MONO } from "../../../../theme";
 
 // How a page's text looks. Everything is drawn from theme tokens (no hex or rgba literals), so it follows light and dark.
 
@@ -44,7 +45,7 @@ export const editorSx = ((theme: Theme) => {
     },
     "& .ProseMirror hr": { border: 0, borderTop: `1px solid ${theme.palette.divider}`, margin: theme.spacing(2, 0) },
     "& .ProseMirror code": {
-      fontFamily: "ui-monospace, SFMono-Regular, Menlo, Consolas, monospace",
+      fontFamily: FONT_MONO,
       fontSize: "0.9em",
       padding: "0.1em 0.35em",
       borderRadius: 4,

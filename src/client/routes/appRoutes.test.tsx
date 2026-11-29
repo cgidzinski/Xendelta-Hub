@@ -11,6 +11,7 @@ import { xenkitchenRoutes } from "./Internal/XenKitchen/routes";
 import { xenbudgetRoutes } from "./Internal/XenBudget/routes";
 import { xenstartRoutes } from "./Internal/XenStart/routes";
 import { xennoteRoutes } from "./Internal/XenNote/routes";
+import { xenformsRoutes } from "./Internal/XenForms/routes";
 
 // Every app in the registry (nav bar, home screen, pinning) must have routes, and the route
 // groups must be the ones main.tsx mounts. Adding an app: add its registry entry, a routes.tsx,
@@ -25,6 +26,7 @@ const ROUTES: Record<string, ReactNode> = {
   xenbudget: xenbudgetRoutes,
   xennote: xennoteRoutes,
   xenstart: xenstartRoutes,
+  xenforms: xenformsRoutes,
 };
 
 // Top-level paths only: nested routes are relative to their parent.

@@ -18,6 +18,17 @@ export const RADIUS = { sm: 1, md: 1.5, lg: 2, xl: 2.5, pill: 999 } as const;
 /** Page widths. `lg` is the default; `md` suits single-column forms, settings and detail pages. */
 export const PAGE_MAX_WIDTH = { default: "lg", narrow: "md", wide: "xl" } as const;
 
+/**
+ * The app's typeface. Roboto ships with the app (@fontsource-variable/roboto, loaded in AppThemeProvider) so it is
+ * the same on every device; before that, MUI asked for a Roboto that most systems don't have and people got
+ * Helvetica or Arial. The variable font also has the 600 weight the headings use, which static Roboto lacks.
+ */
+export const FONT_SANS = '"Roboto Variable", "Roboto", "Helvetica", "Arial", sans-serif';
+
+/** Code, keys, file contents. A bare `monospace` falls back to Courier on many systems; use this instead. */
+export const FONT_MONO =
+  'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", "Roboto Mono", "Courier New", monospace';
+
 /** Cyan used for the gem currency icon. */
 export const GEM_COLOR = "#26C6DA";
 
@@ -26,9 +37,21 @@ export const GEM_COLOR = "#26C6DA";
  * surfaces the deeper one, or the same hue fails contrast on one of the two grounds.
  */
 const BRAND = {
-  dark: { main: "#2196f3", light: "#42a5f5", dark: "#1976d2" },
+  // White on #2196f3 is 3.1:1, under the 4.5:1 a 14px button label needs; near-black is 6:1.
+  dark: { main: "#2196f3", light: "#42a5f5", dark: "#1976d2", contrastText: "rgba(0, 0, 0, 0.87)" },
   light: { main: "#1565c0", light: "#4285cd", dark: "#0d47a1" },
 } as const;
+
+/**
+ * Contrast fixes over MUI's defaults (pinned by theme/contrast.test.ts; values mirrored in
+ * docs/design-system/tokens.json):
+ * - light `text.disabled`: MUI's 0.38 black is 2.7:1. The app uses it for content (every SectionLabel,
+ *   EmptyState icons, timestamps), not only for disabled controls, so it has to pass 4.5:1.
+ * - light `info`: MUI's #0288d1 is 3.9:1 as text on white.
+ * - input outlines and switch tracks: MUI's are ~2:1; a control's edge needs 3:1.
+ */
+const INPUT_OUTLINE = { dark: "rgba(255, 255, 255, 0.4)", light: "rgba(0, 0, 0, 0.45)" } as const;
+const SWITCH_TRACK_OPACITY = { dark: 0.4, light: 0.5 } as const;
 
 /**
  * The External marketing/auth pages' "neon" gradient-text accent. Same problem as BRAND
@@ -74,10 +97,13 @@ export function createAppTheme(mode: ThemeMode): Theme {
             // MUI's default warning orange (#ed6c02) read as too bright/traffic-cone on
             // white; this amber clears 5:1 contrast instead of the default's ~3.9:1.
             warning: { main: "#b45309" },
+            info: { main: "#01579b" },
+            text: { primary: "rgba(0, 0, 0, 0.87)", secondary: "rgba(0, 0, 0, 0.6)", disabled: "rgba(0, 0, 0, 0.56)" },
           }),
     },
 
     typography: {
+      fontFamily: FONT_SANS,
       // Headings only. Body sizes stay at MUI's defaults: the app has a lot of dense
       // tabular content that is already tuned against them.
       h4: { fontWeight: 600, letterSpacing: "-0.01em" },
@@ -89,6 +115,10 @@ export function createAppTheme(mode: ThemeMode): Theme {
     },
 
     components: {
+      // Raw <code>/<pre> (markdown, file previews) use the code font instead of the browser's Courier default.
+      MuiCssBaseline: {
+        styleOverrides: { "code, kbd, pre, samp": { fontFamily: FONT_MONO } },
+      },
       // Cards are flat and outlined everywhere in this app. Making that the default is
       // what lets pages stop repeating the same three lines of sx.
       MuiCard: {
@@ -124,6 +154,13 @@ export function createAppTheme(mode: ThemeMode): Theme {
       // per form, not a defaults cleanup.
       MuiTooltip: {
         defaultProps: { arrow: true },
+      },
+      // Only the resting outline: MUI's hover, focus and error rules are more specific and still win.
+      MuiOutlinedInput: {
+        styleOverrides: { notchedOutline: { borderColor: INPUT_OUTLINE[mode] } },
+      },
+      MuiSwitch: {
+        styleOverrides: { track: { opacity: SWITCH_TRACK_OPACITY[mode] } },
       },
     },
   });
