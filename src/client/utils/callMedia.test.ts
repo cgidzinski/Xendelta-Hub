@@ -1,6 +1,16 @@
 import { describe, it, expect } from "vitest";
 import type { CallState } from "@shared/calls";
-import { callClock, canShareScreen, gridColumns, newTrackName, staleTracks, tracksToPull } from "./callMedia";
+import {
+  afterDeafen,
+  afterMute,
+  callClock,
+  canShareScreen,
+  gridColumns,
+  LISTENING,
+  newTrackName,
+  staleTracks,
+  tracksToPull,
+} from "./callMedia";
 
 const call = (participants: Array<{ userId: string; sessionId: string; tracks?: any }>): CallState => ({
   conversationId: "c",
@@ -13,6 +23,7 @@ const call = (participants: Array<{ userId: string; sessionId: string; tracks?: 
     sessionId: p.sessionId,
     tracks: p.tracks ?? {},
     muted: false,
+    deafened: false,
     cameraOn: false,
     screenOn: false,
     joinedAt: "2026-01-01T00:00:00Z",
@@ -66,5 +77,17 @@ describe("track names and screen share", () => {
   });
   it("screen share is a question for the browser", () => {
     expect(typeof canShareScreen()).toBe("boolean");
+  });
+});
+
+describe("mute and deafen", () => {
+  it("deafening mutes too, and undeafening leaves the microphone as it was", () => {
+    expect(afterDeafen(LISTENING)).toMatchObject({ muted: true, deafened: true });
+    expect(afterDeafen(afterDeafen(LISTENING))).toMatchObject({ muted: false, deafened: false });
+    const muted = afterMute(LISTENING);
+    expect(afterDeafen(afterDeafen(muted))).toMatchObject({ muted: true, deafened: false });
+  });
+  it("unmuting while deafened turns hearing back on", () => {
+    expect(afterMute(afterDeafen(afterMute(LISTENING)))).toMatchObject({ muted: false, deafened: false });
   });
 });

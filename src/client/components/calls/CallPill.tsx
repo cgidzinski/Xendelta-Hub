@@ -1,6 +1,8 @@
 import { Box, IconButton, Typography } from "@mui/material";
 import MicIcon from "@mui/icons-material/Mic";
 import MicOffIcon from "@mui/icons-material/MicOff";
+import HeadsetIcon from "@mui/icons-material/Headset";
+import HeadsetOffIcon from "@mui/icons-material/HeadsetOff";
 import CallEndIcon from "@mui/icons-material/CallEnd";
 import OpenInFullIcon from "@mui/icons-material/OpenInFull";
 import { useCall } from "../../contexts/CallContext";
@@ -38,6 +40,14 @@ export default function CallPill() {
       </Typography>
       <IconButton color="inherit" size="small" onClick={call.toggleMute} aria-label={call.muted ? "Unmute" : "Mute"}>
         {call.muted ? <MicOffIcon fontSize="small" /> : <MicIcon fontSize="small" />}
+      </IconButton>
+      <IconButton
+        color="inherit"
+        size="small"
+        onClick={call.toggleDeafen}
+        aria-label={call.deafened ? "Undeafen" : "Deafen"}
+      >
+        {call.deafened ? <HeadsetOffIcon fontSize="small" /> : <HeadsetIcon fontSize="small" />}
       </IconButton>
       <IconButton color="inherit" size="small" onClick={() => call.setExpanded(true)} aria-label="Open call">
         <OpenInFullIcon fontSize="small" />

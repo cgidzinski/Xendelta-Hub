@@ -9,7 +9,16 @@ import { useRealtime } from "../hooks/useRealtime";
 import { useLocalStorageState } from "../hooks/useLocalStorageState";
 import { callKeys } from "../hooks/calls/keys";
 import { CallSession } from "../utils/callSession";
-import { newTrackName, staleTracks, tracksToPull, type TrackKind } from "../utils/callMedia";
+import {
+  afterDeafen,
+  afterMute,
+  LISTENING,
+  newTrackName,
+  staleTracks,
+  tracksToPull,
+  type MyAudio,
+  type TrackKind,
+} from "../utils/callMedia";
 import { mediaErrorText, type MediaWanted } from "../utils/mediaErrors";
 
 export interface RemoteStreams {
@@ -34,6 +43,8 @@ interface CallContextType {
   local: { stream: MediaStream | null; screen: MediaStream | null };
   remote: Map<string, RemoteStreams>;
   muted: boolean;
+  /** I hear nothing from the call (and my microphone is off). */
+  deafened: boolean;
   cameraOn: boolean;
   screenOn: boolean;
   /** Someone is calling me. */
@@ -45,6 +56,7 @@ interface CallContextType {
   leave: (quiet?: boolean) => Promise<void>;
   decline: () => Promise<void>;
   toggleMute: () => void;
+  toggleDeafen: () => void;
   toggleCamera: () => Promise<void>;
   toggleScreen: () => Promise<void>;
   /** Use another microphone or camera (by device id) for the rest of the call. */
@@ -85,7 +97,10 @@ export function CallProvider({ children }: { children: ReactNode }) {
   const [active, setActive] = useState<CallContextType["active"]>(null);
   const [remote, setRemote] = useState<Map<string, RemoteStreams>>(new Map());
   const [local, setLocal] = useState<CallContextType["local"]>({ stream: null, screen: null });
-  const [muted, setMuted] = useState(false);
+  const [audio, setAudio] = useState<MyAudio>(LISTENING);
+  const { muted, deafened } = audio;
+  // The latest value, for steps that finish after a wait (switching a device, rejoining).
+  const audioRef = useRef(audio);
   const [cameraOn, setCameraOn] = useState(false);
   const [screenOn, setScreenOn] = useState(false);
   const [incoming, setIncoming] = useState<IncomingCall | null>(null);
@@ -127,7 +142,8 @@ export function CallProvider({ children }: { children: ReactNode }) {
     pulled.current = new Set();
     setRemote(new Map());
     setLocal({ stream: null, screen: null });
-    setMuted(false);
+    audioRef.current = LISTENING;
+    setAudio(LISTENING);
     setCameraOn(false);
     setScreenOn(false);
     setActive(null);
@@ -339,14 +355,14 @@ export function CallProvider({ children }: { children: ReactNode }) {
       return;
     }
     retries.current += 1;
-    const wasMuted = muted;
+    const was = audioRef.current;
     const video = cameraOn;
     const tries = retries.current;
     enqueueSnackbar("Reconnecting to the call…", { variant: "warning" });
     cleanup();
     void join(id, video).then(() => {
       retries.current = tries;
-      if (wasMuted) toggleMute();
+      applyAudio(was);
     });
   };
 
@@ -359,7 +375,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
         if (kind === "audio") {
           const next = await navigator.mediaDevices.getUserMedia({ audio: { deviceId: { exact: deviceId } } });
           const track = next.getAudioTracks()[0];
-          track.enabled = !muted;
+          track.enabled = !audioRef.current.muted;
           await s.replace("audio", track);
           mic.current?.getTracks().forEach((t) => t.stop());
           mic.current = next;
@@ -385,17 +401,24 @@ export function CallProvider({ children }: { children: ReactNode }) {
         });
       }
     },
-    [cameraOn, enqueueSnackbar, muted],
+    [cameraOn, enqueueSnackbar],
   );
 
-  const toggleMute = useCallback(() => {
-    const id = conversation.current;
-    const track = mic.current?.getAudioTracks()[0];
-    if (!id || !track) return;
-    track.enabled = !track.enabled;
-    setMuted(!track.enabled);
-    void say(id, { muted: !track.enabled });
-  }, [say]);
+  /** Set my microphone and hearing, and tell the others. */
+  const applyAudio = useCallback(
+    (next: MyAudio) => {
+      const id = conversation.current;
+      const track = mic.current?.getAudioTracks()[0];
+      if (!id || !track) return;
+      track.enabled = !next.muted;
+      audioRef.current = next;
+      setAudio(next);
+      void say(id, { muted: next.muted, deafened: next.deafened });
+    },
+    [say],
+  );
+  const toggleMute = useCallback(() => applyAudio(afterMute(audioRef.current)), [applyAudio]);
+  const toggleDeafen = useCallback(() => applyAudio(afterDeafen(audioRef.current)), [applyAudio]);
 
   const toggleCamera = useCallback(async () => {
     const id = conversation.current;
@@ -475,6 +498,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       local,
       remote,
       muted,
+      deafened,
       cameraOn,
       screenOn,
       incoming,
@@ -484,6 +508,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       leave,
       decline,
       toggleMute,
+      toggleDeafen,
       toggleCamera,
       toggleScreen,
       switchDevice,
@@ -496,6 +521,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       local,
       remote,
       muted,
+      deafened,
       cameraOn,
       screenOn,
       incoming,
@@ -504,6 +530,7 @@ export function CallProvider({ children }: { children: ReactNode }) {
       leave,
       decline,
       toggleMute,
+      toggleDeafen,
       toggleCamera,
       toggleScreen,
       switchDevice,

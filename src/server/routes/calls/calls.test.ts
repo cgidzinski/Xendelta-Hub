@@ -283,7 +283,7 @@ describe("media", () => {
     const res = await request(t.app)
       .put(`/api/calls/${chat}/state`)
       .set(as(a))
-      .send({ muted: true, cameraOn: true, screenOn: true });
+      .send({ muted: true, deafened: true, cameraOn: true, screenOn: true });
     expect(res.status).toBe(200);
     expect(res.body.data.call.participants.find((p: any) => p.userId === id(a))).toMatchObject({
       muted: true,

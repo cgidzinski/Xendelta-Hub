@@ -3,6 +3,8 @@ import { Box, Dialog, IconButton, Tooltip, Typography, useMediaQuery } from "@mu
 import { useTheme } from "@mui/material/styles";
 import MicIcon from "@mui/icons-material/Mic";
 import MicOffIcon from "@mui/icons-material/MicOff";
+import HeadsetIcon from "@mui/icons-material/Headset";
+import HeadsetOffIcon from "@mui/icons-material/HeadsetOff";
 import VideocamIcon from "@mui/icons-material/Videocam";
 import VideocamOffIcon from "@mui/icons-material/VideocamOff";
 import ScreenShareIcon from "@mui/icons-material/ScreenShare";
@@ -35,7 +37,7 @@ export default function CallScreen() {
   const { user } = useAuth();
   const { profile } = useUserProfile();
   const call = useCall();
-  const { active, remote, local, muted, cameraOn, screenOn } = call;
+  const { active, remote, local, muted, deafened, cameraOn, screenOn } = call;
   const chat = useChatCall(active?.conversationId);
   const elapsed = useElapsed(active?.call?.startedAt);
   const people = useMemo(() => new Map(chat.people.map((p) => [p._id, p])), [chat.people]);
@@ -59,6 +61,7 @@ export default function CallScreen() {
       cosmetics={profile?.cosmetics}
       stream={cameraOn ? local.stream : null}
       muted={muted}
+      deafened={deafened}
       speaking={speaking.has(user.id) && !muted}
     />,
     ...others.map((p) => (
@@ -69,6 +72,7 @@ export default function CallScreen() {
         cosmetics={people.get(p.userId)?.cosmetics}
         stream={p.cameraOn ? remote.get(p.userId)?.video : null}
         muted={p.muted}
+        deafened={p.deafened}
         speaking={speaking.has(p.userId)}
       />
     )),
@@ -160,6 +164,12 @@ export default function CallScreen() {
           }}
         >
           {control(muted ? "Unmute" : "Mute", call.toggleMute, muted ? <MicOffIcon /> : <MicIcon />, muted)}
+          {control(
+            deafened ? "Undeafen" : "Deafen",
+            call.toggleDeafen,
+            deafened ? <HeadsetOffIcon /> : <HeadsetIcon />,
+            deafened,
+          )}
           {control(
             cameraOn ? "Turn camera off" : "Turn camera on",
             () => void call.toggleCamera(),

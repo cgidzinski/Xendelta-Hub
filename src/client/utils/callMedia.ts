@@ -68,3 +68,20 @@ export const canChooseSpeaker = () =>
 
 /** Whether this browser can share its screen (not iOS, and few phones). */
 export const canShareScreen = () => typeof navigator !== "undefined" && !!navigator.mediaDevices?.getDisplayMedia;
+
+/** My side of the sound in a call. `mutedBefore` is how the microphone was when I deafened, to put it back. */
+export interface MyAudio {
+  muted: boolean;
+  deafened: boolean;
+  mutedBefore: boolean;
+}
+
+export const LISTENING: MyAudio = { muted: false, deafened: false, mutedBefore: false };
+
+/** The mute button. Unmuting while deafened turns hearing back on too: nobody talks without being able to hear. */
+export const afterMute = (a: MyAudio): MyAudio =>
+  a.deafened ? { ...a, muted: false, deafened: false } : { ...a, muted: !a.muted };
+
+/** The deafen button. Deafening mutes as well; undoing it leaves the microphone as it was before. */
+export const afterDeafen = (a: MyAudio): MyAudio =>
+  a.deafened ? { ...a, muted: a.mutedBefore, deafened: false } : { muted: true, deafened: true, mutedBefore: a.muted };
