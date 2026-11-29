@@ -20,6 +20,7 @@ import {
 import { useTypingUsers } from "../../../../hooks/chat/useTyping";
 import { useChatAttachments } from "../../../../hooks/chat/useChatAttachments";
 import { useSlowmodeWait } from "../../../../hooks/chat/useSlowmodeWait";
+import { useSaveMessage, useSavedSeqs } from "../../../../hooks/chat/useSavedMessages";
 import { chronological, peopleInHistory, type LocalMessage } from "../../../../utils/chatCache";
 import { firstUnreadSeq, jumpTarget, messageLink, unreadDivider } from "../../../../utils/chatJump";
 import EmptyState from "../../../../components/ui/EmptyState";
@@ -52,6 +53,8 @@ interface ChatPaneProps {
   canModerate?: boolean;
   /** False where the viewer can read but not post (a read-only channel). */
   canPost?: boolean;
+  /** What to say in place of the composer when `canPost` is false. */
+  readOnlyNote?: ReactNode;
   /** A sender's role label and colour, for a channel. */
   senderMeta?: (userId: string | null) => { color: string; role: string } | undefined;
   /** May this person pin and unpin here? (A community says so with the pin permission; a chat lets any member.) */
@@ -83,6 +86,7 @@ export default function ChatPane({
   layout,
   canModerate,
   canPost = true,
+  readOnlyNote,
   senderMeta,
   canPin = true,
   threads = true,
@@ -105,6 +109,8 @@ export default function ChatPane({
   const send = useSendMessage(conversationId);
   const discard = useDiscardLocalMessage(conversationId);
   const typingNames = useTypingUsers(conversationId);
+  const savedSeqs = useSavedSeqs(conversationId);
+  const saveMessage = useSaveMessage();
 
   const [replyTo, setReplyTo] = useState<LocalMessage | undefined>();
   const [editing, setEditing] = useState<LocalMessage | undefined>();
@@ -265,6 +271,18 @@ export default function ChatPane({
     // Absent where there are no threads (a DM or group chat), which is what removes the reply-in-thread action.
     onOpenThread: threads ? (m: LocalMessage) => setOpenThread(m.seq) : undefined,
     onForward: (m: LocalMessage) => setForwarding(m),
+    isSaved: (m: LocalMessage) => savedSeqs.has(m.seq),
+    onSave: (m: LocalMessage, on: boolean) =>
+      saveMessage.mutate(
+        { conversationId, seq: m.seq, on },
+        {
+          onSuccess: () =>
+            enqueueSnackbar(on ? "Saved. Find it in Saved messages." : "Removed from saved messages", {
+              variant: "success",
+            }),
+          onError: (e) => fail(e, on ? "Couldn't save the message" : "Couldn't remove it from saved messages"),
+        },
+      ),
     onMarkUnread: (m: LocalMessage) => {
       keepUnread.current = true;
       markUnread.mutate(
@@ -482,9 +500,11 @@ export default function ChatPane({
           />
         ) : (
           <Box sx={{ flexShrink: 0, px: 2.5, py: 2, borderTop: 1, borderColor: "divider" }}>
-            <Typography variant="body2" color="text.secondary">
-              You can read this channel but not post in it.
-            </Typography>
+            {readOnlyNote ?? (
+              <Typography variant="body2" color="text.secondary">
+                You can read this channel but not post in it.
+              </Typography>
+            )}
           </Box>
         )}
 

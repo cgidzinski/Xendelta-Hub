@@ -116,3 +116,13 @@ export function canGrantPermissions(community: CommunityLike, actor: string, per
   const mine = communityPermissions(community, actor);
   return permissions.every((p) => (mine as ReadonlySet<string>).has(p));
 }
+
+/**
+ * May `actor` set the nickname `target` goes by? Anyone may set their own; changing someone else's needs manage
+ * nicknames and a rank above theirs (so nobody renames the owner, or someone at their own level).
+ */
+export function canSetNickname(community: CommunityLike, actor: string, target: string): boolean {
+  if (!memberOf(community, actor) || !memberOf(community, target)) return false;
+  if (actor === target) return true;
+  return hasPermission(community, actor, "manageNicknames") && rankOf(community, target) < rankOf(community, actor);
+}

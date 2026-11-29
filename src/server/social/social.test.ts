@@ -61,9 +61,14 @@ describe("knownPeopleOf and sharedSpacesBetween", () => {
 });
 
 describe("policy", () => {
-  it("is open: anyone may message or add anyone", () => {
-    expect(can("a", "b", "message")).toBe(true);
-    expect(can("a", "b", "addToSpace")).toBe(true);
+  it("is open unless one of the two blocked the other, either way round", async () => {
+    const [a, b] = [await createUser(), await createUser()];
+    expect(await can(id(a), id(b), "message")).toBe(true);
+    expect(await can(id(a), id(b), "addToSpace")).toBe(true);
+    const { User } = await import("../models/user.js");
+    await User.updateOne({ _id: id(b) }, { $push: { blockedUserIds: id(a) } });
+    expect(await can(id(a), id(b), "message")).toBe(false);
+    expect(await can(id(b), id(a), "addToSpace")).toBe(false);
   });
 
   it("knows every app with members, each with an indexed member path", () => {

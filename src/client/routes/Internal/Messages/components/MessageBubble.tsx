@@ -2,6 +2,7 @@ import { useMemo, useState } from "react";
 import UserAvatar from "../../../../components/user/UserAvatar";
 import { Box, Button, IconButton, Link, Menu, MenuItem, Tooltip, Typography } from "@mui/material";
 import MoreHorizIcon from "@mui/icons-material/MoreHoriz";
+import BlockIcon from "@mui/icons-material/Block";
 import ReplyIcon from "@mui/icons-material/Reply";
 import PushPinIcon from "@mui/icons-material/PushPin";
 import PushPinOutlinedIcon from "@mui/icons-material/PushPinOutlined";
@@ -9,6 +10,8 @@ import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import LinkIcon from "@mui/icons-material/Link";
 import MarkChatUnreadOutlinedIcon from "@mui/icons-material/MarkChatUnreadOutlined";
 import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
+import BookmarkBorderIcon from "@mui/icons-material/BookmarkBorder";
+import BookmarkRemoveOutlinedIcon from "@mui/icons-material/BookmarkRemoveOutlined";
 import VoiceMessage from "../../../../components/chat/VoiceMessage";
 import PollCard from "../../../../components/chat/PollCard";
 import { isPollClosed } from "@shared/chat";
@@ -34,6 +37,7 @@ import { alpha, type Theme } from "@mui/material/styles";
 import { roleTextColor } from "../../Communities/communityUi";
 import { clock, listTime, nameFor, reactedBy, type PeopleLookup } from "../chatUi";
 import { isEmojiOnly } from "../../../../components/emoji/emojiTextHelpers";
+import { useBlockedIds } from "../../../../hooks/people/useBlocks";
 
 function AttachmentCard({
   attachment,
@@ -117,6 +121,9 @@ export interface MessageBubbleProps {
   onForward: (m: LocalMessage) => void;
   /** Count this message and the ones after it as unread again. Absent inside a thread. */
   onMarkUnread?: (m: LocalMessage) => void;
+  /** Add it to my saved messages, or take it off. Absent inside a thread. */
+  onSave?: (m: LocalMessage, on: boolean) => void;
+  isSaved?: (m: LocalMessage) => boolean;
   onRetry: (m: LocalMessage) => void;
   onDiscard: (m: LocalMessage) => void;
   onOpenAttachment: (m: LocalMessage, a: ChatAttachment) => void;
@@ -128,7 +135,42 @@ export interface MessageBubbleProps {
 const NO_EMOJI: CustomEmoji[] = [];
 const NO_EMOJI_BY_ID = new Map<string, CustomEmoji>();
 
+/**
+ * A message from someone I blocked is folded into one line until I ask to see it (just this once: it folds again when
+ * the chat is opened again).
+ */
 export default function MessageBubble(props: MessageBubbleProps) {
+  const blocked = useBlockedIds().has(props.message.from ?? "");
+  const [shown, setShown] = useState(false);
+  const m = props.message;
+  if (blocked && !shown && !m.deletedAt && m.from !== props.meId) {
+    return (
+      <Box
+        className="chat-message"
+        sx={{
+          display: "flex",
+          alignItems: "center",
+          gap: 0.75,
+          pl: props.layout === "flat" ? 6 : 4.5,
+          py: 0.25,
+          color: "text.secondary",
+        }}
+      >
+        <BlockIcon sx={{ fontSize: 14 }} aria-hidden />
+        <Typography variant="caption" sx={{ fontStyle: "italic" }}>
+          Blocked message
+        </Typography>
+        <Typography variant="caption">·</Typography>
+        <Link component="button" type="button" variant="caption" onClick={() => setShown(true)}>
+          Show
+        </Link>
+      </Box>
+    );
+  }
+  return <MessageContent {...props} />;
+}
+
+function MessageContent(props: MessageBubbleProps) {
   const {
     message: m,
     meId,
@@ -368,6 +410,24 @@ export default function MessageBubble(props: MessageBubbleProps) {
             }}
           >
             <MarkChatUnreadOutlinedIcon fontSize="small" sx={{ mr: 1.5 }} /> Mark unread
+          </MenuItem>
+        )}
+        {props.onSave && stored && !deleted && !m.threadRoot && (m.kind === "text" || isPoll) && (
+          <MenuItem
+            onClick={() => {
+              props.onSave!(m, !props.isSaved?.(m));
+              close();
+            }}
+          >
+            {props.isSaved?.(m) ? (
+              <>
+                <BookmarkRemoveOutlinedIcon fontSize="small" sx={{ mr: 1.5 }} /> Remove from saved
+              </>
+            ) : (
+              <>
+                <BookmarkBorderIcon fontSize="small" sx={{ mr: 1.5 }} /> Save message
+              </>
+            )}
           </MenuItem>
         )}
         <MenuItem

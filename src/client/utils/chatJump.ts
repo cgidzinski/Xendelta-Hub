@@ -12,6 +12,10 @@ export function jumpTarget(search: string): number | null {
 /** A link that opens this chat at one message. */
 export const messageLink = (origin: string, pathname: string, seq: number) => `${origin}${pathname}?seq=${seq}`;
 
+/** Where in the app a message is, opened at it: a channel of a community, or a DM or group chat. */
+export const messagePath = (communityId: string | null, conversationId: string, seq: number) =>
+  `${communityId ? `/internal/communities/${communityId}/${conversationId}` : `/internal/messages/${conversationId}`}?seq=${seq}`;
+
 /** The first message the person hasn't read, or null if they have read everything. */
 export const firstUnreadSeq = (lastReadSeq: number, unread: number): number | null =>
   unread > 0 ? lastReadSeq + 1 : null;

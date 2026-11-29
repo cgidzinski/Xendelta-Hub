@@ -1,4 +1,4 @@
-import type { ChatConversation } from "@shared/chat";
+import type { ChatConversation, ChatPerson } from "@shared/chat";
 import type { Community, CommunityChannel, CommunityPermission } from "@shared/communities";
 
 /**
@@ -17,7 +17,7 @@ export function channelConversation(community: Community, channel: CommunityChan
       joinedAt: m.joinedAt,
       lastReadSeq: m.user_id === meId ? readUpTo : 0,
     })),
-    people: community.people,
+    people: peopleAsKnownHere(community),
     seq: channel.seq,
     lastMessage: channel.lastMessage ?? null,
     unread: channel.unread,
@@ -25,6 +25,21 @@ export function channelConversation(community: Community, channel: CommunityChan
     mutedUntil: channel.mutedUntil,
     createdAt: channel.createdAt,
   };
+}
+
+/** The nickname someone goes by in this community, or undefined when they use their own name. */
+export const nicknameIn = (community: Pick<Community, "members">, userId: string | null | undefined) =>
+  userId ? community.members.find((m) => m.user_id === userId)?.nickname || undefined : undefined;
+
+/**
+ * The community's people with each one's name as they go by here, so messages, reactions, mentions and the composer's
+ * suggestions in its channels show nicknames without knowing about them.
+ */
+export function peopleAsKnownHere(community: Pick<Community, "members" | "people">): ChatPerson[] {
+  return community.people.map((p) => {
+    const nickname = nicknameIn(community, p._id);
+    return nickname ? { ...p, username: nickname } : p;
+  });
 }
 
 /** Whether the viewer holds a permission in the community (the owner holds them all). */

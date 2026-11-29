@@ -2,7 +2,7 @@ import type { Application, Request, Response } from "express";
 import { Message } from "../../models/message";
 import { authenticateToken } from "../../middleware/auth";
 import { resolveChatAccess } from "../../chat/access";
-import { canPostChat } from "../../chat/policy";
+import { blockedInDirectChat, canPostChat } from "../../chat/policy";
 import { claimSlowmodeTurn } from "../../chat/slowmode";
 import { appendMessage, loadChatContext, publishMessage } from "../../chat/service";
 import { AppError, callerId, loadCaller } from "../../utils/http";
@@ -30,7 +30,7 @@ export function registerForwardRoutes(app: Application) {
       const skipped: string[] = [];
       for (const target of toConversationIds) {
         const context = await resolveChatAccess(target, me);
-        if (!context || !canPostChat(context.access, me)) {
+        if (!context || !canPostChat(context.access, me) || (await blockedInDirectChat(context.chat, me))) {
           skipped.push(target);
           continue;
         }

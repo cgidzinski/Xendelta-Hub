@@ -140,7 +140,7 @@ module.exports = function (app: any) {
   app.post("/api/xensplit/groups", validate(createXenSplitSchema), async (req: Request, res: Response) => {
     const userId = callerId(req);
     const { name, memberIds, default_currency, secondary_currencies } = req.body;
-    if (addRefused(res, userId, memberIds ?? [])) return;
+    if (await addRefused(res, userId, memberIds ?? [])) return;
 
     const members: string[] = [userId];
     if (memberIds && memberIds.length > 0) {
@@ -395,7 +395,7 @@ module.exports = function (app: any) {
       const userId = callerId(req);
       const { groupId } = req.params;
       const { memberIds } = req.body;
-      if (addRefused(res, userId, memberIds)) return;
+      if (await addRefused(res, userId, memberIds)) return;
 
       const group = await XenSplit.findById(groupId);
       if (!group) {

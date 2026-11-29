@@ -52,6 +52,8 @@ interface MessageListProps {
     onClosePoll: (m: LocalMessage) => void;
     onForward: (m: LocalMessage) => void;
     onMarkUnread?: (m: LocalMessage) => void;
+    onSave?: (m: LocalMessage, on: boolean) => void;
+    isSaved?: (m: LocalMessage) => boolean;
     onRetry: (m: LocalMessage) => void;
     onDiscard: (m: LocalMessage) => void;
     onOpenAttachment: (m: LocalMessage, a: ChatAttachment) => void;

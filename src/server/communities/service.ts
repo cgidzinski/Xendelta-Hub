@@ -39,6 +39,7 @@ export function serializeCommunity(
       role: m.role === "owner" ? "owner" : "member",
       roleIds: [...(m.roleIds ?? [])],
       joinedAt: iso(m.joinedAt),
+      ...(m.nickname ? { nickname: m.nickname } : {}),
     })),
     people: community.members.map((m) => people.get(m.user_id)).filter((p): p is ChatPerson => !!p),
     roles: [...community.roles]

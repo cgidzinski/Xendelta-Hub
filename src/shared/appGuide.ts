@@ -56,6 +56,7 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       "Hear a short sound when someone joins or leaves your call, or switch it off.",
       "Turn your microphone or the whole call up or down, and test your microphone with a bar that moves as you talk.",
       "Share your screen with its sound, so everyone hears the video or game you are showing (in Chrome or Edge on a computer).",
+      "Block someone so neither of you can message or invite the other, with their messages folded away in chats you share. Unblock them from Settings.",
       "Mute a chat or channel for 15 minutes, an hour, eight hours, a day, or until you unmute it.",
       "Mark a message as unread to come back to it, or mark every channel in a community as read at once.",
       "Slow a busy channel down with a wait between each person's messages.",
@@ -67,6 +68,7 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       "Reply in a thread under a channel message to keep a side conversation out of the main chat, and follow a thread to hear about its replies.",
       "See who is online, idle or busy, and set your own status, with a line that can clear itself.",
       "Jump to your first unread message, to the message a reply quotes, or to a message someone shared a link to.",
+      "Save a message to your own saved list and jump back to it in its chat later.",
       "Copy a link to any message so others can open the chat right at it.",
       "Search your messages by words, sender, files, links or date, in one chat, one community or everywhere.",
       "Pin an important message in a channel so everyone can find it again from the pin button at the top.",
@@ -77,6 +79,7 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       "Add your own emoji to a community or a group chat, and use them in messages and reactions.",
       "Make a community for a group, with its own channels, roles and people, and invite hub users to join.",
       "Make a channel private or read-only, and give people roles with the permissions you choose.",
+      "Go by a different name in each community, shown on your messages, in the member list and when people mention you. People you trust can change the names others use there.",
       "Find the people you share groups, books and notebooks with, and message them.",
       "Get notifications on your phone or computer, and by email for the apps you choose.",
       "Choose for each app whether its notifications reach you in the app or by push, and turn on email for the apps you want it from.",
@@ -130,6 +133,18 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       {
         text: "Try Reply in thread in a channel message's menu to keep a side conversation tidy. The threads button lists them all.",
         link: "/internal/messages",
+      },
+      {
+        text: "Try pressing a name in a community's member list to block that person. Settings, Privacy lists everyone you blocked.",
+        link: "/internal/settings/privacy",
+      },
+      {
+        text: "Try pressing your own name in a community's member list to pick the name you go by there.",
+        link: "/internal/communities",
+      },
+      {
+        text: "Try Save message in a message's menu to keep it for later. The bookmark button above your chats opens everything you saved.",
+        link: "/internal/saved-messages",
       },
       {
         text: "Try Do not disturb in your status (in the side menu) to silence push notifications while you focus.",

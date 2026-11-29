@@ -1,5 +1,21 @@
 import { useEffect, useState } from "react";
-import { Box, Button, Divider, Drawer, IconButton, Tooltip, Typography, useMediaQuery } from "@mui/material";
+import {
+  Box,
+  Button,
+  Divider,
+  Drawer,
+  IconButton,
+  Menu,
+  MenuItem,
+  Tooltip,
+  Typography,
+  useMediaQuery,
+} from "@mui/material";
+import { useNavigate } from "react-router-dom";
+import MoreVertIcon from "@mui/icons-material/MoreVert";
+import BlockIcon from "@mui/icons-material/Block";
+import PersonOutlineIcon from "@mui/icons-material/PersonOutline";
+import { useToggleBlock } from "../../../hooks/people/useBlocks";
 import { useTheme } from "@mui/material/styles";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
@@ -29,6 +45,9 @@ export default function Thread({ conversationId, onBack }: ThreadProps) {
   const conversationQuery = useConversation(conversationId);
   const [detailsOpen, setDetailsOpen] = useState(false);
   const [addOpen, setAddOpen] = useState(false);
+  const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
+  const blocking = useToggleBlock();
+  const navigate = useNavigate();
   const conversation = conversationQuery.data;
 
   // Switching chats closes the details.
@@ -64,6 +83,9 @@ export default function Thread({ conversationId, onBack }: ThreadProps) {
 
   const title = chatTitle(conversation, user.id);
   const others = conversation.people.filter((p) => p._id !== user.id);
+  // A chat with one other person can be blocked from its header, and is read-only while they are.
+  const partner = conversation.members.length === 2 ? others[0] : undefined;
+  const partnerBlocked = !!partner && blocking.isBlocked(partner._id);
   const subtitleFor = (typingNames: string[]) =>
     typingNames.length > 0
       ? `${typingNames.join(", ")} typing…`
@@ -129,6 +151,37 @@ export default function Thread({ conversationId, onBack }: ThreadProps) {
             <InfoOutlinedIcon />
           </IconButton>
         </Tooltip>
+        {partner && (
+          <>
+            <IconButton
+              onClick={(e) => setMoreAnchor(e.currentTarget)}
+              aria-label={`More for ${partner.username}`}
+              aria-haspopup="menu"
+            >
+              <MoreVertIcon />
+            </IconButton>
+            <Menu anchorEl={moreAnchor} open={!!moreAnchor} onClose={() => setMoreAnchor(null)}>
+              <MenuItem
+                onClick={() => {
+                  setMoreAnchor(null);
+                  navigate(`/internal/people/${partner._id}`);
+                }}
+              >
+                <PersonOutlineIcon fontSize="small" sx={{ mr: 1.5 }} /> View profile
+              </MenuItem>
+              <MenuItem
+                sx={partnerBlocked ? undefined : { color: "error.main" }}
+                onClick={() => {
+                  setMoreAnchor(null);
+                  void blocking.toggle(partner);
+                }}
+              >
+                <BlockIcon fontSize="small" sx={{ mr: 1.5 }} /> {partnerBlocked ? "Unblock" : "Block"}{" "}
+                {partner.username}
+              </MenuItem>
+            </Menu>
+          </>
+        )}
       </Box>
     );
   };
@@ -145,6 +198,19 @@ export default function Thread({ conversationId, onBack }: ThreadProps) {
         threads={false}
         pinning={false}
         canPingAll={conversation.members.length > 2}
+        canPost={!partnerBlocked}
+        readOnlyNote={
+          partner && (
+            <Box sx={{ display: "flex", alignItems: "center", gap: 1.5, flexWrap: "wrap" }}>
+              <Typography variant="body2" color="text.secondary" sx={{ flex: 1 }}>
+                You blocked {partner.username}. Unblock them to send a message.
+              </Typography>
+              <Button size="small" variant="outlined" onClick={() => void blocking.toggle(partner, true)}>
+                Unblock
+              </Button>
+            </Box>
+          )
+        }
         emojiScope={{ type: "chat", id: conversationId }}
         emptyDescription={`Say hello to ${title}.`}
       />

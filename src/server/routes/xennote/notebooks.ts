@@ -96,7 +96,7 @@ export function registerNotebookRoutes(app: any) {
     async (req: Request, res: Response) => {
       const book = await loadNotebook(req, req.params.id as string, "manage");
       const { userIds, role } = req.body as { userIds: string[]; role: "editor" | "viewer" };
-      if (addRefused(res, callerId(req), userIds)) return;
+      if (await addRefused(res, callerId(req), userIds)) return;
       const existing = new Set(book.members.map((m) => m.user_id));
       const users = await User.find({ _id: { $in: userIds } }, "_id").lean();
       const added = users.map((u) => String(u._id)).filter((id) => !existing.has(id));

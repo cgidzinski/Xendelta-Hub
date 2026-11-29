@@ -21,6 +21,8 @@ export interface SharedSpace {
 export interface Profile {
   user: PublicUser & { joinedAt: string };
   isSelf: boolean;
+  /** Whether I blocked them. */
+  blocked: boolean;
   sharedSpaces: SharedSpace[];
 }
 

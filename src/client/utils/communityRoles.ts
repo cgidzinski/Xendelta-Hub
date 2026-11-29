@@ -22,6 +22,16 @@ export function canManageRoleClient(
   return community.permissions.includes("manageRoles") && !role.everyone && role.position < rankOf(community, viewerId);
 }
 
+/** May the viewer set the nickname this person goes by? Their own always; someone else's with the permission, below them. */
+export function canSetNicknameClient(
+  community: Pick<Community, "members" | "roles" | "permissions">,
+  viewerId: string,
+  targetId: string,
+): boolean {
+  if (viewerId === targetId) return true;
+  return community.permissions.includes("manageNicknames") && rankOf(community, targetId) < rankOf(community, viewerId);
+}
+
 /** May the viewer give this permission to a role? Only ones they hold themselves. */
 export const canGrantClient = (community: Pick<Community, "permissions">, permission: CommunityPermission) =>
   community.permissions.includes(permission);

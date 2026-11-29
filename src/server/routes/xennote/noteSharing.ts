@@ -56,7 +56,7 @@ export function registerNoteSharingRoutes(app: any) {
       const uid = callerId(req);
       const { note } = await loadNote(req, req.params.id as string, "manage");
       const { userIds, role } = req.body as { userIds: string[]; role: "editor" | "viewer" };
-      if (addRefused(res, uid, userIds)) return;
+      if (await addRefused(res, uid, userIds)) return;
       const existing = new Set([note.owner_id, ...note.members.map((m) => m.user_id)]);
       const users = await User.find({ _id: { $in: userIds } }, "_id").lean();
       const added = users.map((u) => String(u._id)).filter((id) => !existing.has(id));

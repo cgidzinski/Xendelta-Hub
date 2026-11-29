@@ -10,10 +10,12 @@ import { realtime } from "../realtime";
 import { registerDriveSource } from "../utils/driveSources";
 import { sendPushToUser } from "../utils/pushUtils";
 import { ChannelState } from "../models/channelState";
+import { SavedMessage } from "../models/savedMessage";
 import { unreadChannelCount } from "../communities/channels";
 import { audienceOf, resolveChatAccess, type ChatContext } from "./access";
 import { canPostChat } from "./policy";
 import { mentionNames } from "./mentions";
+import { blockersOf } from "../social/policy";
 import { plainMessageText } from "@shared/messageText";
 import { deleteEmojiOf } from "../emoji/cleanup";
 import {
@@ -381,8 +383,11 @@ export async function publishMessage(context: ChatContext, message: MessageDocum
       : [],
   );
   const where = community ? `#${chat.name ?? "channel"} · ${community.name}` : chat.name ? chat.name : "a chat";
-  for (const userId of audience) {
-    if (userId === message.from || realtime.isOnline(userId)) continue;
+  // Someone who blocked the sender is never pushed about what they write.
+  const offline = audience.filter((userId) => userId !== message.from && !realtime.isOnline(userId));
+  const blockers = await blockersOf(message.from, offline);
+  for (const userId of offline) {
+    if (blockers.has(userId)) continue;
     const mentioned = named.has(userId);
     if (inThread && !followers.has(userId) && !mentioned && !message.mentionsEveryone) continue;
     if (silenced.has(userId) && !mentioned) continue;
@@ -444,6 +449,7 @@ registerDriveSource("chat", {
 export async function deleteChat(conversationId: unknown): Promise<void> {
   await deleteEmojiOf({ conversationId: String(conversationId) });
   await Message.deleteMany({ conversationId }).exec();
+  await SavedMessage.deleteMany({ conversationId: String(conversationId) }).exec();
   await Conversation.deleteOne({ _id: conversationId }).exec();
 }
 

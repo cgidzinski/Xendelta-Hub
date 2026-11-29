@@ -1,6 +1,14 @@
 import { describe, it, expect } from "vitest";
 import type { Community, CommunityChannel } from "@shared/communities";
-import { channelConversation, firstChannel, groupChannels, roleColorOf, unreadChannelCount } from "./communityChat";
+import {
+  channelConversation,
+  firstChannel,
+  groupChannels,
+  nicknameIn,
+  peopleAsKnownHere,
+  roleColorOf,
+  unreadChannelCount,
+} from "./communityChat";
 
 const person = (id: string) => ({ _id: id, username: id, avatar: "" });
 const community: Community = {
@@ -99,5 +107,25 @@ describe("channel lists", () => {
     expect(firstChannel(muted)!._id).toBe("1");
     expect(unreadChannelCount(list)).toBe(1);
     expect(unreadChannelCount(muted)).toBe(0);
+  });
+});
+
+describe("nicknames", () => {
+  const named: Community = {
+    ...community,
+    members: community.members.map((m) => (m.user_id === "s" ? { ...m, nickname: "Sunny" } : m)),
+  };
+
+  it("names people as they go by in the community, and leaves the rest alone", () => {
+    expect(nicknameIn(named, "s")).toBe("Sunny");
+    expect(nicknameIn(named, "j")).toBeUndefined();
+    expect(nicknameIn(named, null)).toBeUndefined();
+    expect(peopleAsKnownHere(named).map((p) => p.username)).toEqual(["a", "Sunny", "j"]);
+    expect(community.people[1].username).toBe("s");
+  });
+
+  it("shows the nicknames in a channel's messages and mentions", () => {
+    const c = channelConversation(named, channel({}), "j");
+    expect(c.people.find((p) => p._id === "s")?.username).toBe("Sunny");
   });
 });

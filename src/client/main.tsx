@@ -71,6 +71,7 @@ const PersonProfile = lazyPage(() => import("./routes/Internal/People/PersonProf
 const Settings = lazyPage(() => import("./routes/Internal/Settings/Settings"));
 const Chat = lazyPage(() => import("./routes/Internal/Chat/Chat"));
 const ChatHome = lazyPage(() => import("./routes/Internal/Chat/ChatHome"));
+const SavedMessages = lazyPage(() => import("./routes/Internal/Messages/SavedMessages"));
 const CommunitySettings = lazyPage(() => import("./routes/Internal/Communities/settings/CommunitySettings"));
 const About = lazyPage(() => import("./routes/Internal/About/About"));
 const WhatsNewRedirect = lazyPage<object>(() =>
@@ -223,6 +224,7 @@ const router = createBrowserRouter(
           <Route path="people/:userId" element={<PersonProfile />} />
           <Route path="chat" element={<ChatHome />} />
           <Route path="messages" element={<Chat />} />
+          <Route path="saved-messages" element={<SavedMessages />} />
           <Route path="messages/:conversationId" element={<Chat />} />
           <Route path="communities" element={<Chat />} />
           <Route path="communities/:communityId" element={<Chat />} />

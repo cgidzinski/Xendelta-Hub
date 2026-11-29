@@ -9,7 +9,13 @@ import { authenticateToken } from "../../middleware/auth";
 import { audienceOf, type ChatContext } from "../../chat/access";
 import { refreshEmbeds } from "../../chat/embeds";
 import { resolveMentions } from "../../chat/mentions";
-import { canDeleteChatMessage, canEditMessage, canManageChat, canPostChat } from "../../chat/policy";
+import {
+  blockedInDirectChat,
+  canDeleteChatMessage,
+  canEditMessage,
+  canManageChat,
+  canPostChat,
+} from "../../chat/policy";
 import {
   loadChatContext,
   loadPeople,
@@ -41,6 +47,7 @@ import { customIdOfReaction } from "@shared/emoji";
 import { plainMessageText } from "@shared/messageText";
 import { claimSlowmodeTurn } from "../../chat/slowmode";
 import { CustomEmojiModel } from "../../models/customEmoji";
+import { SavedMessage } from "../../models/savedMessage";
 
 export function registerMessageRoutes(app: Application) {
   // Search the messages the caller can read: words, a sender, a kind of message, a date range.
@@ -129,6 +136,7 @@ export function registerMessageRoutes(app: Application) {
       const context = await loadChatContext(req.params.conversationId as string, me);
       const { chat } = context;
       if (!canPostChat(context.access, me)) throw new AppError(403, "You can't post here");
+      if (await blockedInDirectChat(chat, me)) throw new AppError(403, "You can't message them");
       const { clientId, body, replyTo, threadRoot, attachmentIds, gif, voice } = sendChatMessageSchema.parse(req.body);
 
       // A retry of a send that already went through returns the stored message instead of sending it twice.
@@ -185,7 +193,9 @@ export function registerMessageRoutes(app: Application) {
       });
       // The first reply opens the thread: the sender and the author of the message follow it, and the message shows the count.
       if (threadRoot) await recordThreadReply(context, threadRoot, message, me);
-      await publishMessage(context, message, user.username ?? "Someone");
+      // In a community the notification uses the name they go by there.
+      const nickname = context.community?.members.find((m) => m.user_id === me)?.nickname;
+      await publishMessage(context, message, nickname || user.username || "Someone");
       // Previews of any links arrive a moment later, as an update; nobody waits for them.
       void refreshEmbeds(context, message._id);
       res.json({ status: true, message: "", data: { message: await serializeMessage(message) } });
@@ -380,8 +390,9 @@ export function registerMessageRoutes(app: Application) {
       message.set("attachments", []);
       message.set("reactions", []);
       await message.save();
-      // A deleted message takes its earlier versions with it.
+      // A deleted message takes its earlier versions with it, and leaves everyone's saved lists.
       await Message.updateOne({ _id: message._id }, { $unset: { edits: "" } }).exec();
+      await SavedMessage.deleteMany({ messageId: message._id }).exec();
       // A community channel's file is the community's cost: it goes with its last message (another message may use it).
       await removeUnusedChannelFiles(attachedFileIds);
       await refreshLastPreview(chat._id, message.seq, "This message was deleted");

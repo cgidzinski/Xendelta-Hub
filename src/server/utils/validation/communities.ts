@@ -11,6 +11,7 @@ import {
   COMMUNITY_CHANNEL_TOPIC_MAX,
   COMMUNITY_MAX_CHANNELS,
   COMMUNITY_NAME_MAX,
+  COMMUNITY_NICKNAME_MAX,
   SLOWMODE_OPTIONS,
 } from "../../../shared/communities";
 import { CALL_MAX_PARTICIPANTS, VOICE_BITRATE_OPTIONS } from "../../../shared/calls";
@@ -22,6 +23,13 @@ const communityName = z.string().trim().min(1, "Give the community a name").max(
 
 export const createCommunitySchema = z.object({ name: communityName });
 export const renameCommunitySchema = z.object({ name: communityName });
+/** The name someone goes by in the community. Empty clears it, so their own name shows again. */
+export const communityNicknameSchema = z.object({
+  nickname: z
+    .string()
+    .trim()
+    .max(COMMUNITY_NICKNAME_MAX, `A nickname can be at most ${COMMUNITY_NICKNAME_MAX} characters`),
+});
 /** Hand the community to another member. */
 export const communityOwnerSchema = z.object({ userId: objectIdSchema });
 

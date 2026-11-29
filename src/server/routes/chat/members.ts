@@ -38,7 +38,7 @@ export function registerMemberRoutes(app: Application) {
       for (const id of fresh) {
         const person = people.get(id);
         if (!person) throw new AppError(404, "Someone you picked doesn't exist");
-        if (!canMessage(me, id)) throw new AppError(403, `You can't add ${person.username}`);
+        if (!(await canMessage(me, id))) throw new AppError(403, `You can't add ${person.username}`);
       }
 
       for (const user_id of fresh) chat.members.push({ user_id, role: "member", joinedAt: new Date(), lastReadSeq: 0 });

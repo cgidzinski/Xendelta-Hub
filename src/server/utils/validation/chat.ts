@@ -43,6 +43,12 @@ export const chatReactionParamSchema = z.object({ conversationId: objectIdSchema
 export const chatMemberParamSchema = z.object({ conversationId: objectIdSchema, userId: objectIdSchema });
 export const chatAttachmentParamSchema = z.object({ conversationId: objectIdSchema, seq, fileId: objectIdSchema });
 
+/** A page of the caller's saved messages: newest saved first, `cursor` being the last one's `savedId` on the page before. */
+export const chatSavedQuerySchema = z.object({
+  cursor: objectIdSchema.optional(),
+  limit: z.coerce.number().int().min(1).max(50).optional(),
+});
+
 export const chatListQuerySchema = z.object({
   /** The `lastMessage.at` of the last conversation on the previous page. */
   cursor: z

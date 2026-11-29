@@ -501,7 +501,7 @@ module.exports = function (app: any) {
     validate(shareXenRoutineSchema),
     async (req: Request, res: Response) => {
       const routine = await loadRoutine(req, "edit");
-      if (addRefused(res, callerId(req), req.body.userIds)) return;
+      if (await addRefused(res, callerId(req), req.body.userIds)) return;
       const existing = new Set(routine.members.map((m: any) => m.user_id));
       const users = await User.find({ _id: { $in: req.body.userIds } }, "_id")
         .lean()

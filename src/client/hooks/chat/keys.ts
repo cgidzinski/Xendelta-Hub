@@ -17,4 +17,8 @@ export const chatKeys = {
   /** The earlier versions of one edited message. A new edit gets a new key. */
   history: (id: string, seq: number, editedAt: string) => [...chatKeys.all, "history", id, seq, editedAt] as const,
   unread: () => [...chatKeys.all, "unread"] as const,
+  /** My saved messages, across every chat. */
+  saved: () => [...chatKeys.all, "saved"] as const,
+  /** Which messages of one chat I saved. */
+  savedIn: (id: string) => [...chatKeys.all, "savedIn", id] as const,
 };
