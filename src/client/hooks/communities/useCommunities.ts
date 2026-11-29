@@ -3,6 +3,7 @@ import type { Community, CommunityChannel, MyCommunityInvite } from "@shared/com
 import { api } from "../../config/api";
 import { useAuth } from "../../contexts/AuthContext";
 import { communityKeys } from "./keys";
+import { userProfileKeys } from "../user/useUserProfile";
 
 // ---------- reading ----------
 
@@ -97,13 +98,15 @@ export function useCommunityActions() {
     onSuccess: () => queryClient.invalidateQueries({ queryKey: communityKeys.all }),
   });
 
-  const setChannelMuted = useMutation({
-    mutationFn: (input: { channelId: string; muted: boolean }) =>
-      api.patch<unknown>(`/api/chat/conversations/${input.channelId}/me`, { muted: input.muted }),
+  /** Mark every channel of a community as read. */
+  const markAllRead = useMutation({
+    mutationFn: (communityId: string) => api.post<unknown>(`/api/communities/${communityId}/read`),
     onSuccess: () => {
-      queryClient.invalidateQueries({ queryKey: communityKeys.allChannels() });
+      // The channel lists, the rail's dots and the unread badge all move.
+      queryClient.invalidateQueries({ queryKey: communityKeys.all });
+      queryClient.invalidateQueries({ queryKey: userProfileKeys.profile() });
     },
   });
 
-  return { createCommunity, createChannel, respondToInvite, leave, setChannelMuted };
+  return { createCommunity, createChannel, respondToInvite, leave, markAllRead };
 }

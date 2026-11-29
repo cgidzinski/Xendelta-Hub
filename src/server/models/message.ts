@@ -98,6 +98,12 @@ const messageSchema = new Schema({
   clientId: { type: String },
   createdAt: { type: Date, default: Date.now },
   editedAt: { type: Date },
+  // What it said before each edit, oldest first. Only loaded when someone asks for the history.
+  edits: {
+    type: [new Schema({ body: { type: String, default: "" }, at: { type: Date, required: true } }, { _id: false })],
+    default: undefined,
+    select: false,
+  },
   deletedAt: { type: Date },
   // A reply in a thread: the number of the message the thread hangs off. Replies are kept out of the chat's main history.
   threadRoot: { type: Number },

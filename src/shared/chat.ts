@@ -183,6 +183,8 @@ export interface ChatConversation {
   /** Messages the caller has not read. */
   unread: number;
   muted: boolean;
+  /** When a timed mute ends. Empty for one with no end (and when not muted). */
+  mutedUntil?: string | null;
   createdAt: string;
 }
 
@@ -196,4 +198,22 @@ export function chatTitle(conversation: Pick<ChatConversation, "name" | "people"
 /** The members of a chat, sorted and joined, so "the chat with exactly these people" can be found by one value. */
 export function rosterKeyOf(userIds: readonly string[]): string {
   return [...new Set(userIds)].sort().join(",");
+}
+
+/** How long a chat or channel can be muted for. Leaving the length out mutes it until it is unmuted. */
+export const CHAT_MUTE_OPTIONS = [
+  { minutes: 15, label: "For 15 minutes" },
+  { minutes: 60, label: "For 1 hour" },
+  { minutes: 8 * 60, label: "For 8 hours" },
+  { minutes: 24 * 60, label: "For 24 hours" },
+] as const;
+export const CHAT_MUTE_MAX_MINUTES = 7 * 24 * 60;
+
+/** The most earlier versions of a message that are kept; the oldest go first. */
+export const CHAT_MAX_EDIT_HISTORY = 50;
+
+/** An earlier version of an edited message: what it said, and when it started saying that. */
+export interface ChatMessageVersion {
+  body: string;
+  at: string;
 }

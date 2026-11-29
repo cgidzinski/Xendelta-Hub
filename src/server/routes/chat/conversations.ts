@@ -23,6 +23,7 @@ import {
   chatListQuerySchema,
   chatMeSchema,
   chatReadSchema,
+  chatUnreadSchema,
   createChatSchema,
   renameChatSchema,
 } from "../../utils/validation";
@@ -174,7 +175,8 @@ export function registerConversationRoutes(app: Application) {
     validate(chatMeSchema),
     async (req: Request, res: Response) => {
       const me = callerId(req);
-      const { muted, hidden } = chatMeSchema.parse(req.body);
+      const { muted, muteMinutes, hidden } = chatMeSchema.parse(req.body);
+      const mutedUntil = muteMinutes ? new Date(Date.now() + muteMinutes * 60_000) : FAR_FUTURE;
       const context = await loadChatContext(req.params.conversationId as string, me);
       const chat = context.chat;
 
@@ -183,7 +185,7 @@ export function registerConversationRoutes(app: Application) {
         if (muted !== undefined) {
           await ChannelState.updateOne(
             { userId: me, conversationId: chat._id },
-            muted ? { $set: { mutedUntil: FAR_FUTURE } } : { $unset: { mutedUntil: "" } },
+            muted ? { $set: { mutedUntil } } : { $unset: { mutedUntil: "" } },
             { upsert: true },
           ).exec();
         }
@@ -192,7 +194,7 @@ export function registerConversationRoutes(app: Application) {
 
       const set: Record<string, unknown> = {};
       const unset: Record<string, ""> = {};
-      if (muted === true) set["members.$[me].mutedUntil"] = FAR_FUTURE;
+      if (muted === true) set["members.$[me].mutedUntil"] = mutedUntil;
       if (muted === false) unset["members.$[me].mutedUntil"] = "";
       if (hidden === true) set["members.$[me].hiddenAt"] = new Date();
       if (hidden === false) unset["members.$[me].hiddenAt"] = "";
@@ -236,6 +238,41 @@ export function registerConversationRoutes(app: Application) {
       ).exec();
       realtime.toUsers(memberIdsOf(chat), "chat:read", { conversationId: String(chat._id), userId: me, seq: upTo });
       res.json({ status: true, message: "", data: { lastReadSeq: upTo } });
+    },
+  );
+
+  // "Show this one, and what came after it, as unread again." It moves my read position back, in this chat only.
+  app.post(
+    "/api/chat/conversations/:conversationId/unread",
+    authenticateToken,
+    validateParams(chatConversationParamSchema),
+    validate(chatUnreadSchema),
+    async (req: Request, res: Response) => {
+      const me = callerId(req);
+      const { seq } = chatUnreadSchema.parse(req.body);
+      const context = await loadChatContext(req.params.conversationId as string, me);
+      const chat = context.chat;
+      const lastReadSeq = Math.max(0, Math.min(seq, chat.seq ?? 0) - 1);
+      if (context.community) {
+        await ChannelState.updateOne(
+          { userId: me, conversationId: chat._id },
+          { $set: { lastReadSeq } },
+          { upsert: true },
+        ).exec();
+      } else {
+        await Conversation.updateOne(
+          { _id: chat._id },
+          { $set: { "members.$[me].lastReadSeq": lastReadSeq } },
+          { arrayFilters: [{ "me.user_id": me }] },
+        ).exec();
+      }
+      realtime.toUsers([me], "chat:read", {
+        conversationId: String(chat._id),
+        userId: me,
+        seq: lastReadSeq,
+        rewind: true,
+      });
+      res.json({ status: true, message: "", data: { lastReadSeq } });
     },
   );
 }

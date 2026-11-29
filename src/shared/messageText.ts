@@ -16,6 +16,7 @@ export function stripMarkdown(body: string): string {
       // [words](address) is its words; an image is its description.
       .replace(/!?\[([^\]]*)\]\([^)]*\)/g, "$1")
       .replace(/^\s{0,3}>\s?/gm, "")
+      .replace(/^\s{0,3}#{1,3}\s+/gm, "")
       .replace(/\*\*(.+?)\*\*/g, "$1")
       .replace(/(?<!\w)__(.+?)__(?!\w)/g, "$1")
       .replace(/\*(?=\S)(.+?)(?<=\S)\*/g, "$1")

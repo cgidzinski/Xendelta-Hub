@@ -8,6 +8,7 @@ import { Message } from "../models/message";
 import { Community, type CommunityDocument } from "../models/community";
 import { AppError } from "../utils/http";
 import { mentionCounts } from "../chat/mentionCounts";
+import { muteEnd } from "../chat/muteEnd";
 import { channelPermissions, hasPermission } from "./policy";
 import type { ChannelOverride, CommunityChannel, CommunityPermission } from "@shared/communities";
 
@@ -62,6 +63,8 @@ export function serializeChannel(
     unread: Math.max(0, seq - (state?.lastReadSeq ?? 0)),
     mentions,
     muted: isMutedNow(state),
+    slowmodeSeconds: channel.channel?.slowmodeSeconds ?? 0,
+    mutedUntil: muteEnd(state?.mutedUntil),
     overrides: channelOverrides(channel),
     permissions,
     createdAt: (channel.createdAt ?? new Date(0)).toISOString(),
@@ -190,4 +193,26 @@ export async function deleteChannelsOf(communityId: string): Promise<void> {
   await Message.deleteMany({ conversationId: { $in: ids } }).exec();
   await ChannelState.deleteMany({ conversationId: { $in: ids } }).exec();
   await Conversation.deleteMany({ _id: { $in: ids } }).exec();
+}
+
+/** Mark every channel the person can see as read to its newest message. Returns the channels that had something unread. */
+export async function markCommunityRead(
+  community: CommunityDocument,
+  userId: string,
+): Promise<Array<{ conversationId: string; seq: number }>> {
+  const unread = (await listChannels(community, userId))
+    .filter((c) => c.unread > 0)
+    .map((c) => ({ conversationId: c._id, seq: c.seq }));
+  if (unread.length > 0) {
+    await ChannelState.bulkWrite(
+      unread.map((c) => ({
+        updateOne: {
+          filter: { userId, conversationId: new Types.ObjectId(c.conversationId) },
+          update: { $max: { lastReadSeq: c.seq } },
+          upsert: true,
+        },
+      })),
+    );
+  }
+  return unread;
 }

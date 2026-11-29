@@ -14,5 +14,7 @@ export const chatKeys = {
   pins: (id: string) => [...chatKeys.all, "pins", id] as const,
   /** A message search: its words, filters and scope. */
   search: (params: Record<string, unknown>) => [...chatKeys.all, "search", params] as const,
+  /** The earlier versions of one edited message. A new edit gets a new key. */
+  history: (id: string, seq: number, editedAt: string) => [...chatKeys.all, "history", id, seq, editedAt] as const,
   unread: () => [...chatKeys.all, "unread"] as const,
 };

@@ -3,6 +3,7 @@ import { Message } from "../../models/message";
 import { authenticateToken } from "../../middleware/auth";
 import { resolveChatAccess } from "../../chat/access";
 import { canPostChat } from "../../chat/policy";
+import { claimSlowmodeTurn } from "../../chat/slowmode";
 import { appendMessage, loadChatContext, publishMessage } from "../../chat/service";
 import { AppError, callerId, loadCaller } from "../../utils/http";
 import { validate, validateParams, chatMessageParamSchema, forwardMessageSchema } from "../../utils/validation";
@@ -30,6 +31,18 @@ export function registerForwardRoutes(app: Application) {
       for (const target of toConversationIds) {
         const context = await resolveChatAccess(target, me);
         if (!context || !canPostChat(context.access, me)) {
+          skipped.push(target);
+          continue;
+        }
+        // A channel where I'm still waiting out slowmode is skipped like one I can't post in.
+        const waiting = await claimSlowmodeTurn(context, me).then(
+          () => false,
+          (e) => {
+            if (e instanceof AppError && e.status === 429) return true;
+            throw e;
+          },
+        );
+        if (waiting) {
           skipped.push(target);
           continue;
         }

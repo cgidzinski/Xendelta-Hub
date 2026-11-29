@@ -44,8 +44,10 @@ export function prepareMarkdown(body: string, mentions?: MentionContext): string
               /\|\|([\s\S]+?)\|\|/g,
               (_all, inner: string) => `[${inner.replace(/([[\]])/g, "\\$1")}](${SPOILER_SCHEME})`,
             )
-            // A line that starts with # is not a heading in chat.
-            .replace(/^(\s{0,3})(#{1,6}\s)/gm, "$1\\$2"),
+            // Chat has three sizes of heading, written with #. Smaller ones read as typed.
+            .replace(/^(\s{0,3})(#{4,6}\s)/gm, "$1\\$2")
+            // A line of = or - under some words would make them a heading too, which nobody typing a divider means.
+            .replace(/\n((?: {0,3}>)* {0,3})(=+|-+)(?=[ \t]*(?:\n|$))/g, "\n$1\\$2"),
     )
     .join("");
 }
@@ -59,3 +61,20 @@ export const isSpoilerHref = (href: string | undefined): boolean => href === SPO
 /** Who a prepared mention link means: a user id, or "everyone" / "here"; null if the link isn't one. */
 export const mentionFromHref = (href: string | undefined): string | null =>
   href?.startsWith(MENTION_SCHEME) ? href.slice(MENTION_SCHEME.length) : null;
+
+/**
+ * Whether a link's words hide where it goes (`[my bank](https://elsewhere)`), as opposed to showing the address itself.
+ */
+export function isMaskedLink(text: string, href: string): boolean {
+  if (!/^https?:/i.test(href)) return false;
+  const bare = (address: string) => {
+    let plain = address.trim();
+    try {
+      plain = decodeURI(plain);
+    } catch {
+      /* not encoded the way decodeURI expects: compare it as written */
+    }
+    return plain.replace(/^https?:\/\//i, "").replace(/\/$/, "");
+  };
+  return bare(text) !== bare(href);
+}

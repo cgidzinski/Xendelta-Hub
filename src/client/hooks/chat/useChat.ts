@@ -246,6 +246,13 @@ export function useDiscardLocalMessage(conversationId: string) {
 
 // ---------- everything else you can do ----------
 
+/** My own settings for a chat or channel. */
+interface MySettings {
+  muted?: boolean;
+  muteMinutes?: number;
+  hidden?: boolean;
+}
+
 /** The actions on chats and messages. Each updates the cache from the answer, so the screen changes at once. */
 export function useChatActions() {
   const queryClient = useQueryClient();
@@ -306,9 +313,10 @@ export function useChatActions() {
   });
 
   const setMine = useMutation({
-    mutationFn: (input: { conversationId: string; muted?: boolean; hidden?: boolean }) =>
-      api.patch<unknown>(`${base(input.conversationId)}/me`, { muted: input.muted, hidden: input.hidden }),
+    mutationFn: ({ conversationId, ...mine }: { conversationId: string } & MySettings) =>
+      api.patch<unknown>(`${base(conversationId)}/me`, mine),
     onSuccess: (_data, input) => {
+      queryClient.invalidateQueries({ queryKey: communityKeys.allChannels() });
       queryClient.invalidateQueries({ queryKey: chatKeys.conversation(input.conversationId) });
       queryClient.invalidateQueries({ queryKey: chatKeys.conversations() });
       queryClient.invalidateQueries({ queryKey: chatKeys.unread() });
@@ -324,6 +332,17 @@ export function useChatActions() {
       // A community channel keeps its read state with its channel list.
       queryClient.invalidateQueries({ queryKey: communityKeys.allChannels() });
       void input;
+    },
+  });
+
+  const markUnread = useMutation({
+    mutationFn: (input: { conversationId: string; seq: number }) =>
+      api.post<{ lastReadSeq: number }>(`${base(input.conversationId)}/unread`, { seq: input.seq }),
+    onSuccess: (_data, input) => {
+      queryClient.invalidateQueries({ queryKey: chatKeys.conversation(input.conversationId) });
+      queryClient.invalidateQueries({ queryKey: chatKeys.unread() });
+      queryClient.invalidateQueries({ queryKey: chatKeys.conversations() });
+      queryClient.invalidateQueries({ queryKey: communityKeys.allChannels() });
     },
   });
 
@@ -427,6 +446,7 @@ export function useChatActions() {
     makeOwner,
     setMine,
     markRead,
+    markUnread,
     edit,
     remove,
     react,

@@ -19,6 +19,7 @@ import {
 } from "../../../../hooks/chat/useChat";
 import { useTypingUsers } from "../../../../hooks/chat/useTyping";
 import { useChatAttachments } from "../../../../hooks/chat/useChatAttachments";
+import { useSlowmodeWait } from "../../../../hooks/chat/useSlowmodeWait";
 import { chronological, peopleInHistory, type LocalMessage } from "../../../../utils/chatCache";
 import { firstUnreadSeq, jumpTarget, messageLink, unreadDivider } from "../../../../utils/chatJump";
 import EmptyState from "../../../../components/ui/EmptyState";
@@ -66,6 +67,8 @@ interface ChatPaneProps {
   /** Whose custom emoji are used here: the community's for a channel, the chat's own otherwise. */
   emojiScope: CustomEmojiScope;
   emptyDescription: string;
+  /** The wait between my messages here, in seconds. 0 where there is none, or I don't have to wait. */
+  slowmodeSeconds?: number;
 }
 
 /**
@@ -88,6 +91,7 @@ export default function ChatPane({
   emojiScope,
   communityId,
   emptyDescription,
+  slowmodeSeconds = 0,
 }: ChatPaneProps) {
   const { user } = useAuth();
   const { enqueueSnackbar } = useSnackbar();
@@ -96,7 +100,7 @@ export default function ChatPane({
   const allEmoji = useCustomEmoji().emoji;
   const customEmoji = useMemo(() => emojiOfScope(allEmoji, emojiScope), [allEmoji, emojiScope.type, emojiScope.id]); // eslint-disable-line react-hooks/exhaustive-deps
   const messagesQuery = useMessages(conversationId);
-  const { edit, remove, react, markRead, removeEmbeds, pin, createPoll, votePoll, closePoll, forward } =
+  const { edit, remove, react, markRead, markUnread, removeEmbeds, pin, createPoll, votePoll, closePoll, forward } =
     useChatActions();
   const send = useSendMessage(conversationId);
   const discard = useDiscardLocalMessage(conversationId);
@@ -128,6 +132,7 @@ export default function ChatPane({
     [windowReady, around.data, messagesQuery.data],
   );
   const lookup = usePeopleLookup(conversation, history);
+  const wait = useSlowmodeWait(slowmodeSeconds, liveMessages, user.id);
 
   // Switching chats clears what was half done.
   useEffect(() => {
@@ -182,10 +187,14 @@ export default function ChatPane({
 
   // Opening a chat, or a message arriving while it is open, marks it read.
   const readUpTo = useRef(0);
+  // Set once something here is marked unread: it stays unread until the person leaves the chat.
+  const keepUnread = useRef(false);
   useEffect(() => {
     readUpTo.current = 0;
+    keepUnread.current = false;
   }, [conversationId]);
   useEffect(() => {
+    if (keepUnread.current) return;
     if (conversation.unread === 0 || document.visibilityState === "hidden") return;
     if (readUpTo.current >= conversation.seq) return;
     readUpTo.current = conversation.seq;
@@ -256,6 +265,22 @@ export default function ChatPane({
     // Absent where there are no threads (a DM or group chat), which is what removes the reply-in-thread action.
     onOpenThread: threads ? (m: LocalMessage) => setOpenThread(m.seq) : undefined,
     onForward: (m: LocalMessage) => setForwarding(m),
+    onMarkUnread: (m: LocalMessage) => {
+      keepUnread.current = true;
+      markUnread.mutate(
+        { conversationId, seq: m.seq },
+        {
+          onSuccess: () => {
+            setUnread({ from: m.seq, count: conversation.seq - m.seq + 1 });
+            setBarDismissed(true);
+          },
+          onError: (e) => {
+            keepUnread.current = false;
+            fail(e, "Couldn't mark it unread");
+          },
+        },
+      );
+    },
     onVote: (m: LocalMessage, optionIds: string[]) =>
       votePoll.mutate(
         { conversationId, seq: m.seq, optionIds },
@@ -419,6 +444,7 @@ export default function ChatPane({
             }}
             hasAttachments={files.attachments.length > 0}
             busy={files.busy}
+            waitSeconds={wait}
             attach={
               <AttachButton
                 onFiles={files.addFiles}

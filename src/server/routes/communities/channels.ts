@@ -8,6 +8,7 @@ import {
   deleteChannel,
   listChannels,
   loadChannel,
+  markCommunityRead,
   permissionsIn,
   serializeChannel,
 } from "../../communities/channels";
@@ -40,6 +41,20 @@ export function registerChannelRoutes(app: Application) {
       const me = callerId(req);
       const community = await loadCommunity(req.params.communityId as string, me);
       ok(res, { channels: await listChannels(community, me) });
+    },
+  );
+
+  // Mark every channel I can see as read.
+  app.post(
+    "/api/communities/:communityId/read",
+    authenticateToken,
+    validateParams(communityParamSchema),
+    async (req: Request, res: Response) => {
+      const me = callerId(req);
+      const community = await loadCommunity(req.params.communityId as string, me);
+      const read = await markCommunityRead(community, me);
+      for (const channel of read) realtime.toUsers([me], "chat:read", { ...channel, userId: me });
+      ok(res, { channels: read.length });
     },
   );
 
@@ -101,7 +116,7 @@ export function registerChannelRoutes(app: Application) {
     },
   );
 
-  // Rename, set the topic, or move to another category. Needs manage channels.
+  // Rename, set the topic or slowmode, or move to another category. Needs manage channels.
   app.patch(
     "/api/communities/:communityId/channels/:channelId",
     authenticateToken,
@@ -118,6 +133,7 @@ export function registerChannelRoutes(app: Application) {
       if (change.name !== undefined) channel.name = change.name;
       if (change.topic !== undefined) channel.set("channel.topic", change.topic);
       if (change.category !== undefined) channel.set("channel.category", change.category);
+      if (change.slowmodeSeconds !== undefined) channel.set("channel.slowmodeSeconds", change.slowmodeSeconds);
       await channel.save();
       tell(community);
       ok(res, { channel: serializeChannel(channel, undefined, permissionsIn(community, channel, me)) });

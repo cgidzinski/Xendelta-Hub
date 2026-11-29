@@ -1,4 +1,5 @@
 import { Types } from "mongoose";
+import { muteEnd } from "./muteEnd";
 import { Conversation, type ConversationDocument } from "../models/conversation";
 import { Message, type MessageDocument } from "../models/message";
 import { User } from "../models/user";
@@ -106,6 +107,7 @@ export function serializeChat(
         : null,
     unread: unreadIn(chat, viewerId),
     muted: isMuted(mine),
+    mutedUntil: muteEnd(mine?.mutedUntil),
     createdAt: iso(chat.createdAt) ?? new Date(0).toISOString(),
   };
 }

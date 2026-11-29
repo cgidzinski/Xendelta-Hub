@@ -7,6 +7,7 @@ import PushPinIcon from "@mui/icons-material/PushPin";
 import PushPinOutlinedIcon from "@mui/icons-material/PushPinOutlined";
 import ContentCopyIcon from "@mui/icons-material/ContentCopy";
 import LinkIcon from "@mui/icons-material/Link";
+import MarkChatUnreadOutlinedIcon from "@mui/icons-material/MarkChatUnreadOutlined";
 import ForumOutlinedIcon from "@mui/icons-material/ForumOutlined";
 import VoiceMessage from "../../../../components/chat/VoiceMessage";
 import PollCard from "../../../../components/chat/PollCard";
@@ -23,6 +24,7 @@ import AddReactionOutlinedIcon from "@mui/icons-material/AddReactionOutlined";
 import EmojiPopover from "../../../../components/emoji/EmojiPopover";
 import LinkEmbedCard from "../../../../components/chat/LinkEmbedCard";
 import { MessageMarkdown } from "../../../../components/chat/MessageMarkdown";
+import EditedLabel from "../../../../components/chat/EditedLabel";
 import { EmojiText, ReactionEmoji, reactionLabel } from "../../../../components/emoji/EmojiText";
 import { customIdOfReaction, customReactionKey, plainEmojiText, type CustomEmoji } from "@shared/emoji";
 import { plainMessageText } from "@shared/messageText";
@@ -113,6 +115,8 @@ export interface MessageBubbleProps {
   onVote: (m: LocalMessage, optionIds: string[]) => void;
   onClosePoll: (m: LocalMessage) => void;
   onForward: (m: LocalMessage) => void;
+  /** Count this message and the ones after it as unread again. Absent inside a thread. */
+  onMarkUnread?: (m: LocalMessage) => void;
   onRetry: (m: LocalMessage) => void;
   onDiscard: (m: LocalMessage) => void;
   onOpenAttachment: (m: LocalMessage, a: ChatAttachment) => void;
@@ -356,6 +360,16 @@ export default function MessageBubble(props: MessageBubbleProps) {
             <PollOutlinedIcon fontSize="small" sx={{ mr: 1.5 }} /> Close poll
           </MenuItem>
         )}
+        {props.onMarkUnread && stored && !m.threadRoot && (
+          <MenuItem
+            onClick={() => {
+              props.onMarkUnread!(m);
+              close();
+            }}
+          >
+            <MarkChatUnreadOutlinedIcon fontSize="small" sx={{ mr: 1.5 }} /> Mark unread
+          </MenuItem>
+        )}
         <MenuItem
           onClick={() => {
             props.onCopyLink(m);
@@ -526,7 +540,9 @@ export default function MessageBubble(props: MessageBubbleProps) {
               {m.editedAt && !deleted && (
                 <Typography component="span" variant="caption" color="text.secondary">
                   {" "}
-                  (edited)
+                  <EditedLabel message={m} customById={customById}>
+                    (edited)
+                  </EditedLabel>
                 </Typography>
               )}
             </Typography>
@@ -805,7 +821,14 @@ export default function MessageBubble(props: MessageBubbleProps) {
           {stored && (
             <>
               {clock(m.createdAt)}
-              {m.editedAt && !deleted ? " · Edited" : ""}
+              {m.editedAt && !deleted && (
+                <>
+                  {" · "}
+                  <EditedLabel message={m} customById={customById}>
+                    Edited
+                  </EditedLabel>
+                </>
+              )}
               {showPinned && m.pinnedAt && !deleted ? " · Pinned" : ""}
               {seenBy && seenBy.length > 0
                 ? ` · Seen${seenBy.length <= 3 ? ` by ${seenBy.join(", ")}` : ` by ${seenBy.length}`}`

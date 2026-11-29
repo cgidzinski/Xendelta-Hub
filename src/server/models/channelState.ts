@@ -8,6 +8,8 @@ const channelStateSchema = new Schema({
   // The highest message number this person has read. Their unread count is `seq - lastReadSeq`.
   lastReadSeq: { type: Number, default: 0 },
   mutedUntil: { type: Date },
+  // When they last posted here, kept for a channel with slowmode on.
+  lastSentAt: { type: Date },
 });
 
 channelStateSchema.index({ userId: 1, conversationId: 1 }, { unique: true });

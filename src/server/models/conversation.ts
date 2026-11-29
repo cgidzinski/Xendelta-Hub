@@ -42,6 +42,8 @@ const conversationSchema = new Schema(
       position: { type: Number, default: 0 },
       category: { type: String, default: "" },
       topic: { type: String, default: "" },
+      // The wait between one person's messages, in seconds (0 is off). See chat/slowmode.ts.
+      slowmodeSeconds: { type: Number, default: 0 },
       // "voice": a room people join to talk (calls), listed with who is in it. A text channel is the default.
       kind: { type: String, enum: ["text", "voice"], default: "text" },
     },

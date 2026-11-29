@@ -5,6 +5,7 @@ import VolumeOffOutlinedIcon from "@mui/icons-material/VolumeOffOutlined";
 import VolumeUpOutlinedIcon from "@mui/icons-material/VolumeUpOutlined";
 import { useSnackbar } from "notistack";
 import { CHAT_NAME_MAX, type ChatConversation } from "@shared/chat";
+import MuteMenu from "../../../../components/chat/MuteMenu";
 import { useChatActions } from "../../../../hooks/chat/useChat";
 import { useConfirm } from "../../../../components/ui/ConfirmProvider";
 import SectionLabel from "../../../../components/ui/SectionLabel";
@@ -23,7 +24,7 @@ interface DetailsPanelProps {
 
 /** Name, members and your own settings for a chat. The owner can remove people and hand the chat over. */
 export default function DetailsPanel({ conversation, meId, onAddPeople, onLeft }: DetailsPanelProps) {
-  const { rename, removeMember, makeOwner, setMine } = useChatActions();
+  const { rename, removeMember, makeOwner } = useChatActions();
   const { enqueueSnackbar } = useSnackbar();
   const confirm = useConfirm();
   const [name, setName] = useState(conversation.name ?? "");
@@ -153,14 +154,18 @@ export default function DetailsPanel({ conversation, meId, onAddPeople, onLeft }
       </Box>
 
       <Box sx={{ display: "flex", flexDirection: "column", gap: 1, mt: "auto" }}>
-        <Button
-          variant="outlined"
-          color="inherit"
-          startIcon={conversation.muted ? <VolumeUpOutlinedIcon /> : <VolumeOffOutlinedIcon />}
-          onClick={() => setMine.mutate({ conversationId: conversation._id, muted: !conversation.muted })}
-        >
-          {conversation.muted ? "Unmute notifications" : "Mute notifications"}
-        </Button>
+        <MuteMenu conversationId={conversation._id} muted={conversation.muted} mutedUntil={conversation.mutedUntil}>
+          {({ muted, label, onClick }) => (
+            <Button
+              variant="outlined"
+              color="inherit"
+              startIcon={muted ? <VolumeUpOutlinedIcon /> : <VolumeOffOutlinedIcon />}
+              onClick={onClick}
+            >
+              {label}
+            </Button>
+          )}
+        </MuteMenu>
         <Button variant="outlined" color="error" onClick={leave}>
           Leave chat
         </Button>
