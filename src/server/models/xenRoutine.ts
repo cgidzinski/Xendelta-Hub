@@ -12,6 +12,8 @@ const memberSchema = new Schema(
     lead_days: { type: Number, min: 0, max: 30, default: 1 },
     // Tell this person when someone else completes or postpones the routine.
     activity: { type: Boolean, default: true },
+    // This person's reminder hour for this routine (0-23, their timezone). Null = their default from reminder settings.
+    remind_hour: { type: Number, min: 0, max: 23, default: null },
     // Per-person reminder throttling: people have their own reminder hour and timezone,
     // so one routine-wide "last notified" no longer works.
     last_due_notified_at: { type: Date, default: null },

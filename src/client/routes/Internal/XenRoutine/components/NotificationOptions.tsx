@@ -14,6 +14,7 @@ import {
 } from "@mui/material";
 import { useEffect, useState } from "react";
 import type { Routine } from "../../../../hooks/xenroutine/useRoutines";
+import ReminderHourSelect from "./ReminderHourSelect";
 
 interface Props {
   open: boolean;
@@ -24,6 +25,7 @@ interface Props {
     remind_again_days: number;
     lead_days: number;
     activity: boolean;
+    remind_hour: number | null;
   }) => Promise<void> | void;
 }
 
@@ -41,6 +43,7 @@ export default function NotificationOptions({ open, routine, onClose, onSave }: 
   const [remindAgain, setRemindAgain] = useState("3");
   const [leadDays, setLeadDays] = useState(1);
   const [activity, setActivity] = useState(true);
+  const [hour, setHour] = useState<number | null>(null);
 
   useEffect(() => {
     if (!open || !routine) return;
@@ -48,6 +51,7 @@ export default function NotificationOptions({ open, routine, onClose, onSave }: 
     setRemindAgain(String(routine.remind_again_days));
     setLeadDays(routine.my_notifications?.lead_days ?? 1);
     setActivity(routine.my_notifications?.activity ?? true);
+    setHour(routine.my_notifications?.remind_hour ?? null);
   }, [open, routine]);
 
   return (
@@ -58,8 +62,9 @@ export default function NotificationOptions({ open, routine, onClose, onSave }: 
         <Stack spacing={2} sx={{ pt: 1 }}>
           <Typography variant="body2" color="text.secondary">
             These options are just for you — on a shared routine everyone picks their own. How you're reached (in-app,
-            push, email) and the time of day are in Reminder settings.
+            push, email) and your usual time are in Reminder settings.
           </Typography>
+          <ReminderHourSelect value={hour} onChange={setHour} disabled={muted} />
           <TextField
             select
             label="Heads-up before it's due"
@@ -108,6 +113,7 @@ export default function NotificationOptions({ open, routine, onClose, onSave }: 
               remind_again_days: Math.min(365, Math.max(1, Math.round(Number(remindAgain)) || 3)),
               lead_days: leadDays,
               activity,
+              remind_hour: hour,
             });
             onClose();
           }}

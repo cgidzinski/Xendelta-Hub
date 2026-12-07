@@ -899,6 +899,8 @@ export const createXenRoutineSchema = z
     // When it's next due. Omitted = one interval from now (or from last_done_at if given).
     due_at: z.string().datetime({ offset: true }).optional(),
     last_done_at: z.string().datetime({ offset: true }).optional(),
+    // The creator's reminder hour for this routine; omitted or null = their default.
+    remind_hour: z.number().int().min(0).max(23).nullable().optional(),
     remind_again_days: z.number().int().min(1).max(365).optional(),
   })
   .refine((v) => (v.kind === "threshold" ? !!v.threshold : !!v.interval), {
@@ -948,6 +950,8 @@ export const xenRoutineNotificationsSchema = z.object({
   remind_again_days: z.number().int().min(1).max(365).optional(),
   lead_days: z.number().int().min(0).max(30).optional(),
   activity: z.boolean().optional(),
+  // This routine's reminder hour for me; null = back to my default.
+  remind_hour: z.number().int().min(0).max(23).nullable().optional(),
 });
 
 export const xenRoutineSettingsSchema = z.object({

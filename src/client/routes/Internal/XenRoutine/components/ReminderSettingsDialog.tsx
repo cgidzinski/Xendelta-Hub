@@ -20,17 +20,12 @@ import {
   useSaveRoutineSettings,
   type RoutineChannels,
 } from "../../../../hooks/xenroutine/useRoutines";
+import { hourLabel } from "./ReminderHourSelect";
 
 interface Props {
   open: boolean;
   onClose: () => void;
 }
-
-const hourLabel = (h: number) => {
-  const suffix = h < 12 ? "AM" : "PM";
-  const twelve = h % 12 === 0 ? 12 : h % 12;
-  return `${twelve}:00 ${suffix}`;
-};
 
 /** When reminders land and how you are reached, for every routine. The timezone itself is the Profile setting. */
 export default function ReminderSettingsDialog({ open, onClose }: Props) {

@@ -18,8 +18,10 @@ import AddIcon from "@mui/icons-material/Add";
 import { format, isValid } from "date-fns";
 import { DatePicker } from "@mui/x-date-pickers/DatePicker";
 import { addInterval } from "../../../../hooks/xenroutine/routineViews";
+import ReminderHourSelect, { hourLabel } from "./ReminderHourSelect";
 import {
   readingText,
+  useRoutineSettings,
   type IntervalUnit,
   type Routine,
   type RoutineInput,
@@ -58,6 +60,9 @@ export default function RoutineDialog({ open, routine, template, onClose, onSubm
   // Create only: was the job actually done on the start date?
   const [alreadyDone, setAlreadyDone] = useState(true);
   const [dueAt, setDueAt] = useState("");
+  // Create only: the reminder hour for this routine (null = the person's usual time).
+  const [remindHour, setRemindHour] = useState<number | null>(null);
+  const { settings } = useRoutineSettings();
   // The checklist being edited; a step that has an _id is an existing one (it keeps its tick).
   const [steps, setSteps] = useState<Array<{ key: number; _id?: string; text: string }>>([]);
   const [saving, setSaving] = useState(false);
@@ -78,6 +83,7 @@ export default function RoutineDialog({ open, routine, template, onClose, onSubm
     setUnit(from?.interval.unit ?? "months");
     setStartDate(format(new Date(), "yyyy-MM-dd"));
     setAlreadyDone(true);
+    setRemindHour(null);
     setDueAt(routine ? format(new Date(routine.due_at), "yyyy-MM-dd") : "");
     setByReading(from?.kind === "threshold");
     setTUnit(from?.threshold?.unit ?? "km");
@@ -89,8 +95,10 @@ export default function RoutineDialog({ open, routine, template, onClose, onSubm
 
   const everyNum = Number(every);
   const today = format(new Date(), "yyyy-MM-dd");
-  // A completed job can't have been done in the future; a not-yet-done one can start later.
-  const startOk = !!routine || (!!startDate && (!alreadyDone || startDate <= today));
+  // A start date in the future can't have been done yet, so it is simply the first due date.
+  const future = !!startDate && startDate > today;
+  const doneOnStart = alreadyDone && !future;
+  const startOk = !!routine || !!startDate;
   const tEveryNum = Number(tEvery);
   const readingsOk =
     tEvery !== "" && tEveryNum > 0 && tLast !== "" && tCurrent !== "" && Number(tCurrent) >= Number(tLast);
@@ -100,18 +108,21 @@ export default function RoutineDialog({ open, routine, template, onClose, onSubm
 
   const firstReminder = (() => {
     if (routine || !startDate || !Number.isInteger(everyNum) || everyNum < 1) return null;
-    if (alreadyDone) {
-      return `First reminder: ${format(addInterval(new Date(`${startDate}T12:00:00`), { every: everyNum, unit }), "PP")}`;
+    const hour = remindHour ?? settings?.remind_hour;
+    const at = hour === undefined ? "" : ` at ${hourLabel(hour)}`;
+    if (doneOnStart) {
+      return `First reminder: ${format(addInterval(new Date(`${startDate}T12:00:00`), { every: everyNum, unit }), "PP")}${at}`;
     }
     return startDate <= today
-      ? "Due now — you'll be reminded right away."
-      : `First reminder: ${format(new Date(`${startDate}T12:00:00`), "PP")}`;
+      ? `Due now — you'll be reminded${at ? ` today${at}` : " right away"}.`
+      : `First reminder: ${format(new Date(`${startDate}T12:00:00`), "PP")}${at}`;
   })();
 
   const submit = async () => {
     setSaving(true);
     try {
       const common = {
+        ...(!routine && remindHour !== null ? { remind_hour: remindHour } : {}),
         name: name.trim(),
         notes,
         checklist: steps
@@ -141,7 +152,7 @@ export default function RoutineDialog({ open, routine, template, onClose, onSubm
         // Create: if it was done on the start date the server sets the first due date
         // one interval later; if not, the start date itself is the first due date.
         ...(!routine && startDate
-          ? alreadyDone
+          ? doneOnStart
             ? { last_done_at: toIso(startDate) }
             : { due_at: toDayStartIso(startDate) }
           : {}),
@@ -280,22 +291,24 @@ export default function RoutineDialog({ open, routine, template, onClose, onSubm
                     label="Start date"
                     value={toDate(startDate)}
                     onChange={(d) => setStartDate(fromDate(d))}
-                    maxDate={alreadyDone ? new Date() : undefined}
                     slotProps={{ textField: { fullWidth: true }, actionBar: { actions: ["today", "accept"] } }}
                   />
-                  <ToggleButtonGroup
-                    exclusive
-                    fullWidth
-                    size="small"
-                    color="primary"
-                    value={alreadyDone ? "done" : "not"}
-                    onChange={(_, v) => {
-                      if (v) setAlreadyDone(v === "done");
-                    }}
-                  >
-                    <ToggleButton value="done">I did it on this date</ToggleButton>
-                    <ToggleButton value="not">Not done yet</ToggleButton>
-                  </ToggleButtonGroup>
+                  {!future && (
+                    <ToggleButtonGroup
+                      exclusive
+                      fullWidth
+                      size="small"
+                      color="primary"
+                      value={alreadyDone ? "done" : "not"}
+                      onChange={(_, v) => {
+                        if (v) setAlreadyDone(v === "done");
+                      }}
+                    >
+                      <ToggleButton value="done">I did it on this date</ToggleButton>
+                      <ToggleButton value="not">Not done yet</ToggleButton>
+                    </ToggleButtonGroup>
+                  )}
+                  <ReminderHourSelect value={remindHour} onChange={setRemindHour} />
                   {firstReminder && (
                     <Typography variant="body2" color="text.secondary">
                       {firstReminder}
@@ -305,6 +318,7 @@ export default function RoutineDialog({ open, routine, template, onClose, onSubm
               )}
             </>
           )}
+          {!routine && byReading && <ReminderHourSelect value={remindHour} onChange={setRemindHour} />}
           <Stack spacing={1}>
             <Typography variant="body2" color="text.secondary">
               Steps (optional): things to tick off each time, like a monthly car check
