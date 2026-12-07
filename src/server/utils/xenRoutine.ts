@@ -19,6 +19,8 @@ export interface RoutineMember {
   muted: boolean;
   lead_days?: number;
   activity?: boolean;
+  /** Overrides the person's default reminder hour for this routine. */
+  remind_hour?: number | null;
   last_due_notified_at?: Date | null;
   lead_notified_for?: Date | null;
 }
@@ -425,7 +427,7 @@ export function reminderKindFor(
   now: Date,
 ): ReminderKind | null {
   if (!routine.enabled || member.muted) return null;
-  if (localHour(now, settings.timezone) !== settings.remindHour) return null;
+  if (localHour(now, settings.timezone) !== (member.remind_hour ?? settings.remindHour)) return null;
 
   const due = routine.due_at.getTime();
   const t = now.getTime();

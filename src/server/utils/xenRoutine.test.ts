@@ -224,6 +224,12 @@ describe("reminderKindFor", () => {
     expect(reminderKindFor(routine(), member("u1"), settings, new Date("2026-06-10T09:00:00Z"))).toBeNull();
     expect(reminderKindFor(routine(), member("u1"), settings, at8)).toBe("due");
   });
+  it("uses the member's own hour for this routine when they set one", () => {
+    const evening = member("u1", { remind_hour: 19 });
+    expect(reminderKindFor(routine(), evening, settings, at8)).toBeNull();
+    expect(reminderKindFor(routine(), evening, settings, new Date("2026-06-10T19:00:00Z"))).toBe("due");
+    expect(reminderKindFor(routine(), member("u1", { remind_hour: null }), settings, at8)).toBe("due");
+  });
   it("uses the member's timezone", () => {
     const tokyo = { remindHour: 8, timezone: "Asia/Tokyo" };
     expect(reminderKindFor(routine(), member("u1"), tokyo, new Date("2026-06-09T23:00:00Z"))).toBe("due");

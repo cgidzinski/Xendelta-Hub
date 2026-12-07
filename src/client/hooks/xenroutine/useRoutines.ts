@@ -75,7 +75,8 @@ export interface Routine {
   /** Positions (2 = the occurrence after due_at) already completed ahead of time; hidden from the projection. */
   done_ahead_indices?: number[];
   is_owner: boolean;
-  my_notifications: { muted: boolean; lead_days: number; activity: boolean } | null;
+  /** remind_hour: this routine's reminder hour for me, or null for my usual time. */
+  my_notifications: { muted: boolean; lead_days: number; activity: boolean; remind_hour: number | null } | null;
   members: RoutineMember[];
   history: RoutineHistoryEntry[];
 }
@@ -92,6 +93,8 @@ export interface RoutineInput {
   due_at?: string;
   last_done_at?: string;
   remind_again_days?: number;
+  /** Create only: the creator's reminder hour for this routine. */
+  remind_hour?: number | null;
 }
 
 export const routineKeys = {
@@ -223,12 +226,20 @@ export const usePostponeRoutine = () =>
 
 export const useSetRoutineNotifications = () =>
   useRoutineMutation(
-    (v: { id: string; muted?: boolean; remind_again_days?: number; lead_days?: number; activity?: boolean }) =>
+    (v: {
+      id: string;
+      muted?: boolean;
+      remind_again_days?: number;
+      lead_days?: number;
+      activity?: boolean;
+      remind_hour?: number | null;
+    }) =>
       apiClient.put(`${base}/${v.id}/notifications`, {
         muted: v.muted,
         remind_again_days: v.remind_again_days,
         lead_days: v.lead_days,
         activity: v.activity,
+        remind_hour: v.remind_hour,
       }),
   );
 

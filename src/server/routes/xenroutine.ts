@@ -127,7 +127,12 @@ async function serialize(routines: any[], uid: string) {
       done_ahead_indices: doneAheadIndices(obj),
       is_owner: obj.owner_id === uid,
       my_notifications: mine
-        ? { muted: mine.muted, lead_days: mine.lead_days ?? 1, activity: mine.activity !== false }
+        ? {
+            muted: mine.muted,
+            lead_days: mine.lead_days ?? 1,
+            activity: mine.activity !== false,
+            remind_hour: mine.remind_hour ?? null,
+          }
         : null,
       members: obj.members.map((m: any) => ({
         user_id: m.user_id,
@@ -221,7 +226,7 @@ module.exports = function (app: any) {
       last_done_at: lastDone,
       due_at: dueAt,
       remind_again_days: b.remind_again_days ?? 3,
-      members: [{ user_id: uid, role: "owner" }],
+      members: [{ user_id: uid, role: "owner", remind_hour: b.remind_hour ?? null }],
     });
     const [out] = await serialize([routine], uid);
     routineChanged(routine);
@@ -485,6 +490,7 @@ module.exports = function (app: any) {
       if (req.body.muted !== undefined) me.muted = req.body.muted;
       if (req.body.lead_days !== undefined) me.lead_days = req.body.lead_days;
       if (req.body.activity !== undefined) me.activity = req.body.activity;
+      if (req.body.remind_hour !== undefined) me.remind_hour = req.body.remind_hour;
       // Routine-wide, not per member: one nag cadence for everyone on the routine.
       if (req.body.remind_again_days !== undefined) routine.remind_again_days = req.body.remind_again_days;
       await routine.save();

@@ -373,12 +373,14 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
     pitch: { text: "Try XenRoutine to get reminded about things you do on a schedule.", link: "/internal/xenroutine" },
     features: [
       "Make routines for things you do on a schedule: every few days, weeks, months or years.",
+      "Start a routine today, from when you last did it, or on a date in the future.",
       "Track a job by a reading instead of the calendar, like an oil change every 5,000 km, and log readings until it is due.",
       "See what is overdue, due soon and coming up, and choose how far ahead to look.",
       "Slide to mark a routine done, or add a note and photos about what you did.",
       "Undo marking a routine as done for a few minutes after, if you slid it by mistake.",
       "Give a routine a checklist of steps to tick off.",
       "Get reminders in the app, by push or by email, with a heads-up before it is due and nudges while it is overdue.",
+      "Pick a different reminder time for any routine.",
       "Share a routine so anyone in it can mark it done.",
       "Postpone a routine by a day, a week or more.",
       "See each routine's history with its notes and photos.",
@@ -392,6 +394,10 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       },
       { text: "Give a routine a checklist of steps so you can tick them off as you go.", link: "/internal/xenroutine" },
       { text: "Share a routine with someone at home so either of you can mark it done.", link: "/internal/xenroutine" },
+      {
+        text: "Want one routine at a different time? Open its menu, choose Notification options and pick a time.",
+        link: "/internal/xenroutine",
+      },
     ],
   },
   xenforms: {
