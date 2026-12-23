@@ -1,8 +1,7 @@
-import { useEffect, useId, useRef } from "react";
+import { useRef } from "react";
 import { Box, IconButton, InputBase, Tooltip, Typography } from "@mui/material";
-import CheckIcon from "@mui/icons-material/Check";
-import CloseIcon from "@mui/icons-material/Close";
-import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import ArrowBackIcon from "@mui/icons-material/ArrowBack";
+import MoreVertIcon from "@mui/icons-material/MoreVert";
 import PushPinIcon from "@mui/icons-material/PushPin";
 import PushPinOutlinedIcon from "@mui/icons-material/PushPinOutlined";
 
@@ -10,92 +9,66 @@ interface NoteTitleRowProps {
   title: string;
   pinned: boolean;
   readOnly: boolean;
-  focusTitle: boolean;
-  doneDisabled: boolean;
+  /** "Saving…", "Saved" or "View only". */
+  status: string;
   onTitle: (title: string) => void;
   onTogglePin: () => void;
-  onEdit?: () => void;
+  onMore?: (anchor: HTMLElement) => void;
+  moreOpen: boolean;
+  /** Saves the note and closes it. */
   onClose: () => void;
 }
 
+const buttonSx = { width: 44, height: 44 } as const;
+
+/** The top of an open note: back (which saves), whether it is saved, pin and more; then the title. */
 export default function NoteTitleRow({
   title,
   pinned,
   readOnly,
-  focusTitle,
-  doneDisabled,
+  status,
   onTitle,
   onTogglePin,
-  onEdit,
+  onMore,
+  moreOpen,
   onClose,
 }: NoteTitleRowProps) {
-  const titleId = useId();
   const titleInput = useRef<HTMLInputElement>(null);
-  useEffect(() => {
-    const input = titleInput.current;
-    if (!focusTitle || !input) return;
-    input.focus();
-    input.setSelectionRange(input.value.length, input.value.length);
-  }, [focusTitle]);
 
-  const actionLabel = onEdit ? "Edit note" : "Done";
   return (
     <>
-      <Box
-        sx={{
-          display: "flex",
-          alignItems: "center",
-          gap: 0.5,
-          px: { xs: 1, sm: 2 },
-          py: 1,
-          borderBottom: 1,
-          borderColor: "divider",
-        }}
-      >
-        <Typography variant="body2" color="text.secondary" role="status" sx={{ flex: 1, pl: 1 }}>
-          {readOnly ? "Preview" : "Editing"}
+      <Box sx={{ display: "flex", alignItems: "center", px: { xs: 0.5, sm: 1.5 }, py: 0.75, flexShrink: 0 }}>
+        <Tooltip title={readOnly ? "Back" : "Save and go back"}>
+          <IconButton aria-label={readOnly ? "Back" : "Save and go back"} onClick={onClose} sx={buttonSx}>
+            <ArrowBackIcon />
+          </IconButton>
+        </Tooltip>
+        <Typography variant="caption" color="text.secondary" role="status" sx={{ flex: 1, pl: 0.5 }}>
+          {status}
         </Typography>
         {!readOnly && (
           <Tooltip title={pinned ? "Unpin" : "Pin"}>
-            <IconButton aria-label={pinned ? "Unpin" : "Pin"} aria-pressed={pinned} onClick={onTogglePin}>
+            <IconButton aria-label={pinned ? "Unpin" : "Pin"} aria-pressed={pinned} onClick={onTogglePin} sx={buttonSx}>
               {pinned ? <PushPinIcon color="primary" /> : <PushPinOutlinedIcon />}
             </IconButton>
           </Tooltip>
         )}
-        {(!readOnly || onEdit) && (
-          <Tooltip title={actionLabel}>
-            <Box component="span" sx={{ display: "inline-flex" }}>
-              <IconButton
-                aria-label={actionLabel}
-                onClick={onEdit ?? onClose}
-                disabled={doneDisabled}
-                sx={{
-                  width: 44,
-                  height: 44,
-                  borderRadius: 1.5,
-                  color: "primary.contrastText",
-                  bgcolor: "primary.main",
-                  "&:hover": { bgcolor: "primary.dark" },
-                  "&.Mui-disabled": { bgcolor: "action.disabledBackground" },
-                }}
-              >
-                {onEdit ? <EditOutlinedIcon /> : <CheckIcon />}
-              </IconButton>
-            </Box>
+        {onMore && (
+          <Tooltip title="More note actions">
+            <IconButton
+              aria-label="More note actions"
+              aria-haspopup="menu"
+              aria-expanded={moreOpen}
+              onClick={(e) => onMore(e.currentTarget)}
+              sx={buttonSx}
+            >
+              <MoreVertIcon />
+            </IconButton>
           </Tooltip>
         )}
-        <Tooltip title="Close">
-          <IconButton aria-label="Close" onClick={onClose} sx={{ width: 44, height: 44 }}>
-            <CloseIcon />
-          </IconButton>
-        </Tooltip>
       </Box>
-      <Box sx={{ px: { xs: 2, sm: 3 }, pt: 2 }}>
-        <Typography component="label" htmlFor={titleId} variant="body2" color="text.secondary">
-          Title
-        </Typography>
+      <Box sx={{ px: { xs: 2, sm: 3 }, flexShrink: 0 }}>
         <InputBase
-          id={titleId}
           inputRef={titleInput}
           fullWidth
           placeholder="Untitled note"
@@ -113,21 +86,8 @@ export default function NoteTitleRow({
               ?.focus();
           }}
           readOnly={readOnly}
-          slotProps={{ input: { maxLength: 200 } }}
-          sx={{
-            mt: 0.5,
-            px: 1.5,
-            minHeight: 54,
-            border: 1,
-            borderColor: readOnly ? "transparent" : "text.secondary",
-            borderRadius: 2,
-            bgcolor: readOnly ? "transparent" : "background.paper",
-            fontSize: { xs: 22, sm: 28 },
-            fontWeight: 600,
-            "&.Mui-focused": readOnly
-              ? undefined
-              : { borderColor: "primary.main", outline: "1px solid", outlineColor: "primary.main" },
-          }}
+          slotProps={{ input: { maxLength: 200, "aria-label": "Title" } }}
+          sx={{ minHeight: 48, fontSize: { xs: 24, sm: 28 }, fontWeight: 600, letterSpacing: "-0.01em" }}
         />
       </Box>
     </>

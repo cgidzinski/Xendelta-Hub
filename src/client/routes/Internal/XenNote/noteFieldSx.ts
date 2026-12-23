@@ -18,3 +18,13 @@ export const noteFieldSx = (theme: Theme, editing = false) =>
       ? { borderColor: "primary.main", outline: "1px solid", outlineColor: "primary.main" }
       : { borderColor: "primary.main" },
   }) as const;
+
+/** An outlined group of rows inside an open note (a list's "To do" and "Completed"). */
+export const noteGroupSx = {
+  bgcolor: (theme: Theme) => alpha(theme.palette.text.primary, 0.05),
+  border: 1,
+  borderColor: "divider",
+  borderRadius: 2,
+  px: 0.5,
+  py: 0.75,
+} as const;

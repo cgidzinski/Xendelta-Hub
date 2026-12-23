@@ -1,6 +1,6 @@
 import { useEffect, useMemo, useRef, useState } from "react";
 import { useSnackbar } from "notistack";
-import { isSafeUrl, type NoteType } from "@shared/xennote/notes";
+import { isSafeUrl } from "@shared/xennote/notes";
 import { useXenNoteActions } from "../../../../hooks/xennote/useXenNote";
 import type { XenNote } from "../../../../types/XenNote";
 import { draftFromNote, emptyDraft, isDirty, isEmptyDraft, toInput, type NoteDraft } from "../noteDraft";
@@ -12,7 +12,6 @@ interface UseNoteDraftOptions {
   onClose: () => void;
   /** The note to edit; null starts a new one. */
   note: XenNote | null;
-  startType?: NoteType;
   onOpenNote?: (id: string) => void;
 }
 
@@ -20,28 +19,33 @@ interface UseNoteDraftOptions {
  * The state behind the note editor: the draft being typed, the note as the server holds it (`live`), autosave,
  * saving on close, and the actions that change the note outside the draft (photos and reminders).
  */
-export function useNoteDraft({ open, onClose, note, startType, onOpenNote }: UseNoteDraftOptions) {
+export function useNoteDraft({ open, onClose, note, onOpenNote }: UseNoteDraftOptions) {
   const { enqueueSnackbar } = useSnackbar();
   const actions = useXenNoteActions();
 
   const initial = useMemo(
-    () =>
-      note
-        ? draftFromNote(note)
-        : emptyDraft({
-            type: startType ?? "text",
-            checklist: startType === "checklist" ? [{ text: "", done: false }] : [],
-          }),
+    () => (note ? draftFromNote(note) : emptyDraft()),
     // The draft is reset each time the dialog opens, for a given note or a fresh start
     // eslint-disable-next-line react-hooks/exhaustive-deps
-    [open, note?._id, startType],
+    [open, note?._id],
   );
   const [draft, setDraft] = useState<NoteDraft>(initial);
   const [saving, setSaving] = useState(false);
-  // Autosave state for an existing note: shown beside Done as "Saving…" then "Saved"
+  // Autosave state, shown beside the back arrow as "Saving…" then "Saved"
   const [autosave, setAutosave] = useState<"idle" | "saving" | "saved">("idle");
   // What the server holds for this note right now (photos and the link change it outside the draft).
   const [live, setLive] = useState<XenNote | null>(note);
+  // One editing session per open: a new `id` each time the dialog opens or moves to another note.
+  const [session, setSession] = useState({ id: 0, initial });
+  // Reset when the dialog opens for a note (or a fresh start), never because the board refetched behind it: a
+  // collaborator's live update must not wipe what is being typed. This happens while rendering, not in an effect, so
+  // the text editor (which reads its text once, when it mounts) never starts with the previous note's text.
+  if (open && session.initial !== initial) {
+    setSession({ id: session.id + 1, initial });
+    setDraft(initial);
+    setLive(note);
+    setAutosave("idle");
+  }
   const pendingSave = useRef<Promise<XenNote> | null>(null);
   // A new note being created by autosave; closing waits for it so the note isn't created twice.
   const pendingCreate = useRef<Promise<XenNote> | null>(null);
@@ -76,16 +80,6 @@ export function useNoteDraft({ open, onClose, note, startType, onOpenNote }: Use
       if (pendingSave.current === request) pendingSave.current = null;
     }
   };
-
-  // Reset when the dialog opens for a note (or a fresh start), never because the board refetched behind
-  // it: a collaborator's live update must not wipe what is being typed.
-  useEffect(() => {
-    if (open) {
-      setDraft(initial);
-      setLive(note);
-    }
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [open, initial]);
 
   const readOnly = !!live && !live.can_edit;
   const set = (patch: Partial<NoteDraft>) => setDraft((d) => ({ ...d, ...patch }));
@@ -126,9 +120,6 @@ export function useNoteDraft({ open, onClose, note, startType, onOpenNote }: Use
     return () => clearTimeout(timer);
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, [draft, live, open, readOnly, saving]);
-  useEffect(() => {
-    if (open) setAutosave("idle");
-  }, [open, initial]);
 
   // Save what is in the editor (a new note is created, a changed one updated). False if it couldn't be saved, in which
   // case the editor stays as it is so nothing typed is lost.
@@ -202,6 +193,7 @@ export function useNoteDraft({ open, onClose, note, startType, onOpenNote }: Use
 
   return {
     initial,
+    sessionId: session.id,
     draft,
     setDraft,
     set,
