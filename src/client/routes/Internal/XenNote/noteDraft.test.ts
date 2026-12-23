@@ -1,5 +1,6 @@
 import { describe, it, expect } from "vitest";
 import {
+  cardItems,
   changeType,
   checklistProgress,
   draftFromNote,
@@ -11,6 +12,7 @@ import {
   moveItem,
   splitLinks,
   toInput,
+  toggleList,
 } from "./noteDraft";
 import type { XenNote } from "../../../types/XenNote";
 
@@ -184,5 +186,36 @@ describe("splitLinks", () => {
       { text: ", then stop" },
     ]);
     expect(splitLinks("plain")).toEqual([{ text: "plain" }]);
+  });
+});
+
+describe("cardItems", () => {
+  const item = (text: string, done = false) => ({ text, done });
+
+  it("shows what is left to do before what is done, keeping each item's place in the list", () => {
+    const shown = cardItems([item("a", true), item("b"), item(" "), item("c", true), item("d")]);
+    expect(shown.open.map((x) => x.index)).toEqual([1, 4]);
+    expect(shown.done.map((x) => x.index)).toEqual([0, 3]);
+    expect([shown.moreOpen, shown.moreDone]).toEqual([0, 0]);
+  });
+
+  it("always leaves room for finished items and counts what doesn't fit", () => {
+    const shown = cardItems([
+      ...Array.from({ length: 10 }, (_, i) => item(`open ${i}`)),
+      ...Array.from({ length: 5 }, (_, i) => item(`done ${i}`, true)),
+    ]);
+    expect([shown.open.length, shown.moreOpen, shown.done.length, shown.moreDone]).toEqual([8, 2, 3, 2]);
+  });
+});
+
+describe("toggleList", () => {
+  it("gives an empty note a row to type in, and turns a list back into text", () => {
+    const list = toggleList(emptyDraft());
+    expect(list).toMatchObject({ type: "checklist", checklist: [{ text: "", done: false }] });
+    expect(toggleList({ ...list, checklist: [{ text: "Milk", done: false }] })).toMatchObject({
+      type: "text",
+      body: "Milk",
+      checklist: [],
+    });
   });
 });

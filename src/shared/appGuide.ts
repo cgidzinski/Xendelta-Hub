@@ -516,10 +516,10 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
     pitch: { text: "Try XenNote for quick notes and checklists you can share.", link: "/internal/xennote" },
     features: [
       "Write notes, checklists and link notes.",
-      "Open a note to read it, then tap Edit to write with a formatting toolbar.",
+      "Open a note and start typing, with a formatting toolbar for text. It saves as you go.",
       "Text notes are stored as Markdown, and you can edit the Markdown directly.",
       "Link notes by title and see linked and unlinked references in the note dialog.",
-      "Tick checklist items right from the board, and drag them to reorder.",
+      "Tick checklist items right from the board, which shows what is left to do first, and drag them to reorder.",
       "Add photos to a note.",
       "Pin, archive, colour and label notes.",
       "Organize notebook pages into sections and nest related pages underneath them.",

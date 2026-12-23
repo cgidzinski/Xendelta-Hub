@@ -1,27 +1,12 @@
 import { useDeferredValue, useEffect, useMemo, useState, type ReactNode } from "react";
 import { useSearchParams } from "react-router-dom";
 import { useQueryClient } from "@tanstack/react-query";
-import {
-  Box,
-  Button,
-  FormControlLabel,
-  IconButton,
-  InputAdornment,
-  MenuItem,
-  Stack,
-  Switch,
-  TextField,
-  Tooltip,
-  Typography,
-} from "@mui/material";
+import { Box, Button, InputAdornment, TextField, Typography } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
-import CheckBoxOutlinedIcon from "@mui/icons-material/CheckBoxOutlined";
-import ChecklistIcon from "@mui/icons-material/Checklist";
 import PushPinOutlinedIcon from "@mui/icons-material/PushPinOutlined";
 import SearchIcon from "@mui/icons-material/Search";
 import StickyNote2OutlinedIcon from "@mui/icons-material/StickyNote2Outlined";
 import { closeSnackbar, useSnackbar } from "notistack";
-import type { NoteType } from "@shared/xennote/notes";
 import { normalizeTitle } from "@shared/xennote/wikiLinks";
 import { sectionLabelSx } from "../../../components/ui/surfaceStyles";
 import PageHeader from "../../../components/ui/PageHeader";
@@ -41,11 +26,13 @@ import {
   useXenNotes,
 } from "../../../hooks/xennote/useXenNote";
 import type { NoteFilters, XenNote as Note } from "../../../types/XenNote";
-import { NOTE_SORTS, isNoteSort, sortNotes, type NoteSort } from "./noteSort";
+import { isNoteSort, sortNotes, type NoteSort } from "./noteSort";
 import NoteCard from "./components/NoteCard";
 import NoteEditor from "./components/NoteEditor";
 import NoteTrash from "./components/NoteTrash";
+import NoteBoardOptions from "./components/NoteBoardOptions";
 import NoteBulkBar from "./components/NoteBulkBar";
+import NoteFilterChips from "./components/NoteFilterChips";
 import NoteNavButton from "./components/NoteNavButton";
 
 export default function XenNote() {
@@ -61,10 +48,12 @@ export default function XenNote() {
   const sharedOnly = scope === "loose" && searchParams.get("ownership") === "shared";
   const label = searchParams.get("label");
   const search = searchParams.get("q") ?? "";
-  const setFilter = (key: string, value: string) => {
+  const setFilters = (values: Record<string, string>) => {
     const next = new URLSearchParams(searchParams);
-    if (value) next.set(key, value);
-    else next.delete(key);
+    for (const [key, value] of Object.entries(values)) {
+      if (value) next.set(key, value);
+      else next.delete(key);
+    }
     setSearchParams(next, { replace: true });
   };
   const [sort, setSort] = useLocalStorageState<NoteSort>("xennote_sort", "edited", isNoteSort);
@@ -73,7 +62,7 @@ export default function XenNote() {
   const [selectedIds, setSelectedIds] = useState<string[]>([]);
   const q = useDeferredValue(search);
 
-  const [editor, setEditor] = useState<{ note: Note | null; startType?: NoteType } | null>(null);
+  const [editor, setEditor] = useState<{ note: Note | null } | null>(null);
 
   useRecordLink(
     "note",
@@ -217,7 +206,6 @@ export default function XenNote() {
   );
 
   const scopeTitle = scope === "loose" ? "Loose notes" : scope === "archive" ? "Archive" : "Trash";
-  const startNote = (type?: NoteType) => setEditor({ note: null, startType: type });
   const empty = !!notes && notes.length === 0;
   const canWrite = scope === "loose" && !sharedOnly;
   const hasLabelFilter = labels.length > 0 || !!label;
@@ -257,14 +245,9 @@ export default function XenNote() {
           leading={<NoteNavButton />}
           actions={
             canWrite && (
-              <>
-                <Button variant="outlined" startIcon={<CheckBoxOutlinedIcon />} onClick={() => startNote("checklist")}>
-                  New list
-                </Button>
-                <Button variant="contained" startIcon={<AddIcon />} onClick={() => startNote("text")}>
-                  New note
-                </Button>
-              </>
+              <Button variant="contained" startIcon={<AddIcon />} onClick={() => setEditor({ note: null })}>
+                New
+              </Button>
             )
           }
         />
@@ -272,12 +255,12 @@ export default function XenNote() {
         {scope === "trash" && <NoteTrash />}
 
         {scope !== "trash" && (
-          <Box sx={{ display: "flex", gap: 1, mb: 2 }}>
+          <Box sx={{ display: "flex", gap: 0.5, mb: 1 }}>
             <TextField
               fullWidth
               placeholder="Search notes, lists and links"
               value={search}
-              onChange={(e) => setFilter("q", e.target.value)}
+              onChange={(e) => setFilters({ q: e.target.value })}
               slotProps={{
                 input: {
                   startAdornment: (
@@ -290,72 +273,25 @@ export default function XenNote() {
               }}
               sx={{ flex: 1, minWidth: 0 }}
             />
-            <TextField
-              select
-              value={sort}
-              onChange={(e) => setSort(e.target.value as NoteSort)}
-              aria-label="Sort notes"
-              slotProps={{ input: { sx: { borderRadius: 3, height: 44 } } }}
-              sx={{ width: { xs: 130, sm: 160 } }}
-            >
-              {NOTE_SORTS.map((s) => (
-                <MenuItem key={s.value} value={s.value}>
-                  {s.label}
-                </MenuItem>
-              ))}
-            </TextField>
-            <Tooltip title={selecting ? "Stop selecting" : "Select notes to change together"}>
-              <span>
-                <IconButton
-                  aria-label="Select notes"
-                  aria-pressed={selecting}
-                  color={selecting ? "primary" : "default"}
-                  disabled={!notes || notes.length === 0}
-                  onClick={() => (selecting ? stopSelecting() : setSelecting(true))}
-                  sx={{ height: 44, width: 44 }}
-                >
-                  <ChecklistIcon />
-                </IconButton>
-              </span>
-            </Tooltip>
+            <NoteBoardOptions
+              sort={sort}
+              onSort={setSort}
+              selecting={selecting}
+              canSelect={!!notes && notes.length > 0}
+              onSelecting={(on) => (on ? setSelecting(true) : stopSelecting())}
+            />
           </Box>
         )}
 
         {(scope === "loose" || (scope === "archive" && hasLabelFilter)) && (
-          <Stack direction="row" sx={{ gap: 2, alignItems: "center", flexWrap: "wrap", mb: 2.75 }}>
-            {scope === "loose" && (
-              <FormControlLabel
-                label="Shared with me"
-                control={
-                  <Switch
-                    checked={sharedOnly}
-                    onChange={(_, checked) => setFilter("ownership", checked ? "shared" : "")}
-                    slotProps={{ input: { role: "switch" } }}
-                  />
-                }
-                sx={{ m: 0 }}
-              />
-            )}
-            {hasLabelFilter && (
-              <TextField
-                select
-                id="xennote-label"
-                label="Label"
-                size="small"
-                value={label ?? ""}
-                onChange={(e) => setFilter("label", e.target.value)}
-                sx={{ minWidth: 128, maxWidth: 220 }}
-              >
-                <MenuItem value="">Any label</MenuItem>
-                {label && !labels.some(({ name }) => name === label) && <MenuItem value={label}>{label}</MenuItem>}
-                {labels.map(({ name }) => (
-                  <MenuItem key={name} value={name}>
-                    {name}
-                  </MenuItem>
-                ))}
-              </TextField>
-            )}
-          </Stack>
+          <NoteFilterChips
+            sharedOnly={scope === "loose" ? sharedOnly : undefined}
+            label={label}
+            labels={labels.map((l) => l.name)}
+            onShared={(on) => setFilters({ ownership: on ? "shared" : "" })}
+            onLabel={(name) => setFilters({ label: name ?? "" })}
+            onAll={() => setFilters({ ownership: "", label: "" })}
+          />
         )}
 
         {selecting && scope !== "trash" && (
@@ -423,7 +359,6 @@ export default function XenNote() {
         open={!!editor}
         onClose={() => setEditor(null)}
         note={editor?.note ?? null}
-        startType={editor?.startType}
         labelSuggestions={labels.map((l) => l.name)}
         titles={titles}
         onOpenNote={openNoteById}
