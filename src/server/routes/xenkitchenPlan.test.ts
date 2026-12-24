@@ -9,6 +9,7 @@ beforeAll(async () => {
     () => import("./xenkitchen.js"),
     () => import("./xenkitchenPlan.js"),
     () => import("./xennote/index.js"),
+    () => import("./feed/index.js"),
   ]);
 }, 180_000);
 afterAll(async () => {
@@ -377,5 +378,57 @@ describe("a plan's shopping list", () => {
     const second = await send(me, plan);
     expect(second.body.data.made).toBe(true);
     expect(second.body.data.note_id).not.toBe(first);
+  });
+});
+
+describe("finding the plan and the list from outside", () => {
+  const overview = async (who: U, today = TODAY) =>
+    (await api(who).get(`/plans/overview?today=${today}`)).body.data.plans as any[];
+  const cards = async (who: U, today = TODAY) =>
+    (await request(t.app).get(`/api/feed/attention?today=${today}`).set(as(who))).body.data.cards as any[];
+
+  it("shows today's meals, and a list only once it is made and until it is all got or discarded", async () => {
+    const { me, book, plan } = await setup();
+    const friend = await createUser();
+    await join(me, plan, friend);
+    const pasta = await recipe(me, book, "Pasta", [
+      { name: "spaghetti", quantity: "200", unit: "g" },
+      { name: "garlic", quantity: "2", unit: "cloves" },
+    ]);
+    await add(me, plan, { date: TODAY, item_id: pasta, slot: "dinner" });
+
+    // Planned, but nobody has made a list: the preview says so and nothing points at a list.
+    expect((await list(me, plan)).body.data.started).toBe(false);
+    expect(await overview(friend)).toMatchObject([
+      { _id: plan, people: 2, today: [{ title: "Pasta", slot: "dinner", item_id: pasta }], shopping: null },
+    ]);
+    expect((await cards(friend)).map((c) => c.title)).toEqual(["Tonight: Pasta"]);
+
+    await api(me).put(`/plans/${plan}/shopping/days`, { from: TODAY, to: "2026-07-12" });
+    expect((await list(me, plan)).body.data.started).toBe(true);
+    expect((await overview(friend))[0].shopping).toEqual({ from: TODAY, to: "2026-07-12", to_buy: 2, total: 2 });
+    const mine = await cards(friend);
+    expect(mine.map((c) => c.title)).toEqual(["Tonight: Pasta", "2 things to buy"]);
+    expect(mine[0].link).toBe(`/internal/xenkitchen/${pasta}`);
+    expect(mine[1].link).toBe(`/internal/xenkitchen/plan/shopping?plan=${plan}`);
+    expect(mine.every((c) => c.count === 0)).toBe(true);
+
+    // All got: the list is finished, so it stops being pointed at.
+    const { lines } = (await list(me, plan)).body.data;
+    for (const l of lines) await api(friend).put(`/plans/${plan}/shopping/have`, { key: l.key, have: true });
+    expect((await overview(me))[0].shopping).toBeNull();
+    expect((await cards(me)).map((c) => c.title)).toEqual(["Tonight: Pasta"]);
+
+    // Something left again, then discarded: gone for everyone, and the meals stay planned.
+    await api(me).put(`/plans/${plan}/shopping/have`, { key: lines[0].key, have: false });
+    expect((await overview(me))[0].shopping).toMatchObject({ to_buy: 1, total: 2 });
+    const stranger = await createUser();
+    expect((await api(stranger).del(`/plans/${plan}/shopping`)).status).toBe(404);
+    expect((await api(friend).del(`/plans/${plan}/shopping`)).status).toBe(200);
+    expect((await overview(me))[0].shopping).toBeNull();
+    const after = (await list(me, plan)).body.data;
+    expect(after).toMatchObject({ started: false, have: [], extras: [], meals: 1 });
+    // Another day: nothing planned, so no meal card either.
+    expect(await cards(me, "2026-07-07")).toEqual([]);
   });
 });

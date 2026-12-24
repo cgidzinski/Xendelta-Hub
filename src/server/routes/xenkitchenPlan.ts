@@ -26,6 +26,7 @@ import {
   xenKitchenShoppingSendSchema,
 } from "../utils/validation";
 import { AppError, callerId } from "../utils/http";
+import { extrasOf, planFor, plansOverview, serialize, shoppingFor, toBuy } from "../utils/xenKitchenPlans";
 import { canView } from "../utils/xenKitchen";
 import { PUBLIC_USER_FIELDS, cosmeticsOf } from "../utils/publicUser";
 import { SocketManager } from "../infrastructure/SocketManager";
@@ -33,10 +34,7 @@ import { notify } from "../utils/notificationUtils";
 import { addRefused, firstBlocked } from "../social/policy";
 import {
   MEAL_PLAN_PEOPLE_MAX,
-  PLAN_SLOTS,
   SHOPPING_EXTRAS_LIMIT,
-  buildShoppingList,
-  extraLine,
   shoppingChanges,
   shoppingLineText,
   type ShoppingLine,
@@ -91,77 +89,7 @@ async function serializePlans(plans: PlanDoc[]) {
   }));
 }
 
-const slotOrder = (slot: string | null | undefined) => {
-  const at = PLAN_SLOTS.indexOf((slot || "") as (typeof PLAN_SLOTS)[number]);
-  // Meals with a time come in the order of the day; those without come after them.
-  return at <= 0 ? PLAN_SLOTS.length : at;
-};
-
-/**
- * Entries in a range, in the order of the day, each with its recipe (null for a meal that is only text). An entry whose
- * recipe is gone is dropped and removed.
- */
-async function planFor(planId: string, from: string, to: string) {
-  const entries = await XenKitchenPlan.find({ plan_id: planId, date: { $gte: from, $lte: to } })
-    .sort({ date: 1, created_at: 1 })
-    .lean();
-  const items = await XenKitchenItem.find(
-    { _id: { $in: entries.filter((e) => e.item_id).map((e) => e.item_id) } },
-    "title servings ingredients",
-  ).lean();
-  const byId = new Map(items.map((i) => [String(i._id), i]));
-  const dangling = entries.filter((e) => e.item_id && !byId.has(String(e.item_id)));
-  if (dangling.length > 0) await XenKitchenPlan.deleteMany({ _id: { $in: dangling.map((e) => e._id) } });
-  type Item = (typeof items)[number];
-  const planned: Array<{ entry: (typeof entries)[number]; item: Item | null }> = [];
-  for (const e of entries) {
-    const item = e.item_id ? byId.get(String(e.item_id)) : null;
-    if (item || !e.item_id) planned.push({ entry: e, item: item ?? null });
-  }
-  return planned.sort(
-    (a, b) => a.entry.date.localeCompare(b.entry.date) || slotOrder(a.entry.slot) - slotOrder(b.entry.slot),
-  );
-}
-
-type Planned = Awaited<ReturnType<typeof planFor>>[number];
-type PlannedItem = { _id: unknown; title?: string | null; servings?: number | null };
-
-const serialize = ({ entry, item }: { entry: Planned["entry"]; item: PlannedItem | null }) => ({
-  _id: String(entry._id),
-  date: entry.date,
-  item_id: item ? String(item._id) : null,
-  title: item ? item.title || "Untitled" : entry.text || "Meal",
-  slot: entry.slot || "",
-  servings: entry.servings ?? null,
-  recipe_servings: item?.servings ?? null,
-});
-
-/** The shopping list for the recipes planned in a range. Meals that are only text add nothing. */
-async function shoppingFor(planId: string, from: string, to: string) {
-  const plan = (await planFor(planId, from, to)).filter((p) => p.item);
-  const lines = buildShoppingList(
-    plan.map(({ entry, item }) => ({
-      title: item!.title || "Untitled",
-      servings: entry.servings ?? null,
-      recipeServings: item!.servings ?? null,
-      ingredients: item!.ingredients.map((i) => ({ name: i.name, quantity: i.quantity, unit: i.unit })),
-    })),
-  );
-  return { meals: plan.length, lines };
-}
-
 type Sent = Array<{ key: string; item_id: string; text: string }>;
-
-const extrasOf = (plan: PlanDoc) =>
-  (plan.shopping?.extras ?? []).map((e) => ({ _id: String(e._id), text: e.text ?? "", done: !!e.done }));
-
-/** What is still to buy: the lines nobody ticked, then the hand-added things nobody ticked. */
-const toBuy = (lines: ShoppingLine[], plan: PlanDoc) => [
-  ...lines.filter((l) => !(plan.shopping?.have ?? []).includes(l.key)),
-  ...extrasOf(plan)
-    .filter((e) => !e.done)
-    .map(extraLine),
-];
 
 /** The days the plan's list is for: the ones chosen, or a week from the caller's today when none were yet. */
 const shoppingDays = (plan: PlanDoc, today: string) =>
@@ -194,6 +122,14 @@ const touch = (id: unknown, update: Record<string, unknown>) =>
   );
 
 module.exports = function (app: express.Application) {
+  // Every plan I am on with today's meals and its shopping list, for the XenKitchen page.
+  app.get("/api/xenkitchen/plans/overview", authenticateToken, async (req, res) => {
+    const { today } = xenKitchenShoppingSchema.parse(req.query);
+    const uid = callerId(req);
+    await myPlans(uid);
+    res.json({ status: true, data: { plans: await plansOverview(uid, today) } });
+  });
+
   // ---------- plans and their people ----------
   app.get("/api/xenkitchen/plans", authenticateToken, async (req, res) => {
     res.json({ status: true, data: { plans: await serializePlans(await myPlans(callerId(req))) } });
@@ -450,6 +386,8 @@ module.exports = function (app: express.Application) {
           to,
           // The days chosen are over: time to start a new list.
           passed: chosen && to < today,
+          // False while this is only a preview: nobody has made the list yet.
+          started: chosen,
           meals,
           lines,
           have,
@@ -476,6 +414,20 @@ module.exports = function (app: express.Application) {
       });
       planChanged(plan);
       res.json({ status: true, message: "Saved" });
+    },
+  );
+
+  // Discard the list: its days, ticks and hand-added things go. The meals stay planned, and a note it was exported to
+  // stays in XenNote.
+  app.delete(
+    "/api/xenkitchen/plans/:planId/shopping",
+    authenticateToken,
+    validateParams(xenKitchenMealPlanParamSchema),
+    async (req, res) => {
+      const plan = await loadPlan(callerId(req), req.params.planId as string);
+      await touch(plan._id, { $set: { shopping: { have: [], extras: [], exports: [] } } });
+      planChanged(plan);
+      res.json({ status: true, message: "Shopping list discarded" });
     },
   );
 

@@ -1,4 +1,4 @@
-import { useState } from "react";
+import { useEffect, useRef, useState } from "react";
 import { useNavigate } from "react-router-dom";
 import {
   Alert,
@@ -26,6 +26,7 @@ import MoreVertIcon from "@mui/icons-material/MoreVert";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import { addDays, format, parseISO } from "date-fns";
 import ReplayIcon from "@mui/icons-material/Replay";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { useSnackbar } from "notistack";
 import {
   PLAN_SLOT_LABELS,
@@ -42,6 +43,7 @@ import SectionLabel from "../../../components/ui/SectionLabel";
 import ErrorDisplay from "../../../components/ErrorDisplay";
 import PeoplePicker from "../../../components/PeoplePicker";
 import { useTitle } from "../../../hooks/useTitle";
+import { useConfirm } from "../../../components/ui/ConfirmProvider";
 import type { SearchedUser } from "../../../hooks/people/usePeople";
 import { useKitchenSocket } from "../../../hooks/xenkitchen/useKitchenSocket";
 import {
@@ -50,6 +52,7 @@ import {
   useRemoveShoppingExtra,
   useSendShoppingList,
   useSetShoppingDays,
+  useDiscardShoppingList,
   useShoppingList,
   useTickShoppingExtra,
   useTickShoppingLine,
@@ -144,6 +147,20 @@ export default function ShoppingList() {
   const label = rangeLabel(start, parseISO(to));
   const { data: meals = [] } = usePlan(list.data ? plan?._id : undefined, from, to);
   const setShoppingDays = useSetShoppingDays();
+  const discard = useDiscardShoppingList();
+  const confirm = useConfirm();
+  // Opening this page is what makes the list: until then the plan only has a preview of one. Once per plan per visit,
+  // so discarding the list here doesn't make it again.
+  const made = useRef<string | null>(null);
+  const preview = list.data && !list.data.started ? list.data : null;
+  const makeList = setShoppingDays.mutate;
+  useEffect(() => {
+    if (!plan || !list.data || made.current === plan._id) return;
+    // A list that is already there counts as made, so discarding it here leaves it discarded.
+    made.current = plan._id;
+    if (!preview) return;
+    makeList({ planId: plan._id, from: preview.from, to: preview.to });
+  }, [plan, list.data, preview, makeList]);
   const tickLine = useTickShoppingLine();
   const addExtra = useAddShoppingExtra();
   const tickExtra = useTickShoppingExtra();
@@ -188,6 +205,22 @@ export default function ShoppingList() {
   const got = gotLines.length + gotExtras.length;
   const note = list.data?.note ?? null;
   const amount = (l: { quantity: string; unit: string }) => [l.quantity, l.unit].filter(Boolean).join(" ");
+
+  const discardList = async () => {
+    const sure = await confirm({
+      title: "Discard this shopping list?",
+      message: `The ticks and anything added by hand go, for everyone on “${plan.name}”. The meals stay planned, and you can make a new list any time.`,
+      confirmLabel: "Discard list",
+    });
+    if (!sure) return;
+    discard.mutate(plan._id, {
+      onSuccess: () => {
+        enqueueSnackbar("Shopping list discarded");
+        back();
+      },
+      onError: failed("Couldn't discard the list"),
+    });
+  };
 
   const add = () => {
     const text = draft.trim();
@@ -281,6 +314,17 @@ export default function ShoppingList() {
             <ReplayIcon fontSize="small" />
           </ListItemIcon>
           Start a new list
+        </MenuItem>
+        <MenuItem
+          onClick={() => {
+            setMenu(null);
+            void discardList();
+          }}
+        >
+          <ListItemIcon>
+            <DeleteOutlineIcon fontSize="small" />
+          </ListItemIcon>
+          Discard list
         </MenuItem>
         <MenuItem
           disabled={toBuy === 0}

@@ -1,11 +1,12 @@
 import type { AttentionCard, AttentionResponse, AttentionSeverity } from "@shared/feed";
-import type { AttentionProvider } from "./providers/types";
+import type { AttentionContext, AttentionProvider } from "./providers/types";
 import { routineProvider } from "./providers/xenroutine";
 import { formsProvider } from "./providers/xenforms";
 import { splitProvider } from "./providers/xensplit";
 import { budgetProvider } from "./providers/xenbudget";
 import { chatProvider } from "./providers/chat";
 import { mentionsProvider } from "./providers/mentions";
+import { kitchenProvider } from "./providers/xenkitchen";
 
 // "Needs attention": every sub-app that has something waiting adds a provider to this list. They run side by side;
 // one that is slow or fails is left out and the rest still answer.
@@ -16,6 +17,7 @@ export const PROVIDERS: AttentionProvider[] = [
   chatProvider,
   mentionsProvider,
   formsProvider,
+  kitchenProvider,
 ];
 
 export const PROVIDER_TIMEOUT_MS = 4000;
@@ -33,11 +35,12 @@ export async function readAttention(
   userId: string,
   providers: AttentionProvider[] = PROVIDERS,
   timeoutMs = PROVIDER_TIMEOUT_MS,
+  context: AttentionContext = {},
 ): Promise<AttentionResponse> {
   const settled = await Promise.allSettled(
     providers.map((p) =>
       withTimeout(
-        Promise.resolve().then(() => p.fetch(userId)),
+        Promise.resolve().then(() => p.fetch(userId, context)),
         timeoutMs,
         p.key,
       ),

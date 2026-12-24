@@ -1,3 +1,4 @@
+import { format } from "date-fns";
 import { useCallback, useState } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../config/api";
@@ -30,9 +31,12 @@ export const useAttention = (enabled = true) => {
   useSocketInvalidate("xenbudget:book_update", keys, shouldRefresh);
   useSocketInvalidate("chat:message", keys, shouldRefresh);
   useSocketInvalidate("chat:read", keys, shouldRefresh);
+  useSocketInvalidate("xenkitchen:book_update", keys, shouldRefresh);
   return useQuery({
     queryKey: feedKeys.attention(),
-    queryFn: () => api.get<AttentionResponse>("/api/feed/attention"),
+    // My calendar day goes along for the cards that depend on it, such as today's meal.
+    queryFn: () =>
+      api.get<AttentionResponse>("/api/feed/attention", { params: { today: format(new Date(), "yyyy-MM-dd") } }),
     staleTime: 30_000,
     enabled,
   });
