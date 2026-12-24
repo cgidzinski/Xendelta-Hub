@@ -181,6 +181,12 @@ export function parseQuickLinkUrl(value: string): URL | null {
   }
 }
 
+/** What a link is called until its page's title is known. */
+export const defaultLinkLabel = (url: URL) => url.hostname.replace(/^www\./i, "").slice(0, 80);
+
+/** Where a site's icon usually is, for pages that don't name one. */
+export const fallbackIconUrl = (url: URL | string) => new URL("/favicon.ico", url).href;
+
 const SEARCH_URLS: Record<SearchEngine, string> = {
   Google: "https://www.google.com/search",
   DuckDuckGo: "https://duckduckgo.com/",

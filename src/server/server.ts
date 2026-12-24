@@ -306,7 +306,7 @@ require("./routes/xenkitchenPlan.ts")(app);
 require("./routes/xenkitchenTimers.ts")(app);
 require("./routes/xennote")(app);
 require("./routes/xenforms")(app);
-require("./routes/xenstart.ts").default(app);
+require("./routes/xenstart").default(app);
 require("./routes/feed")(app);
 
 // vite-express appends its static handler at listen() time - after this module has

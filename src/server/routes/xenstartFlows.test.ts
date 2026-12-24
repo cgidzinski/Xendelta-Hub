@@ -19,7 +19,7 @@ const path = "/api/xenstart";
 const usagePath = "/api/feed/usage";
 
 beforeAll(async () => {
-  t = await startTestApp([() => import("./xenstart.js"), () => import("./feed/index.js")]);
+  t = await startTestApp([() => import("./xenstart/index.js"), () => import("./feed/index.js")]);
 }, 180_000);
 afterAll(async () => {
   await t?.stop();
@@ -300,6 +300,7 @@ describe("XenStart", () => {
       .get(imagePath)
       .set(auth(owner.token))
       .expect("Content-Type", "image/webp")
+      .expect("Cache-Control", /immutable/)
       .expect(200);
     expect(await sharp(image.body).metadata()).toMatchObject({ format: "webp", width: 20, height: 10 });
     await request(t.app).get(imagePath).expect(401);

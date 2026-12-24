@@ -6,6 +6,8 @@ import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   BACKGROUND_FITS,
   BACKGROUND_UPLOAD_LIMIT,
+  defaultLinkLabel,
+  fallbackIconUrl,
   parseQuickLinkUrl,
   XENSTART_PATH,
   type BackgroundFit,
@@ -56,8 +58,7 @@ export function LinkDialog({
   });
   const metadata = useQuery({ ...options(lookup), enabled: !!lookup && changedUrl && lookup === parsed?.href });
   const suggestion = changedUrl
-    ? ((lookup === parsed?.href ? metadata.data?.label : undefined) ??
-      parsed?.hostname.replace(/^www\./i, "").slice(0, 80))
+    ? ((lookup === parsed?.href ? metadata.data?.label : undefined) ?? (parsed ? defaultLinkLabel(parsed) : undefined))
     : link?.label;
   const disabled = saving || submitting;
   useEffect(() => {
@@ -90,7 +91,7 @@ export function LinkDialog({
     try {
       const details = changedUrl ? await client.fetchQuery(options(parsed.href)).catch(() => undefined) : link;
       onSave({
-        label: label?.trim() || details?.label || parsed.hostname.replace(/^www\./i, "").slice(0, 80),
+        label: label?.trim() || details?.label || defaultLinkLabel(parsed),
         url: url.trim(),
         iconUrl: details?.iconUrl,
       });
@@ -100,7 +101,7 @@ export function LinkDialog({
   };
   const previewIcon =
     (changedUrl ? (lookup === parsed?.href ? metadata.data?.iconUrl : undefined) : link?.iconUrl) ??
-    (parsed ? new URL("/favicon.ico", parsed).href : undefined);
+    (parsed ? fallbackIconUrl(parsed) : undefined);
 
   return (
     <ResponsiveDialog
