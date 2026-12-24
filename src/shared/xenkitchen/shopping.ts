@@ -23,6 +23,9 @@ export const PLAN_SLOT_LABELS: Record<PlanSlot, string> = {
 };
 /** The longest a meal with no recipe ("Leftovers") can be. */
 export const PLAN_TEXT_MAX = 80;
+/** A meal plan: how long its name can be, and how many people can use one. */
+export const MEAL_PLAN_NAME_MAX = 60;
+export const MEAL_PLAN_PEOPLE_MAX = 20;
 /** The most days the plan shows, or a shopping list covers, at once. */
 export const PLAN_VIEW_MAX_DAYS = 60;
 /** Things added to a shopping list by hand: how long, and how many. */

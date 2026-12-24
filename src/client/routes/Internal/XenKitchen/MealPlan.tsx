@@ -31,21 +31,25 @@ import RemoveIcon from "@mui/icons-material/Remove";
 import RestaurantIcon from "@mui/icons-material/Restaurant";
 import ShoppingCartOutlinedIcon from "@mui/icons-material/ShoppingCartOutlined";
 import TodayIcon from "@mui/icons-material/Today";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import GroupOutlinedIcon from "@mui/icons-material/GroupOutlined";
+import LogoutIcon from "@mui/icons-material/Logout";
 import ExpandMoreIcon from "@mui/icons-material/ExpandMore";
-import { addDays, format, isSameDay } from "date-fns";
+import { addDays, format, isSameDay, parseISO } from "date-fns";
 import { closeSnackbar, useSnackbar } from "notistack";
-import { PLAN_SLOTS, PLAN_SLOT_LABELS } from "@shared/xenkitchen/shopping";
+import { MEAL_PLAN_NAME_MAX, PLAN_SLOTS, PLAN_SLOT_LABELS } from "@shared/xenkitchen/shopping";
 import PageContainer from "../../../components/ui/PageContainer";
 import PageHeader from "../../../components/ui/PageHeader";
-import EmptyState from "../../../components/ui/EmptyState";
 import ListSkeleton from "../../../components/ui/ListSkeleton";
 import ErrorDisplay from "../../../components/ErrorDisplay";
 import { useTitle } from "../../../hooks/useTitle";
-import { canEditBook } from "../../../hooks/xenkitchen/useKitchen";
 import { useKitchenSocket } from "../../../hooks/xenkitchen/useKitchenSocket";
 import {
   useAddPlanEntry,
   useCopyPlanDays,
+  useCreateMealPlan,
+  useRemovePlanPerson,
+  useRenameMealPlan,
   usePlan,
   useRemovePlanEntry,
   useShoppingList,
@@ -55,11 +59,11 @@ import {
 import AddMealDialog from "./components/AddMealDialog";
 import { bottomBarSx, mealTileSx } from "./components/planStyles";
 import { TimersButton } from "./timers/TimerButtons";
-import DaysDialog from "./components/DaysDialog";
+import PlanPeopleDialog from "./components/PlanPeopleDialog";
 import ResponsiveDialog from "../../../components/ui/ResponsiveDialog";
-import SectionLabel from "../../../components/ui/SectionLabel";
-import { DAY, dayFromParam, rangeLabel, shoppingPath, today } from "./planDays";
-import { usePlanBook } from "./usePlanBook";
+import { DAY, rangeLabel, shoppingPath, today, weekOf } from "./planDays";
+import { useMealPlan } from "./useMealPlan";
+import { useAuth } from "../../../contexts/AuthContext";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -67,12 +71,12 @@ const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one :
 function MealRow({
   entry,
   canEdit,
-  bookId,
+  planId,
   days,
 }: {
   entry: PlanEntry;
   canEdit: boolean;
-  bookId: string;
+  planId: string;
   days: Date[];
 }) {
   const { enqueueSnackbar } = useSnackbar();
@@ -104,7 +108,7 @@ function MealRow({
               onClick={() => {
                 closeSnackbar(key);
                 add
-                  .mutateAsync({ bookId, date: entry.date, slot: entry.slot, ...same })
+                  .mutateAsync({ planId, date: entry.date, slot: entry.slot, ...same })
                   .catch(failed("Couldn't put it back"));
               }}
             >
@@ -122,7 +126,7 @@ function MealRow({
     if (view === "move") update.mutate({ id: entry._id, date }, { onError: failed("Couldn't move it") });
     else {
       add.mutate(
-        { bookId, date, slot: entry.slot, ...same },
+        { planId, date, slot: entry.slot, ...same },
         {
           onSuccess: () => enqueueSnackbar(`Added to ${format(day, "EEEE")}`, { variant: "success" }),
           onError: failed("Couldn't add it"),
@@ -276,77 +280,87 @@ function MealRow({
   );
 }
 
-/** Plan meals from a recipe book for any run of days, then make the shopping list for them. */
+/** A meal plan, a week at a time: fill in any day, then make the shopping list. */
 export default function MealPlan() {
   useTitle("Meal plan");
-  // Plans are shared per book: a meal someone else adds shows up here.
+  // A plan is used together: a meal someone else adds shows up here.
   useKitchenSocket();
   const { enqueueSnackbar } = useSnackbar();
   const navigate = useNavigate();
-  const { books, book, isLoading: booksLoading, start, count, days, from, to, label, set } = usePlanBook();
-  const canEdit = canEditBook(book?.my_role);
-  const last = days[days.length - 1];
-
-  // The shopping list is for what is still to come: from today when today is among the days shown.
+  const { user } = useAuth();
+  const { plans, plan, isLoading: plansLoading, weekStart, days, from, to, label, set } = useMealPlan();
   const now = today();
-  const shopStart = now > start && now <= last ? now : start;
-  const shopFrom = format(shopStart, DAY);
 
-  const { data: entries = [], isLoading, isError, error, refetch } = usePlan(book?._id, from, to);
-  const shopping = useShoppingList(book?._id, shopFrom, to);
+  const { data: entries = [], isLoading, isError, error, refetch } = usePlan(plan?._id, from, to);
+  const shopping = useShoppingList(plan?._id, format(now, DAY));
   const copyDays = useCopyPlanDays();
+  const createPlan = useCreateMealPlan();
+  const renamePlan = useRenameMealPlan();
+  const leave = useRemovePlanPerson();
   const [adding, setAdding] = useState<Date | null>(null);
   const [options, setOptions] = useState<HTMLElement | null>(null);
-  const [choosing, setChoosing] = useState(false);
-  // Copying from earlier: the first day to copy from, while it is being chosen.
-  const [copyFrom, setCopyFrom] = useState<string | null>(null);
+  const [picker, setPicker] = useState<HTMLElement | null>(null);
+  const [people, setPeople] = useState(false);
+  // Naming a plan: a new one, or this one being renamed.
+  const [naming, setNaming] = useState<{ mode: "new" | "rename"; name: string } | null>(null);
   const back = () => navigate("/internal/xenkitchen");
+  const failed = (fallback: string) => (e: unknown) =>
+    enqueueSnackbar((e as Error).message || fallback, { variant: "error" });
 
-  if (booksLoading) return <ListSkeleton rows={4} height={96} />;
-  if (!book) {
-    return (
-      <PageContainer>
-        <PageHeader title="Meal plan" onBack={back} actions={<TimersButton compact />} />
-        <EmptyState
-          title="No recipe book yet"
-          description="Open XenKitchen first to make your recipe book, then plan meals from it."
-        />
-      </PageContainer>
-    );
-  }
+  if (plansLoading || !plan) return <ListSkeleton rows={4} height={96} />;
 
-  const copySource = dayFromParam(copyFrom);
-  const copy = () => {
-    if (!copyFrom || !copySource) return;
+  const copyLastWeek = () =>
     copyDays.mutate(
-      { bookId: book._id, from: copyFrom, to: from, days: count },
+      { planId: plan._id, from: format(addDays(weekStart, -7), DAY), to: from, days: 7 },
       {
-        onSuccess: ({ copied }) => {
-          setCopyFrom(null);
+        onSuccess: ({ copied }) =>
           enqueueSnackbar(
-            copied === 0 ? "Nothing new to copy from those days" : `Copied ${plural(copied, "meal", "meals")}`,
-            {
-              variant: copied === 0 ? "info" : "success",
-            },
-          );
-        },
-        onError: (e) => enqueueSnackbar((e as Error).message || "Couldn't copy the meals", { variant: "error" }),
+            copied === 0
+              ? "Nothing to copy from last week"
+              : `Copied ${plural(copied, "meal", "meals")} from last week`,
+            { variant: copied === 0 ? "info" : "success" },
+          ),
+        onError: failed("Couldn't copy the week"),
       },
     );
+
+  const saveName = () => {
+    const name = naming?.name.trim();
+    if (!naming || !name) return;
+    if (naming.mode === "new") {
+      createPlan.mutate(name, {
+        onSuccess: (made) => {
+          setNaming(null);
+          set({ plan: made._id });
+        },
+        onError: failed("Couldn't make the plan"),
+      });
+    } else {
+      renamePlan.mutate(
+        { planId: plan._id, name },
+        { onSuccess: () => setNaming(null), onError: failed("Couldn't rename it") },
+      );
+    }
   };
 
-  const fromToday = isSameDay(start, now);
+  const leavePlan = () =>
+    leave.mutate(
+      { planId: plan._id, userId: user.id },
+      { onSuccess: () => enqueueSnackbar(`You left “${plan.name}”`), onError: failed("Couldn't leave the plan") },
+    );
+
+  const thisWeek = isSameDay(weekStart, weekOf(now));
   const list = shopping.data;
   const total = list ? list.lines.length + list.extras.length : 0;
   const got = list ? list.have.length + list.extras.filter((e) => e.done).length : 0;
+  const listDays = list ? rangeLabel(parseISO(list.from), parseISO(list.to)) : "";
   const listSummary = !list
     ? ""
     : total === 0
-      ? "Plan a recipe first"
+      ? listDays
       : got > 0
         ? `${got} of ${total} got`
-        : `${plural(total, "item", "items")} for ${plural(list.meals, "meal", "meals")}`;
-  const months = new Set(days.map((d) => d.getMonth())).size;
+        : plural(total, "item", "items");
 
   return (
     <PageContainer>
@@ -355,24 +369,17 @@ export default function MealPlan() {
         onBack={back}
         mb={1}
         subtitle={
-          books.length > 1 ? (
-            <TextField
-              select
-              variant="standard"
-              value={book._id}
-              onChange={(e) => set({ book: e.target.value })}
-              slotProps={{ htmlInput: { "aria-label": "Recipe book" }, input: { disableUnderline: true } }}
-              sx={{ "& .MuiSelect-select": { py: 0.25, color: "text.secondary", fontSize: 14 } }}
-            >
-              {books.map((b) => (
-                <MenuItem key={b._id} value={b._id}>
-                  {b.name}
-                </MenuItem>
-              ))}
-            </TextField>
-          ) : (
-            book.name
-          )
+          <Button
+            color="inherit"
+            onClick={(e) => setPicker(e.currentTarget)}
+            endIcon={<ExpandMoreIcon />}
+            aria-haspopup="menu"
+            aria-label={`Meal plan: ${plan.name}. Choose another or make a new one`}
+            sx={{ ml: -1, minHeight: 36, color: "text.secondary", textTransform: "none", fontSize: 14 }}
+          >
+            {plan.name}
+            {plan.members.length > 1 && ` · ${plan.members.length} people`}
+          </Button>
         }
         actions={
           <>
@@ -390,62 +397,118 @@ export default function MealPlan() {
           </>
         }
       />
+      <Menu open={!!picker} anchorEl={picker} onClose={() => setPicker(null)}>
+        {plans.map((p) => (
+          <MenuItem
+            key={p._id}
+            selected={p._id === plan._id}
+            onClick={() => {
+              setPicker(null);
+              set({ plan: p._id });
+            }}
+          >
+            <ListItemIcon>{p._id === plan._id && <CheckIcon fontSize="small" color="primary" />}</ListItemIcon>
+            {p.name}
+          </MenuItem>
+        ))}
+        <Divider />
+        <MenuItem
+          onClick={() => {
+            setPicker(null);
+            setNaming({ mode: "new", name: "" });
+          }}
+        >
+          <ListItemIcon>
+            <AddIcon fontSize="small" />
+          </ListItemIcon>
+          New meal plan…
+        </MenuItem>
+      </Menu>
       <Menu open={!!options} anchorEl={options} onClose={() => setOptions(null)}>
         <MenuItem
-          disabled={fromToday}
           onClick={() => {
             setOptions(null);
-            set({ from: now });
+            setPeople(true);
+          }}
+        >
+          <ListItemIcon>
+            <GroupOutlinedIcon fontSize="small" />
+          </ListItemIcon>
+          People on this plan…
+        </MenuItem>
+        <MenuItem
+          disabled={thisWeek}
+          onClick={() => {
+            setOptions(null);
+            set({ week: weekOf(now) });
           }}
         >
           <ListItemIcon>
             <TodayIcon fontSize="small" />
           </ListItemIcon>
-          Go to today
+          Go to this week
         </MenuItem>
-        {canEdit && (
+        <MenuItem
+          disabled={copyDays.isPending}
+          onClick={() => {
+            setOptions(null);
+            copyLastWeek();
+          }}
+        >
+          <ListItemIcon>
+            <ContentCopyIcon fontSize="small" />
+          </ListItemIcon>
+          Copy last week onto this one
+        </MenuItem>
+        {plan.owner_id === user.id && (
           <MenuItem
             onClick={() => {
               setOptions(null);
-              setCopyFrom(format(addDays(start, -count), DAY));
+              setNaming({ mode: "rename", name: plan.name });
             }}
           >
             <ListItemIcon>
-              <ContentCopyIcon fontSize="small" />
+              <EditOutlinedIcon fontSize="small" />
             </ListItemIcon>
-            Copy from earlier…
+            Rename plan…
           </MenuItem>
         )}
+        <MenuItem
+          onClick={() => {
+            setOptions(null);
+            leavePlan();
+          }}
+        >
+          <ListItemIcon>
+            <LogoutIcon fontSize="small" />
+          </ListItemIcon>
+          {plan.members.length > 1 ? "Leave this plan" : "Delete this plan"}
+        </MenuItem>
       </Menu>
 
       <Stack direction="row" alignItems="center" sx={{ mb: 1 }}>
-        <Tooltip title={`Earlier ${plural(count, "day", "days")}`}>
+        <Tooltip title="Previous week">
           <IconButton
-            aria-label={`Earlier ${plural(count, "day", "days")}`}
-            onClick={() => set({ from: addDays(start, -count) })}
+            aria-label="Previous week"
+            onClick={() => set({ week: addDays(weekStart, -7) })}
             sx={{ width: 44, height: 44 }}
           >
             <ChevronLeftIcon />
           </IconButton>
         </Tooltip>
-        <Box sx={{ flex: 1, display: "flex", justifyContent: "center" }}>
-          <Button
-            color="inherit"
-            onClick={() => setChoosing(true)}
-            endIcon={<ExpandMoreIcon />}
-            aria-label={`${label}, ${plural(count, "day", "days")}. Change the days shown`}
-            sx={{ minHeight: 44, fontWeight: 600, fontSize: 16 }}
-          >
-            {label}
-            <Typography component="span" variant="body2" color="text.secondary" sx={{ ml: 0.75 }}>
-              · {plural(count, "day", "days")}
+        <Typography sx={{ flex: 1, textAlign: "center", fontWeight: 600 }} aria-live="polite">
+          {label}
+          {thisWeek && (
+            <Typography component="span" variant="body2" color="text.secondary">
+              {" "}
+              · this week
             </Typography>
-          </Button>
-        </Box>
-        <Tooltip title={`Later ${plural(count, "day", "days")}`}>
+          )}
+        </Typography>
+        <Tooltip title="Next week">
           <IconButton
-            aria-label={`Later ${plural(count, "day", "days")}`}
-            onClick={() => set({ from: addDays(start, count) })}
+            aria-label="Next week"
+            onClick={() => set({ week: addDays(weekStart, 7) })}
             sx={{ width: 44, height: 44 }}
           >
             <ChevronRightIcon />
@@ -453,69 +516,44 @@ export default function MealPlan() {
         </Tooltip>
       </Stack>
 
-      {!canEdit && (
-        <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
-          You can see this plan and use the shopping list, but only editors of “{book.name}” can change the meals.
-        </Typography>
-      )}
-
       {isLoading ? (
         <ListSkeleton rows={4} height={96} />
       ) : isError ? (
         <ErrorDisplay error={error as Error} onRetry={() => refetch()} />
       ) : (
         <Stack spacing={1}>
-          {days.map((day, i) => {
+          {days.map((day) => {
             const meals = entries.filter((e) => e.date === format(day, DAY));
             const isToday = isSameDay(day, now);
             return (
-              <Box key={day.toISOString()}>
-                {months > 1 && (i === 0 || day.getDate() === 1) && (
-                  <SectionLabel sx={{ color: "text.secondary", mt: i === 0 ? 0 : 1.5 }}>
-                    {format(day, "MMMM")}
-                  </SectionLabel>
-                )}
-                <Card
-                  variant="outlined"
-                  sx={{
-                    pl: 1.5,
-                    pr: 0.5,
-                    pb: meals.length ? 0.5 : 0,
-                    borderColor: isToday ? "primary.main" : undefined,
-                  }}
-                >
-                  <Stack direction="row" alignItems="center" sx={{ minHeight: 44 }}>
-                    <Typography sx={{ fontWeight: 600, flex: 1 }}>
-                      {format(day, "EEEE")}{" "}
-                      <Typography component="span" variant="body2" color="text.secondary">
-                        {format(day, "MMM d")}
-                        {isToday ? " · today" : ""}
-                      </Typography>
+              <Card
+                key={day.toISOString()}
+                variant="outlined"
+                sx={{ pl: 1.5, pr: 0.5, pb: meals.length ? 0.5 : 0, borderColor: isToday ? "primary.main" : undefined }}
+              >
+                <Stack direction="row" alignItems="center" sx={{ minHeight: 44 }}>
+                  <Typography sx={{ fontWeight: 600, flex: 1 }}>
+                    {format(day, "EEEE")}{" "}
+                    <Typography component="span" variant="body2" color="text.secondary">
+                      {format(day, "MMM d")}
+                      {isToday ? " · today" : ""}
                     </Typography>
-                    {canEdit ? (
-                      <Button
-                        startIcon={<AddIcon />}
-                        onClick={() => setAdding(day)}
-                        aria-label={`Add a meal on ${format(day, "EEEE, MMM d")}`}
-                        sx={{ minHeight: 44 }}
-                      >
-                        {meals.length ? "Add" : "Add meal"}
-                      </Button>
-                    ) : (
-                      meals.length === 0 && (
-                        <Typography variant="body2" color="text.disabled" sx={{ pr: 1 }}>
-                          Nothing planned
-                        </Typography>
-                      )
-                    )}
-                  </Stack>
-                  <Box sx={{ pr: 1 }}>
-                    {meals.map((m) => (
-                      <MealRow key={m._id} entry={m} canEdit={canEdit} bookId={book._id} days={days} />
-                    ))}
-                  </Box>
-                </Card>
-              </Box>
+                  </Typography>
+                  <Button
+                    startIcon={<AddIcon />}
+                    onClick={() => setAdding(day)}
+                    aria-label={`Add a meal on ${format(day, "EEEE")}`}
+                    sx={{ minHeight: 44 }}
+                  >
+                    {meals.length ? "Add" : "Add meal"}
+                  </Button>
+                </Stack>
+                <Box sx={{ pr: 1 }}>
+                  {meals.map((m) => (
+                    <MealRow key={m._id} entry={m} canEdit planId={plan._id} days={days} />
+                  ))}
+                </Box>
+              </Card>
             );
           })}
         </Stack>
@@ -524,7 +562,7 @@ export default function MealPlan() {
       <Box sx={bottomBarSx}>
         <Button
           component={RouterLink}
-          to={shoppingPath(book._id, shopFrom, to)}
+          to={shoppingPath(plan._id)}
           variant="contained"
           fullWidth
           startIcon={<ShoppingCartOutlinedIcon />}
@@ -533,10 +571,12 @@ export default function MealPlan() {
         >
           <Box component="span" sx={{ flex: 1, textAlign: "left" }}>
             Shopping list
-            <Box component="span" sx={{ fontWeight: 400, display: { xs: "none", sm: "inline" } }}>
-              {" "}
-              · {rangeLabel(shopStart, last)}
-            </Box>
+            {total > 0 && (
+              <Box component="span" sx={{ fontWeight: 400 }}>
+                {" "}
+                · {listDays}
+              </Box>
+            )}
           </Box>
           <Box component="span" sx={{ fontWeight: 400 }}>
             {listSummary}
@@ -544,54 +584,42 @@ export default function MealPlan() {
         </Button>
       </Box>
 
-      <AddMealDialog
-        day={adding}
-        bookId={book._id}
-        bookName={book.name}
-        entries={entries}
-        onClose={() => setAdding(null)}
-      />
-      <DaysDialog
-        open={choosing}
-        title="Days to plan"
-        start={start}
-        count={count}
-        onChange={set}
-        onClose={() => setChoosing(false)}
-      />
+      <AddMealDialog day={adding} planId={plan._id} entries={entries} onClose={() => setAdding(null)} />
+      <PlanPeopleDialog plan={plan} open={people} onClose={() => setPeople(false)} />
       <ResponsiveDialog
-        open={copyFrom !== null}
-        onClose={() => setCopyFrom(null)}
+        open={!!naming}
+        onClose={() => setNaming(null)}
         maxWidth="xs"
-        title="Copy from earlier"
+        title={naming?.mode === "rename" ? "Rename plan" : "New meal plan"}
         actions={
           <>
-            <Button onClick={() => setCopyFrom(null)}>Cancel</Button>
+            <Button onClick={() => setNaming(null)}>Cancel</Button>
             <Button
               variant="contained"
-              onClick={copy}
-              disabled={!copySource || copyFrom === from || copyDays.isPending}
+              onClick={saveName}
+              disabled={!naming?.name.trim() || createPlan.isPending || renamePlan.isPending}
             >
-              Copy
+              {naming?.mode === "rename" ? "Save" : "Make plan"}
             </Button>
           </>
         }
       >
-        <Stack spacing={2} sx={{ pt: 1 }}>
-          <TextField
-            type="date"
-            label="Copy the meals starting on"
-            fullWidth
-            value={copyFrom ?? ""}
-            onChange={(e) => setCopyFrom(e.target.value)}
-            slotProps={{ inputLabel: { shrink: true } }}
-          />
-          <Typography variant="body2" color="text.secondary">
-            {copySource
-              ? `The meals from ${rangeLabel(copySource, addDays(copySource, count - 1))} go onto ${label}, day for day. Meals already planned stay as they are.`
-              : "Pick a day."}
+        <TextField
+          autoFocus
+          fullWidth
+          label="Name"
+          placeholder="Home, Cabin trip…"
+          value={naming?.name ?? ""}
+          onChange={(e) => setNaming((n) => n && { ...n, name: e.target.value })}
+          onKeyDown={(e) => e.key === "Enter" && saveName()}
+          slotProps={{ htmlInput: { maxLength: MEAL_PLAN_NAME_MAX } }}
+          sx={{ mt: 1 }}
+        />
+        {naming?.mode === "new" && (
+          <Typography variant="body2" color="text.secondary" sx={{ mt: 1.5 }}>
+            A plan has its own meals, shopping list and people. Add people to it afterwards.
           </Typography>
-        </Stack>
+        )}
       </ResponsiveDialog>
     </PageContainer>
   );

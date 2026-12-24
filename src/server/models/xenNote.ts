@@ -95,7 +95,7 @@ const noteSchema = new Schema({
     type: {
       _id: false,
       app: { type: String },
-      book_id: { type: String },
+      plan_id: { type: String },
       from: { type: String },
       to: { type: String },
     },

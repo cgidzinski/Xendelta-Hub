@@ -1,14 +1,15 @@
-import { addDays, differenceInCalendarDays, format, isSameDay, parseISO, startOfDay } from "date-fns";
+import { addDays, differenceInCalendarDays, format, isSameDay, parseISO, startOfDay, startOfWeek } from "date-fns";
 import { PLAN_VIEW_MAX_DAYS } from "@shared/xenkitchen/shopping";
 
-// The meal plan shows a run of days and a shopping list covers one, each from any day and for any number of days.
-// Both are kept in the address, so a link (from a note, or between the two pages) opens the same days.
+// A meal plan is one calendar: any day can have meals. The plan page shows it a week at a time, and the plan's
+// shopping list is for whichever days are picked.
 
 export const DAY = "yyyy-MM-dd";
 export const today = () => startOfDay(new Date());
+export const weekOf = (d: Date) => startOfWeek(d, { weekStartsOn: 1 });
 
 /** The day a parameter like "2026-03-04" means, or null when it is missing or not a date. */
-export function dayFromParam(value: string | null): Date | null {
+export function dayFromParam(value: string | null | undefined): Date | null {
   if (!value || !/^\d{4}-\d{2}-\d{2}$/.test(value)) return null;
   const d = parseISO(value);
   return Number.isNaN(d.getTime()) ? null : d;
@@ -24,14 +25,12 @@ export function rangeLabel(from: Date, to: Date) {
   return `${format(from, "MMM d")} – ${format(to, from.getMonth() === to.getMonth() ? "d" : "MMM d")}`;
 }
 
-/** A run of `count` days starting at `start`. */
-export function daysFrom(start: Date, count: number) {
-  const days = Array.from({ length: clampDays(count) }, (_, i) => addDays(start, i));
-  const last = days[days.length - 1];
-  return { days, from: format(start, DAY), to: format(last, DAY), label: rangeLabel(start, last) };
+/** The seven days of the week starting on `weekStart`. */
+export function weekRange(weekStart: Date) {
+  const days = Array.from({ length: 7 }, (_, i) => addDays(weekStart, i));
+  return { days, from: format(days[0], DAY), to: format(days[6], DAY), label: rangeLabel(days[0], days[6]) };
 }
 
-export const planPath = (bookId: string, from: string, days?: number) =>
-  `/internal/xenkitchen/plan?book=${bookId}&from=${from}${days ? `&days=${days}` : ""}`;
-export const shoppingPath = (bookId: string, from: string, to: string) =>
-  `/internal/xenkitchen/plan/shopping?book=${bookId}&from=${from}&to=${to}`;
+export const planPath = (planId: string, week?: string) =>
+  `/internal/xenkitchen/plan?plan=${planId}${week ? `&week=${week}` : ""}`;
+export const shoppingPath = (planId: string) => `/internal/xenkitchen/plan/shopping?plan=${planId}`;

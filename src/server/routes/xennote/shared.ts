@@ -123,10 +123,10 @@ export async function serializeNote(
     can_manage: note.owner_id === opts.uid,
     // The link back to where a note came from is its owner's: the people it is shared with may not be in that book.
     source:
-      note.owner_id === opts.uid && note.source?.app === "xenkitchen" && note.source.book_id && note.source.from
+      note.owner_id === opts.uid && note.source?.app === "xenkitchen" && note.source.plan_id && note.source.from
         ? {
             app: "xenkitchen" as const,
-            book_id: note.source.book_id,
+            plan_id: note.source.plan_id,
             from: note.source.from,
             to: note.source.to || note.source.from,
           }

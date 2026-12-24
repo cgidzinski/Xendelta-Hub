@@ -1,5 +1,5 @@
 import { useEffect, useMemo, useState } from "react";
-import { Box, Button, Chip, IconButton, InputAdornment, TextField, Typography } from "@mui/material";
+import { Box, Button, Chip, IconButton, InputAdornment, MenuItem, TextField, Typography } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import CheckIcon from "@mui/icons-material/Check";
 import RestaurantIcon from "@mui/icons-material/Restaurant";
@@ -10,7 +10,8 @@ import { EMPTY_FILTERS } from "@shared/xenkitchen/kitchen";
 import { PLAN_SLOTS, PLAN_SLOT_LABELS, PLAN_TEXT_MAX, type PlanSlot } from "@shared/xenkitchen/shopping";
 import ResponsiveDialog from "../../../../components/ui/ResponsiveDialog";
 import SectionLabel from "../../../../components/ui/SectionLabel";
-import { useKitchenItems } from "../../../../hooks/xenkitchen/useKitchen";
+import { useKitchenBooks, useKitchenItems } from "../../../../hooks/xenkitchen/useKitchen";
+import { useLocalStorageState } from "../../../../hooks/useLocalStorageState";
 import { useAddPlanEntry, type PlanEntry } from "../../../../hooks/xenkitchen/usePlan";
 import { DAY } from "../planDays";
 import { mealTileSx, planGroupSx } from "./planStyles";
@@ -18,8 +19,7 @@ import { mealTileSx, planGroupSx } from "./planStyles";
 interface AddMealDialogProps {
   /** The day meals are going on, or null when closed. */
   day: Date | null;
-  bookId: string;
-  bookName: string;
+  planId: string;
   /** The week's meals, to say where a recipe already is. */
   entries: PlanEntry[];
   onClose: () => void;
@@ -28,13 +28,21 @@ interface AddMealDialogProps {
 // Meals that need no recipe. Anything else can be typed.
 const NO_RECIPE = ["Leftovers", "Eating out", "Takeaway"];
 
-/** Put meals on a day: recipes from the book, or a line of text. It stays open, so several can be added in one go. */
-export default function AddMealDialog({ day, bookId, bookName, entries, onClose }: AddMealDialogProps) {
+/** Put meals on a day: recipes from any of my recipe books, or a line of text. It stays open, so several can be added in one go. */
+export default function AddMealDialog({ day, planId, entries, onClose }: AddMealDialogProps) {
   const { enqueueSnackbar } = useSnackbar();
   const [q, setQ] = useState("");
   const [slot, setSlot] = useState<PlanSlot>("");
   const add = useAddPlanEntry();
-  const { items, isLoading } = useKitchenItems(EMPTY_FILTERS, bookId);
+  // Recipes come from one of my books at a time: the one last planned from, until another is picked.
+  const { books } = useKitchenBooks();
+  const [savedBook, setSavedBook] = useLocalStorageState<string>(
+    "xenkitchen:plan:book",
+    "",
+    (v): v is string => typeof v === "string",
+  );
+  const book = books.find((b) => b._id === savedBook) ?? books[0];
+  const { items, isLoading } = useKitchenItems(EMPTY_FILTERS, book?._id);
   const date = day ? format(day, DAY) : "";
   useEffect(() => {
     if (day) {
@@ -55,7 +63,7 @@ export default function AddMealDialog({ day, bookId, bookName, entries, onClose 
 
   const put = (what: { item_id: string } | { text: string }) =>
     add.mutate(
-      { bookId, date, slot, ...what },
+      { planId, date, slot, ...what },
       { onError: (e) => enqueueSnackbar((e as Error).message || "Couldn't add it", { variant: "error" }) },
     );
 
@@ -138,7 +146,27 @@ export default function AddMealDialog({ day, bookId, bookName, entries, onClose 
         })}
       </Box>
 
-      <SectionLabel sx={{ color: "text.secondary", mt: 2.5 }}>Recipes in {bookName}</SectionLabel>
+      <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 2.5, mb: 1 }}>
+        <SectionLabel sx={{ color: "text.secondary", mb: 0 }}>Recipes in</SectionLabel>
+        {books.length > 1 ? (
+          <TextField
+            select
+            variant="standard"
+            value={book?._id ?? ""}
+            onChange={(e) => setSavedBook(e.target.value)}
+            slotProps={{ htmlInput: { "aria-label": "Recipe book" } }}
+            sx={{ minWidth: 0, flex: 1 }}
+          >
+            {books.map((b) => (
+              <MenuItem key={b._id} value={b._id}>
+                {b.name}
+              </MenuItem>
+            ))}
+          </TextField>
+        ) : (
+          <SectionLabel sx={{ color: "text.secondary", mb: 0 }}>{book?.name}</SectionLabel>
+        )}
+      </Box>
       {isLoading ? (
         <Typography variant="body2" color="text.secondary" sx={{ p: 1 }}>
           Loading…

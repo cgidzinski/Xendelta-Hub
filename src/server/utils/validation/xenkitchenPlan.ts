@@ -1,6 +1,12 @@
 import { z } from "zod";
 import { objectIdSchema } from "./core";
-import { PLAN_SLOTS, PLAN_TEXT_MAX, PLAN_VIEW_MAX_DAYS, SHOPPING_EXTRA_MAX } from "../../../shared/xenkitchen/shopping";
+import {
+  MEAL_PLAN_NAME_MAX,
+  PLAN_SLOTS,
+  PLAN_TEXT_MAX,
+  PLAN_VIEW_MAX_DAYS,
+  SHOPPING_EXTRA_MAX,
+} from "../../../shared/xenkitchen/shopping";
 
 // The XenKitchen meal plan. Dates are calendar days ("2026-03-04"); a range is at most about two months.
 export const PLAN_MAX_DAYS = 62;
@@ -22,13 +28,15 @@ const range = z
 
 const servings = z.number().min(0.25).max(1000);
 
-export const xenKitchenPlanBookParamSchema = z.object({ bookId: objectIdSchema });
+export const xenKitchenMealPlanParamSchema = z.object({ planId: objectIdSchema });
+export const xenKitchenMealPlanPersonParamSchema = z.object({ planId: objectIdSchema, userId: objectIdSchema });
 export const xenKitchenPlanEntryParamSchema = z.object({ entryId: objectIdSchema });
+export const xenKitchenMealPlanSchema = z.object({ name: z.string().trim().min(1).max(MEAL_PLAN_NAME_MAX) });
+export const xenKitchenMealPlanPeopleSchema = z.object({ userIds: z.array(objectIdSchema).min(1).max(20) });
 export const xenKitchenPlanRangeQuerySchema = range;
-export const xenKitchenPlanShoppingSchema = range;
 /** When in the day a meal is: optional, "" means no particular time. */
 const slot = z.enum(PLAN_SLOTS);
-// A planned meal is a recipe from the book, or a line of text for a meal with no recipe ("Leftovers").
+// A planned meal is a recipe, or a line of text for a meal with no recipe ("Leftovers").
 export const xenKitchenPlanCreateSchema = z
   .object({
     date: day,
@@ -39,23 +47,25 @@ export const xenKitchenPlanCreateSchema = z
   })
   .refine((v) => !!v.item_id !== !!v.text, "Pick a recipe or type what the meal is");
 
-// The shopping list for a run of days. A line's key is its ingredient and unit (shared/xenkitchen/shopping.ts).
+// The plan's shopping list. A line's key is its ingredient and unit (shared/xenkitchen/shopping.ts).
+/** Read the list. `today` is the caller's calendar day, for the days to shop for when none were chosen yet. */
+export const xenKitchenShoppingSchema = z.object({ today: day });
+/** The days to shop for. */
+export const xenKitchenShoppingDaysSchema = range;
 /** Tick a line as got, or untick it. */
-export const xenKitchenShoppingHaveSchema = range.and(z.object({ key: z.string().min(1).max(200), have: z.boolean() }));
+export const xenKitchenShoppingHaveSchema = z.object({ key: z.string().min(1).max(200), have: z.boolean() });
 const extraText = z.string().trim().min(1).max(SHOPPING_EXTRA_MAX);
 /** Something to buy that no recipe asks for. */
-export const xenKitchenShoppingExtraCreateSchema = range.and(z.object({ text: extraText }));
-export const xenKitchenShoppingExtraParamSchema = z.object({ bookId: objectIdSchema, extraId: objectIdSchema });
+export const xenKitchenShoppingExtraCreateSchema = z.object({ text: extraText });
+export const xenKitchenShoppingExtraParamSchema = z.object({ planId: objectIdSchema, extraId: objectIdSchema });
 export const xenKitchenShoppingExtraUpdateSchema = z
   .object({ text: extraText.optional(), done: z.boolean().optional() })
   .refine((v) => v.text !== undefined || v.done !== undefined, "Nothing to change");
-export const xenKitchenShoppingSendSchema = range.and(
-  z.object({
-    /** People to share the note with, as editors. */
-    share: z.array(objectIdSchema).max(20).default([]),
-    title: z.string().trim().min(1).max(120),
-  }),
-);
+export const xenKitchenShoppingSendSchema = z.object({
+  /** People to share the note with, as editors. */
+  share: z.array(objectIdSchema).max(20).default([]),
+  title: z.string().trim().min(1).max(120),
+});
 // Copy the `days` days starting `from` onto the same number of days starting `to`.
 export const xenKitchenPlanCopySchema = z
   .object({ from: day, to: day, days: z.number().int().min(1).max(PLAN_VIEW_MAX_DAYS).default(7) })

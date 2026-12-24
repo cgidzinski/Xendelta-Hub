@@ -79,9 +79,8 @@ describe("a recipe book shared by two people", () => {
     expect(roomsSent("xenkitchen:book_update")).toContain(`user:${owner.user._id}`);
   });
 
-  it("tells both of them when the book itself, its categories or its plan change", async () => {
+  it("tells both of them when the book itself or its categories change", async () => {
     const { owner, friend, book } = await sharedBook();
-    const item = (await kitchen(owner).post("/items", { book_id: book, title: "Toast" })).body.data.item._id;
 
     await kitchen(owner).put(`/books/${book}`, { name: "Ann's kitchen" });
     expect(roomsSent("xenkitchen:books_updated")).toContain(`user:${friend.user._id}`);
@@ -89,9 +88,17 @@ describe("a recipe book shared by two people", () => {
     pushed = [];
     await kitchen(owner).post("/categories", { book_id: book, name: "Dinner" });
     expect(roomsSent("xenkitchen:book_update")).toContain(`user:${friend.user._id}`);
+  });
+
+  it("tells everyone on a meal plan when a meal is planned on it", async () => {
+    const { owner, friend, book } = await sharedBook();
+    const item = (await kitchen(owner).post("/items", { book_id: book, title: "Toast" })).body.data.item._id;
+    const plan = (await kitchen(owner).get("/plans")).body.data.plans[0]._id;
+    await kitchen(owner).post(`/plans/${plan}/people`, { userIds: [String(friend.user._id)] });
 
     pushed = [];
-    await kitchen(owner).post(`/books/${book}/plan`, { date: "2026-04-01", item_id: item });
+    const added = await kitchen(owner).post(`/plans/${plan}/meals`, { date: "2026-04-01", item_id: item });
+    expect(added.status, JSON.stringify(added.body)).toBe(201);
     expect(roomsSent("xenkitchen:book_update")).toContain(`user:${friend.user._id}`);
   });
 
