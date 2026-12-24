@@ -191,8 +191,7 @@ export default function NoteEditor({
                 startIcon={<CalendarMonthIcon />}
                 endIcon={<ChevronRightIcon />}
                 onClick={() => {
-                  const { book_id, from, to: until } = live.source!;
-                  const to = `/internal/xenkitchen/plan/shopping?book=${book_id}&from=${from}&to=${until}`;
+                  const to = `/internal/xenkitchen/plan/shopping?plan=${live.source!.plan_id}`;
                   n.saveAndClose();
                   navigate(to);
                 }}

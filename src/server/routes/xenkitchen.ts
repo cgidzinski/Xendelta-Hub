@@ -6,7 +6,13 @@ import multer from "multer";
 import sharp from "sharp";
 import { z } from "zod";
 import { rateLimit } from "express-rate-limit";
-import { XenKitchenBook, XenKitchenCategory, XenKitchenItem } from "../models/xenKitchen";
+import {
+  XenKitchenBook,
+  XenKitchenCategory,
+  XenKitchenItem,
+  XenKitchenMealPlan,
+  XenKitchenPlan,
+} from "../models/xenKitchen";
 import { User } from "../models/user";
 import { authenticateToken } from "../middleware/auth";
 import { AuthenticatedRequest } from "../types/AuthenticatedRequest";
@@ -190,12 +196,22 @@ async function loadBook(req: Request, id: unknown, need: Need) {
   return book;
 }
 
+/** Whether a recipe is on a meal plan this person uses. */
+async function plannedFor(uid: string, itemId: string): Promise<boolean> {
+  const planIds = await XenKitchenPlan.distinct("plan_id", { item_id: itemId, plan_id: { $ne: null } });
+  if (planIds.length === 0) return false;
+  return !!(await XenKitchenMealPlan.exists({ _id: { $in: planIds }, "members.user_id": uid }));
+}
+
 async function loadItem(req: Request, need: Need) {
   const uid = callerId(req);
   const item = await XenKitchenItem.findById(req.params.id).exec();
   const book = item ? await XenKitchenBook.findById(item.book_id).lean().exec() : null;
-  if (!item || !book || !canView(book, uid)) {
-    throw new AppError(404, "Not found");
+  if (!item || !book) throw new AppError(404, "Not found");
+  if (!canView(book, uid)) {
+    // Someone on a meal plan can read a recipe while it is planned there, without being in its book.
+    if (need !== "view" || !(await plannedFor(uid, String(item._id)))) throw new AppError(404, "Not found");
+    return { item, book };
   }
   if (!allowed(book, uid, need)) {
     throw new AppError(403, denial(need));

@@ -1,12 +1,11 @@
 import { useState } from "react";
-import { useNavigate, useSearchParams } from "react-router-dom";
+import { useNavigate } from "react-router-dom";
 import {
   Alert,
   Box,
   Button,
   ButtonBase,
   Checkbox,
-  Chip,
   Collapse,
   IconButton,
   InputBase,
@@ -26,6 +25,7 @@ import IosShareIcon from "@mui/icons-material/IosShare";
 import MoreVertIcon from "@mui/icons-material/MoreVert";
 import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import { addDays, format, parseISO } from "date-fns";
+import ReplayIcon from "@mui/icons-material/Replay";
 import { useSnackbar } from "notistack";
 import {
   PLAN_SLOT_LABELS,
@@ -36,7 +36,6 @@ import {
 } from "@shared/xenkitchen/shopping";
 import PageContainer from "../../../components/ui/PageContainer";
 import PageHeader from "../../../components/ui/PageHeader";
-import EmptyState from "../../../components/ui/EmptyState";
 import ListSkeleton from "../../../components/ui/ListSkeleton";
 import ResponsiveDialog from "../../../components/ui/ResponsiveDialog";
 import SectionLabel from "../../../components/ui/SectionLabel";
@@ -50,15 +49,15 @@ import {
   usePlan,
   useRemoveShoppingExtra,
   useSendShoppingList,
+  useSetShoppingDays,
   useShoppingList,
-  useShoppingLists,
   useTickShoppingExtra,
   useTickShoppingLine,
 } from "../../../hooks/xenkitchen/usePlan";
 import DaysDialog from "./components/DaysDialog";
 import { planGroupSx } from "./components/planStyles";
-import { DAY, clampDays, countDays, dayFromParam, planPath, rangeLabel, today } from "./planDays";
-import { usePlanBook } from "./usePlanBook";
+import { DAY, clampDays, countDays, planPath, rangeLabel, today, weekOf } from "./planDays";
+import { useMealPlan } from "./useMealPlan";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 const notePath = (id: string) => `/internal/xennote?note=${id}`;
@@ -125,36 +124,26 @@ function Row({
 }
 
 /**
- * What to buy for the meals planned over a run of days. Everyone in the recipe book shares the list and can tick it;
- * for someone outside the book it can be exported to XenNote.
+ * A meal plan's shopping list: what the recipes planned in the days picked need. Everyone on the plan shares it and
+ * can tick it; for someone who isn't on the plan it can be exported to XenNote.
  */
 export default function ShoppingList() {
   useTitle("Shopping list");
   useKitchenSocket();
   const { enqueueSnackbar } = useSnackbar();
   const navigate = useNavigate();
-  const [params, setParams] = useSearchParams();
-  const { book, isLoading: booksLoading } = usePlanBook();
+  const { plan, isLoading: plansLoading } = useMealPlan();
+  const now = format(today(), DAY);
 
-  // The days the list covers, from the address: a week from today unless it says otherwise.
-  const start = dayFromParam(params.get("from")) ?? today();
-  const end = dayFromParam(params.get("to"));
-  const count = clampDays(end && end >= start ? countDays(start, end) : 7);
-  const last = addDays(start, count - 1);
-  const from = format(start, DAY);
-  const to = format(last, DAY);
-  const label = rangeLabel(start, last);
-  const setDays = (next: { from?: Date; days?: number }) => {
-    const first = next.from ?? start;
-    const p = new URLSearchParams(params);
-    p.set("from", format(first, DAY));
-    p.set("to", format(addDays(first, (next.days ?? count) - 1), DAY));
-    setParams(p, { replace: true });
-  };
-
-  const list = useShoppingList(book?._id, from, to);
-  const { data: meals = [] } = usePlan(book?._id, from, to);
-  const { data: lists = [] } = useShoppingLists(book?._id);
+  const list = useShoppingList(plan?._id, now);
+  // The days being shopped for are the plan's, so everyone sees the same list: a week from today until changed.
+  const from = list.data?.from ?? now;
+  const to = list.data?.to ?? format(addDays(today(), 6), DAY);
+  const start = parseISO(from);
+  const count = clampDays(countDays(start, parseISO(to)));
+  const label = rangeLabel(start, parseISO(to));
+  const { data: meals = [] } = usePlan(list.data ? plan?._id : undefined, from, to);
+  const setShoppingDays = useSetShoppingDays();
   const tickLine = useTickShoppingLine();
   const addExtra = useAddShoppingExtra();
   const tickExtra = useTickShoppingExtra();
@@ -167,19 +156,25 @@ export default function ShoppingList() {
   const [exporting, setExporting] = useState(false);
   const [share, setShare] = useState<SearchedUser[]>([]);
   const [draft, setDraft] = useState("");
-  const back = () => navigate(book ? planPath(book._id, from, count) : "/internal/xenkitchen/plan");
+  const back = () => navigate(plan ? planPath(plan._id, format(weekOf(start), DAY)) : "/internal/xenkitchen/plan");
 
-  if (booksLoading) return <ListSkeleton rows={6} height={52} />;
-  if (!book) {
-    return (
-      <PageContainer>
-        <PageHeader title="Shopping list" onBack={back} />
-        <EmptyState title="No recipe book yet" description="Plan meals from a recipe book to get a shopping list." />
-      </PageContainer>
+  if (plansLoading || !plan) return <ListSkeleton rows={6} height={52} />;
+
+  const ref = { planId: plan._id };
+  const setDays = (next: { from?: Date; days?: number }, fresh = false) => {
+    const first = next.from ?? start;
+    setShoppingDays.mutate(
+      {
+        planId: plan._id,
+        from: format(first, DAY),
+        to: format(addDays(first, (next.days ?? count) - 1), DAY),
+        fresh,
+      },
+      { onError: (e) => enqueueSnackbar((e as Error).message || "Couldn't change the days", { variant: "error" }) },
     );
-  }
-
-  const ref = { bookId: book._id, from, to };
+  };
+  /** A new shop: a week from today, with the ticks cleared. */
+  const startAgain = () => setDays({ from: today(), days: 7 }, true);
   const failed = (fallback: string) => (e: unknown) =>
     enqueueSnackbar((e as Error).message || fallback, { variant: "error" });
   const lines = list.data?.lines ?? [];
@@ -192,7 +187,6 @@ export default function ShoppingList() {
   const gotExtras = extras.filter((e) => e.done);
   const got = gotLines.length + gotExtras.length;
   const note = list.data?.note ?? null;
-  const others = lists.filter((l) => l.from !== from || l.to !== to);
   const amount = (l: { quantity: string; unit: string }) => [l.quantity, l.unit].filter(Boolean).join(" ");
 
   const add = () => {
@@ -214,7 +208,7 @@ export default function ShoppingList() {
 
   const sendList = () =>
     send.mutate(
-      { ...ref, share: share.map((p) => p._id), title: `Shopping · ${label}` },
+      { ...ref, today: now, share: share.map((p) => p._id), title: `Shopping · ${label}` },
       {
         onSuccess: ({ note_id, made }) => {
           setExporting(false);
@@ -231,7 +225,11 @@ export default function ShoppingList() {
         title="Shopping list"
         onBack={back}
         mb={1}
-        subtitle={`Shared with everyone in “${book.name}”`}
+        subtitle={
+          plan.members.length > 1
+            ? `${plan.name} · shared with ${plan.members.length - 1} ${plan.members.length === 2 ? "other" : "others"}`
+            : plan.name
+        }
         actions={
           <Tooltip title="More">
             <IconButton
@@ -273,6 +271,18 @@ export default function ShoppingList() {
           </MenuItem>
         )}
         <MenuItem
+          disabled={got === 0}
+          onClick={() => {
+            setMenu(null);
+            startAgain();
+          }}
+        >
+          <ListItemIcon>
+            <ReplayIcon fontSize="small" />
+          </ListItemIcon>
+          Start a new list
+        </MenuItem>
+        <MenuItem
           disabled={toBuy === 0}
           onClick={() => {
             setMenu(null);
@@ -302,33 +312,30 @@ export default function ShoppingList() {
         </Button>
       </Stack>
 
-      {others.length > 0 && (
-        <Box sx={{ display: "flex", alignItems: "center", gap: 1, overflowX: "auto", scrollbarWidth: "none", mb: 1.5 }}>
-          <Typography variant="body2" color="text.secondary" sx={{ flexShrink: 0 }}>
-            Other lists
-          </Typography>
-          {others.map((l) => {
-            const a = parseISO(l.from);
-            const b = parseISO(l.to);
-            return (
-              <Chip
-                key={`${l.from}|${l.to}`}
-                variant="outlined"
-                label={`${rangeLabel(a, b)} · ${l.got} of ${l.total}`}
-                onClick={() => setDays({ from: a, days: countDays(a, b) })}
-                sx={{ height: 44, borderRadius: 22, flexShrink: 0 }}
-              />
-            );
-          })}
-        </Box>
-      )}
-
       {list.isLoading ? (
         <ListSkeleton rows={6} height={52} />
       ) : list.isError ? (
         <ErrorDisplay error={list.error as Error} onRetry={() => list.refetch()} />
       ) : (
         <>
+          {list.data?.passed && (
+            <Alert
+              severity="info"
+              sx={{ mb: 2, alignItems: "center" }}
+              action={
+                <Button
+                  color="inherit"
+                  onClick={startAgain}
+                  disabled={setShoppingDays.isPending}
+                  sx={{ minHeight: 44 }}
+                >
+                  Start a new list
+                </Button>
+              }
+            >
+              These days have passed.
+            </Alert>
+          )}
           {note && note.changes > 0 && (
             <Alert
               severity="info"
@@ -490,7 +497,7 @@ export default function ShoppingList() {
         title="Days to shop for"
         start={start}
         count={count}
-        onChange={setDays}
+        onChange={(next) => setDays(next)}
         onClose={() => setChoosing(false)}
       />
       <ResponsiveDialog
@@ -508,7 +515,7 @@ export default function ShoppingList() {
         }
       >
         <Typography variant="body2" color="text.secondary" sx={{ mb: 2 }}>
-          Makes a checklist note of what is left to buy, for someone who isn’t in “{book.name}”. Pick who to share the
+          Makes a checklist note of what is left to buy, for someone who isn’t on “{plan.name}”. Pick who to share the
           note with, or nobody to keep it to yourself.
         </Typography>
         <PeoplePicker value={share} onChange={setShare} />
