@@ -124,7 +124,12 @@ export async function serializeNote(
     // The link back to where a note came from is its owner's: the people it is shared with may not be in that book.
     source:
       note.owner_id === opts.uid && note.source?.app === "xenkitchen" && note.source.book_id && note.source.from
-        ? { app: "xenkitchen" as const, book_id: note.source.book_id, from: note.source.from }
+        ? {
+            app: "xenkitchen" as const,
+            book_id: note.source.book_id,
+            from: note.source.from,
+            to: note.source.to || note.source.from,
+          }
         : null,
     // The note's own public link is only shown to people who can change the note.
     share: editable ? { enabled: !!note.share?.enabled, token: note.share?.token ?? null } : null,

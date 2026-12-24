@@ -89,10 +89,16 @@ const noteSchema = new Schema({
     enabled: { type: Boolean, default: false },
     token: { type: String, default: undefined },
   },
-  // Where a note was made from, when another app made it: a shopping list from a XenKitchen meal plan (`from` is the
-  // first day of its week). Only used to link back.
+  // Where a note was made from, when another app made it: a shopping list from a XenKitchen meal plan (`from` and `to`
+  // are the days it covers). Only used to link back.
   source: {
-    type: { _id: false, app: { type: String }, book_id: { type: String }, from: { type: String } },
+    type: {
+      _id: false,
+      app: { type: String },
+      book_id: { type: String },
+      from: { type: String },
+      to: { type: String },
+    },
     default: undefined,
   },
   updated_by: { type: String, default: null },

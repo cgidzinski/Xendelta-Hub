@@ -163,20 +163,31 @@ planSchema.index({ item_id: 1 });
 export type XenKitchenPlanAttrs = InferSchemaType<typeof planSchema>;
 const XenKitchenPlan = mongoose.model("XenKitchenPlan", planSchema);
 
-// One person's shopping list for a week of a book's plan: what they said they already have, and the XenNote it was sent
-// to. `sent` is what was put in that note (which checklist item each line became, and its text then), so sending again
-// can add what is new without touching what was ticked, typed or removed by hand.
+// A shopping list: the ingredients for the meals planned in a book between two days. Everyone in the book shares it.
+// The lines themselves are worked out from the plan each time; this keeps what people did to it. `have` is the lines
+// ticked as got (already at home, or bought). `extras` are things typed in by hand. `exports` is, per person, the
+// XenNote they exported the list to and what was put in it (which checklist item each line became, and its text then),
+// so exporting again can add what is new without touching what was ticked, typed or removed by hand in the note.
 const shoppingSchema = new Schema({
   book_id: { type: Schema.Types.ObjectId, ref: "XenKitchenBook", required: true },
-  user_id: { type: String, required: true },
   from: { type: String, required: true },
   to: { type: String, required: true },
   have: { type: [String], default: [] },
-  note_id: { type: String, default: null },
-  sent: { type: [{ _id: false, key: String, item_id: String, text: String }], default: [] },
+  extras: { type: [{ text: String, done: { type: Boolean, default: false }, added_by: String }], default: [] },
+  exports: {
+    type: [
+      {
+        _id: false,
+        user_id: String,
+        note_id: String,
+        sent: { type: [{ _id: false, key: String, item_id: String, text: String }], default: [] },
+      },
+    ],
+    default: [],
+  },
   updated_at: { type: Date, default: Date.now },
 });
-shoppingSchema.index({ book_id: 1, user_id: 1, from: 1, to: 1 }, { unique: true });
+shoppingSchema.index({ book_id: 1, from: 1, to: 1 }, { unique: true });
 const XenKitchenShopping = mongoose.model("XenKitchenShopping", shoppingSchema);
 
 export { XenKitchenBook, XenKitchenCategory, XenKitchenItem, XenKitchenPlan, XenKitchenShopping };
