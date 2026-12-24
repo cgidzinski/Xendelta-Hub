@@ -1,6 +1,6 @@
 import { z } from "zod";
 import { objectIdSchema } from "./core";
-import { PLAN_SLOTS, PLAN_TEXT_MAX } from "../../../shared/xenkitchen/shopping";
+import { PLAN_SLOTS, PLAN_TEXT_MAX, PLAN_VIEW_MAX_DAYS, SHOPPING_EXTRA_MAX } from "../../../shared/xenkitchen/shopping";
 
 // The XenKitchen meal plan. Dates are calendar days ("2026-03-04"); a range is at most about two months.
 export const PLAN_MAX_DAYS = 62;
@@ -39,21 +39,27 @@ export const xenKitchenPlanCreateSchema = z
   })
   .refine((v) => !!v.item_id !== !!v.text, "Pick a recipe or type what the meal is");
 
-// The shopping list for a week. A line's key is its ingredient and unit (shared/xenkitchen/shopping.ts).
-const lineKeys = z.array(z.string().max(200)).max(500);
-export const xenKitchenShoppingHaveSchema = range.and(z.object({ have: lineKeys }));
+// The shopping list for a run of days. A line's key is its ingredient and unit (shared/xenkitchen/shopping.ts).
+/** Tick a line as got, or untick it. */
+export const xenKitchenShoppingHaveSchema = range.and(z.object({ key: z.string().min(1).max(200), have: z.boolean() }));
+const extraText = z.string().trim().min(1).max(SHOPPING_EXTRA_MAX);
+/** Something to buy that no recipe asks for. */
+export const xenKitchenShoppingExtraCreateSchema = range.and(z.object({ text: extraText }));
+export const xenKitchenShoppingExtraParamSchema = z.object({ bookId: objectIdSchema, extraId: objectIdSchema });
+export const xenKitchenShoppingExtraUpdateSchema = z
+  .object({ text: extraText.optional(), done: z.boolean().optional() })
+  .refine((v) => v.text !== undefined || v.done !== undefined, "Nothing to change");
 export const xenKitchenShoppingSendSchema = range.and(
   z.object({
-    have: lineKeys,
     /** People to share the note with, as editors. */
     share: z.array(objectIdSchema).max(20).default([]),
     title: z.string().trim().min(1).max(120),
   }),
 );
-// Copy the seven days starting `from` onto the seven days starting `to`.
+// Copy the `days` days starting `from` onto the same number of days starting `to`.
 export const xenKitchenPlanCopySchema = z
-  .object({ from: day, to: day })
-  .refine((v) => v.from !== v.to, "Pick a different week to copy to");
+  .object({ from: day, to: day, days: z.number().int().min(1).max(PLAN_VIEW_MAX_DAYS).default(7) })
+  .refine((v) => v.from !== v.to, "Pick different days to copy to");
 export const xenKitchenPlanUpdateSchema = z
   .object({ date: day.optional(), servings: servings.nullable().optional(), slot: slot.optional() })
   .refine((v) => v.date !== undefined || v.servings !== undefined || v.slot !== undefined, "Nothing to change");

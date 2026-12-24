@@ -39,7 +39,7 @@ export interface XenNote {
   /** Whether I may delete or share it. */
   can_manage: boolean;
   /** Set on my own note that XenKitchen made from a week of a meal plan (`from` is the week's first day). */
-  source?: { app: "xenkitchen"; book_id: string; from: string } | null;
+  source?: { app: "xenkitchen"; book_id: string; from: string; to: string } | null;
   share: { enabled: boolean; token: string | null } | null; // only for people who can edit
   /** Who owns a note someone shared with me directly; null for my own notes. */
   owner_name: string | null;

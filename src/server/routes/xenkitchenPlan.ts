@@ -15,6 +15,9 @@ import {
   xenKitchenPlanRangeQuerySchema,
   xenKitchenPlanShoppingSchema,
   xenKitchenPlanUpdateSchema,
+  xenKitchenShoppingExtraCreateSchema,
+  xenKitchenShoppingExtraParamSchema,
+  xenKitchenShoppingExtraUpdateSchema,
   xenKitchenShoppingHaveSchema,
   xenKitchenShoppingSendSchema,
 } from "../utils/validation";
@@ -25,7 +28,9 @@ import { notify } from "../utils/notificationUtils";
 import { firstBlocked } from "../social/policy";
 import {
   PLAN_SLOTS,
+  SHOPPING_EXTRAS_LIMIT,
   buildShoppingList,
+  extraLine,
   shoppingChanges,
   shoppingLineText,
   type ShoppingLine,
@@ -34,7 +39,8 @@ import { MAX_CHECKLIST_ITEMS, MAX_NOTEBOOK_PEOPLE } from "../../shared/xennote/n
 
 // The meal plan (utils/validation/xenkitchenPlan.ts): recipes planned for days, per book. Everyone in the book sees it;
 // editors change it; viewers can read it and make a shopping list. A non-member gets a 404, so ids can't be probed.
-// The shopping list is each person's own: what they already have, and the XenNote they sent it to.
+// A shopping list is for any run of days and is shared by the book too: anyone in it, viewers included, can tick what
+// they got and add things. Exporting it to XenNote is each person's own (they choose who gets that note).
 
 const MAX_PER_DAY = 12;
 const MAX_PER_BOOK = 2000;
@@ -111,6 +117,40 @@ async function shoppingFor(bookId: string, from: string, to: string) {
 const noteItems = (note: { checklist: Array<{ _id?: unknown; text: string; done: boolean }> }) =>
   note.checklist.map((c) => ({ _id: String(c._id), text: c.text, done: c.done }));
 
+type SavedList = {
+  have?: string[] | null;
+  extras?: Array<{ _id?: unknown; text?: string | null; done?: boolean | null }> | null;
+  exports?: Array<{ user_id?: string | null; note_id?: string | null; sent?: unknown }> | null;
+} | null;
+type Sent = Array<{ key: string; item_id: string; text: string }>;
+
+const extrasOf = (saved: SavedList) =>
+  (saved?.extras ?? []).map((e) => ({ _id: String(e._id), text: e.text ?? "", done: !!e.done }));
+
+/** What is still to buy: the lines nobody ticked, then the hand-added things nobody ticked. */
+const toBuy = (lines: ShoppingLine[], saved: SavedList) => [
+  ...lines.filter((l) => !(saved?.have ?? []).includes(l.key)),
+  ...extrasOf(saved)
+    .filter((e) => !e.done)
+    .map(extraLine),
+];
+
+/** Change a list's record, making it on first use. Two people starting the same list at once both land. */
+async function saveList(bookId: string, from: string, to: string, update: Record<string, unknown>) {
+  const run = () =>
+    XenKitchenShopping.updateOne(
+      { book_id: bookId, from, to },
+      { ...update, $set: { ...((update.$set as object) ?? {}), updated_at: new Date() } },
+      { upsert: true },
+    );
+  try {
+    await run();
+  } catch (e) {
+    if ((e as { code?: number }).code !== 11000) throw e;
+    await run();
+  }
+}
+
 /** The note a list was sent to, if the caller still owns it and it isn't in the trash. */
 async function sentNote(uid: string, noteId: string | null | undefined) {
   if (!noteId || !Types.ObjectId.isValid(noteId)) return null;
@@ -173,7 +213,7 @@ module.exports = function (app: express.Application) {
     },
   );
 
-  // Copy one week's plan onto another: every meal moves by the same number of days. A meal already planned that day is
+  // Copy a run of days onto another: every meal moves by the same number of days. A meal already planned that day is
   // not doubled (so pressing it twice is harmless), and a full day or plan just stops taking more.
   app.post(
     "/api/xenkitchen/books/:bookId/plan/copy",
@@ -182,11 +222,14 @@ module.exports = function (app: express.Application) {
     validate(xenKitchenPlanCopySchema),
     async (req, res) => {
       const bookId = req.params.bookId as string;
-      const { from, to } = xenKitchenPlanCopySchema.parse(req.body);
+      const { from, to, days } = xenKitchenPlanCopySchema.parse(req.body);
       const book = await loadBook(callerId(req), bookId, "edit");
       const offset = Math.round((Date.parse(`${to}T00:00:00Z`) - Date.parse(`${from}T00:00:00Z`)) / DAY_MS);
-      const source = await planFor(bookId, from, shiftDay(from, 6));
-      const target = await XenKitchenPlan.find({ book_id: bookId, date: { $gte: to, $lte: shiftDay(to, 6) } }).lean();
+      const source = await planFor(bookId, from, shiftDay(from, days - 1));
+      const target = await XenKitchenPlan.find({
+        book_id: bookId,
+        date: { $gte: to, $lte: shiftDay(to, days - 1) },
+      }).lean();
       const perDay = new Map<string, number>();
       const taken = new Set<string>();
       for (const e of target) {
@@ -261,8 +304,8 @@ module.exports = function (app: express.Application) {
     },
   );
 
-  // The shopping list for the meals planned in a range, made when asked for. With it: what the caller said they already
-  // have that week, and the note they sent it to (with how many changes sending again would make).
+  // The shopping list for the meals planned in a range, made when asked for. With it: what has been ticked and added
+  // by anyone in the book, and the note the caller exported it to (with how many changes exporting again would make).
   app.post(
     "/api/xenkitchen/books/:bookId/plan/shopping-list",
     authenticateToken,
@@ -274,45 +317,132 @@ module.exports = function (app: express.Application) {
       const { from, to } = xenKitchenPlanShoppingSchema.parse(req.body);
       await loadBook(uid, bookId, "view");
       const { meals, lines } = await shoppingFor(bookId, from, to);
-      const saved = await XenKitchenShopping.findOne({ book_id: bookId, user_id: uid, from, to }).lean();
+      const saved = await XenKitchenShopping.findOne({ book_id: bookId, from, to }).lean();
       const have = (saved?.have ?? []).filter((key) => lines.some((l) => l.key === key));
-      const note = await sentNote(uid, saved?.note_id);
+      const mine = saved?.exports?.find((e) => e.user_id === uid);
+      const note = await sentNote(uid, mine?.note_id);
       const changes = note
-        ? shoppingChanges(
-            lines.filter((l) => !have.includes(l.key)),
-            (saved?.sent ?? []) as never,
-            noteItems(note),
-          ).count
+        ? shoppingChanges(toBuy(lines, saved), (mine?.sent ?? []) as Sent, noteItems(note)).count
         : 0;
       res.json({
         status: true,
-        data: { from, to, meals, lines, have, note: note ? { id: note.id as string, changes } : null },
+        data: {
+          from,
+          to,
+          meals,
+          lines,
+          have,
+          extras: extrasOf(saved),
+          note: note ? { id: note.id as string, changes } : null,
+        },
       });
     },
   );
 
-  // Remember what the caller already has, so it stays off the list when they come back to it.
+  // The lists the book has going, newest first, so someone shopping can get back to the one already started.
+  app.get(
+    "/api/xenkitchen/books/:bookId/plan/shopping-lists",
+    authenticateToken,
+    validateParams(xenKitchenPlanBookParamSchema),
+    async (req, res) => {
+      const bookId = req.params.bookId as string;
+      await loadBook(callerId(req), bookId, "view");
+      const saved = await XenKitchenShopping.find({ book_id: bookId }).sort({ updated_at: -1 }).limit(6).lean();
+      const lists = await Promise.all(
+        saved.map(async (list) => {
+          const { lines } = await shoppingFor(bookId, list.from, list.to);
+          const extras = extrasOf(list);
+          return {
+            from: list.from,
+            to: list.to,
+            total: lines.length + extras.length,
+            got: lines.filter((l) => list.have.includes(l.key)).length + extras.filter((e) => e.done).length,
+          };
+        }),
+      );
+      res.json({ status: true, data: { lists: lists.filter((l) => l.total > 0) } });
+    },
+  );
+
+  // Tick a line as got, or untick it. One line at a time, so two people ticking at once both count.
   app.put(
     "/api/xenkitchen/books/:bookId/plan/shopping-list/have",
     authenticateToken,
     validateParams(xenKitchenPlanBookParamSchema),
     validate(xenKitchenShoppingHaveSchema),
     async (req, res) => {
-      const uid = callerId(req);
       const bookId = req.params.bookId as string;
-      const { from, to, have } = xenKitchenShoppingHaveSchema.parse(req.body);
-      await loadBook(uid, bookId, "view");
-      await XenKitchenShopping.updateOne(
-        { book_id: bookId, user_id: uid, from, to },
-        { $set: { have: [...new Set(have)], updated_at: new Date() } },
-        { upsert: true },
-      );
+      const { from, to, key, have } = xenKitchenShoppingHaveSchema.parse(req.body);
+      const book = await loadBook(callerId(req), bookId, "view");
+      await saveList(bookId, from, to, have ? { $addToSet: { have: key } } : { $pull: { have: key } });
+      planChanged(book);
       res.json({ status: true, message: "Saved" });
     },
   );
 
-  // Send the list to XenNote as a checklist shared with the people chosen. The first time makes the note; after that the
-  // same note is brought up to date (shoppingChanges), so there is one note for the week however often this is pressed.
+  // Things to buy that no recipe asks for.
+  app.post(
+    "/api/xenkitchen/books/:bookId/plan/shopping-list/extras",
+    authenticateToken,
+    validateParams(xenKitchenPlanBookParamSchema),
+    validate(xenKitchenShoppingExtraCreateSchema),
+    async (req, res) => {
+      const uid = callerId(req);
+      const bookId = req.params.bookId as string;
+      const { from, to, text } = xenKitchenShoppingExtraCreateSchema.parse(req.body);
+      const book = await loadBook(uid, bookId, "view");
+      const saved = await XenKitchenShopping.findOne({ book_id: bookId, from, to }, "extras").lean();
+      if ((saved?.extras.length ?? 0) >= SHOPPING_EXTRAS_LIMIT) {
+        throw new AppError(400, `A list can have up to ${SHOPPING_EXTRAS_LIMIT} added items`);
+      }
+      const _id = new Types.ObjectId();
+      await saveList(bookId, from, to, { $push: { extras: { _id, text, done: false, added_by: uid } } });
+      planChanged(book);
+      res.status(201).json({ status: true, data: { extra: { _id: String(_id), text, done: false } } });
+    },
+  );
+
+  app.put(
+    "/api/xenkitchen/books/:bookId/plan/shopping-list/extras/:extraId",
+    authenticateToken,
+    validateParams(xenKitchenShoppingExtraParamSchema),
+    validate(xenKitchenShoppingExtraUpdateSchema),
+    async (req, res) => {
+      const bookId = req.params.bookId as string;
+      const body = xenKitchenShoppingExtraUpdateSchema.parse(req.body);
+      const book = await loadBook(callerId(req), bookId, "view");
+      const set: Record<string, unknown> = { updated_at: new Date() };
+      if (body.text !== undefined) set["extras.$.text"] = body.text;
+      if (body.done !== undefined) set["extras.$.done"] = body.done;
+      const done = await XenKitchenShopping.updateOne(
+        { book_id: bookId, "extras._id": req.params.extraId as string },
+        { $set: set },
+      );
+      if (done.matchedCount === 0) throw new AppError(404, "Not found");
+      planChanged(book);
+      res.json({ status: true, message: "Saved" });
+    },
+  );
+
+  app.delete(
+    "/api/xenkitchen/books/:bookId/plan/shopping-list/extras/:extraId",
+    authenticateToken,
+    validateParams(xenKitchenShoppingExtraParamSchema),
+    async (req, res) => {
+      const bookId = req.params.bookId as string;
+      const book = await loadBook(callerId(req), bookId, "view");
+      await XenKitchenShopping.updateOne(
+        { book_id: bookId, "extras._id": req.params.extraId as string },
+        { $pull: { extras: { _id: req.params.extraId as string } }, $set: { updated_at: new Date() } },
+      );
+      planChanged(book);
+      res.json({ status: true, message: "Removed" });
+    },
+  );
+
+  // Export what is left to buy to XenNote as a checklist shared with the people chosen (for someone outside the book).
+  // The first time makes the note; after that the caller's same note is brought up to date (shoppingChanges), so there
+  // is one note per list however often this is pressed.
   app.post(
     "/api/xenkitchen/books/:bookId/plan/shopping-list/send",
     authenticateToken,
@@ -324,21 +454,21 @@ module.exports = function (app: express.Application) {
       const body = xenKitchenShoppingSendSchema.parse(req.body);
       const { from, to } = body;
       await loadBook(uid, bookId, "view");
-      const have = [...new Set(body.have)];
-      const lines = (await shoppingFor(bookId, from, to)).lines.filter((l) => !have.includes(l.key));
+      const saved = await XenKitchenShopping.findOne({ book_id: bookId, from, to }).lean();
+      const lines = toBuy((await shoppingFor(bookId, from, to)).lines, saved);
 
       const share = [...new Set(body.share)].filter((id) => id !== uid);
       if ((await firstBlocked(uid, share)) !== null) throw new AppError(403, "You can't add that person");
       const people = (await User.find({ _id: { $in: share } }, "_id").lean()).map((u) => String(u._id));
 
-      const saved = await XenKitchenShopping.findOne({ book_id: bookId, user_id: uid, from, to });
-      let note = await sentNote(uid, saved?.note_id);
-      const previous = note ? ((saved?.sent ?? []) as Array<{ key: string; item_id: string; text: string }>) : [];
-      if (!note && lines.length === 0) throw new AppError(400, "There is nothing on the list to send");
+      const mine = saved?.exports?.find((e) => e.user_id === uid);
+      let note = await sentNote(uid, mine?.note_id);
+      const previous = note ? ((mine?.sent ?? []) as Sent) : [];
+      if (!note && lines.length === 0) throw new AppError(400, "There is nothing left to buy on this list");
 
       const made = !note;
       const item = (line: ShoppingLine) => ({ _id: new Types.ObjectId(), text: shoppingLineText(line), done: false });
-      let sent: Array<{ key: string; item_id: string; text: string }>;
+      let sent: Sent;
       if (!note) {
         const items = lines.slice(0, MAX_CHECKLIST_ITEMS).map((line) => ({ line, item: item(line) }));
         note = new XenNote({
@@ -348,7 +478,7 @@ module.exports = function (app: express.Application) {
           title: body.title,
           labels: ["Shopping"],
           checklist: items.map((i) => i.item),
-          source: { app: "xenkitchen", book_id: bookId, from },
+          source: { app: "xenkitchen", book_id: bookId, from, to },
         });
         sent = items.map((i) => ({ key: i.line.key, item_id: String(i.item._id), text: i.item.text }));
       } else {
@@ -385,11 +515,9 @@ module.exports = function (app: express.Application) {
       for (const id of added) note.members.push({ user_id: id, role: "editor", added_at: new Date() });
       await note.save();
 
-      await XenKitchenShopping.updateOne(
-        { book_id: bookId, user_id: uid, from, to },
-        { $set: { have, note_id: note.id, sent, updated_at: new Date() } },
-        { upsert: true },
-      );
+      // Each person's export is their own entry: out with the old one, in with this.
+      await saveList(bookId, from, to, { $pull: { exports: { user_id: uid } } });
+      await saveList(bookId, from, to, { $push: { exports: { user_id: uid, note_id: note.id, sent } } });
 
       const me = (req.user as { username?: string }).username ?? "Someone";
       await Promise.all(
@@ -404,7 +532,7 @@ module.exports = function (app: express.Application) {
         ),
       );
       SocketManager.getInstance().notifyXenNoteUpdate([uid, ...note.members.map((m) => m.user_id)]);
-      res.json({ status: true, message: made ? "Sent to XenNote" : "List updated", data: { note_id: note.id, made } });
+      res.json({ status: true, message: made ? "Sent to XenNote" : "Note updated", data: { note_id: note.id, made } });
     },
   );
 };

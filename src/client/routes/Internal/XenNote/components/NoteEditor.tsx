@@ -191,13 +191,14 @@ export default function NoteEditor({
                 startIcon={<CalendarMonthIcon />}
                 endIcon={<ChevronRightIcon />}
                 onClick={() => {
-                  const to = `/internal/xenkitchen/plan?book=${live.source!.book_id}&week=${live.source!.from}`;
+                  const { book_id, from, to: until } = live.source!;
+                  const to = `/internal/xenkitchen/plan/shopping?book=${book_id}&from=${from}&to=${until}`;
                   n.saveAndClose();
                   navigate(to);
                 }}
                 sx={{ alignSelf: "flex-start", minHeight: 44, mt: -1 }}
               >
-                From the meal plan
+                From the shopping list in XenKitchen
               </Button>
             )}
             {(draft.type === "text" || draft.type === "image") && (

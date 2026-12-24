@@ -12,7 +12,7 @@ import ResponsiveDialog from "../../../../components/ui/ResponsiveDialog";
 import SectionLabel from "../../../../components/ui/SectionLabel";
 import { useKitchenItems } from "../../../../hooks/xenkitchen/useKitchen";
 import { useAddPlanEntry, type PlanEntry } from "../../../../hooks/xenkitchen/usePlan";
-import { DAY } from "../planWeek";
+import { DAY } from "../planDays";
 import { mealTileSx, planGroupSx } from "./planStyles";
 
 interface AddMealDialogProps {
@@ -61,7 +61,9 @@ export default function AddMealDialog({ day, bookId, bookName, entries, onClose 
 
   /** "Serves 4 · on Monday and Saturday", so a week isn't planned as the same meal by accident. */
   const where = (itemId: string, servings: number | null) => {
-    const days = [...new Set(entries.filter((e) => e.item_id === itemId).map((e) => format(parseISO(e.date), "EEEE")))];
+    const days = [
+      ...new Set(entries.filter((e) => e.item_id === itemId).map((e) => format(parseISO(e.date), "EEE d"))),
+    ];
     return [servings ? `Serves ${servings}` : "", days.length ? `on ${days.join(" and ")}` : ""]
       .filter(Boolean)
       .join(" · ");

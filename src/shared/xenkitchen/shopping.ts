@@ -23,6 +23,19 @@ export const PLAN_SLOT_LABELS: Record<PlanSlot, string> = {
 };
 /** The longest a meal with no recipe ("Leftovers") can be. */
 export const PLAN_TEXT_MAX = 80;
+/** The most days the plan shows, or a shopping list covers, at once. */
+export const PLAN_VIEW_MAX_DAYS = 60;
+/** Things added to a shopping list by hand: how long, and how many. */
+export const SHOPPING_EXTRA_MAX = 120;
+export const SHOPPING_EXTRAS_LIMIT = 50;
+/** A hand-added item as a line, so it can go to a note beside the ingredients. */
+export const extraLine = (extra: { _id: string; text: string }): ShoppingLine => ({
+  key: `+${extra._id}`,
+  name: extra.text,
+  quantity: "",
+  unit: "",
+  sources: [],
+});
 
 export interface ShoppingLine {
   /** What makes this line this line: its ingredient and unit. Stays the same when the amount changes. */

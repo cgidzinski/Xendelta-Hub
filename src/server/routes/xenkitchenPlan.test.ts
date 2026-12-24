@@ -216,7 +216,15 @@ describe("the shopping list", () => {
     const me = await createUser();
     const book = await bookOf(me);
     const res = await list(me, book, "2026-03-02", "2026-03-08");
-    expect(res.body.data).toEqual({ from: "2026-03-02", to: "2026-03-08", meals: 0, lines: [], have: [], note: null });
+    expect(res.body.data).toEqual({
+      from: "2026-03-02",
+      to: "2026-03-08",
+      meals: 0,
+      lines: [],
+      have: [],
+      extras: [],
+      note: null,
+    });
     expect((await list(me, book, "2026-03-08", "2026-03-02")).status).toBe(400);
   });
 });
@@ -307,18 +315,16 @@ describe("meals without a recipe, and times of day", () => {
   });
 });
 
-describe("sending the shopping list to XenNote", () => {
-  const week = { from: "2026-07-06", to: "2026-07-12" };
+describe("a shopping list shared by the book", () => {
+  const days = { from: "2026-07-06", to: "2026-07-09" };
+  const tick = (who: U, book: string, key: string, have = true, range = days) =>
+    api(who).put(`/books/${book}/plan/shopping-list/have`, { ...range, key, have });
+  const extra = (who: U, book: string, text: string) =>
+    api(who).post(`/books/${book}/plan/shopping-list/extras`, { ...days, text });
   const notes = (who: U) => request(t.app).get("/api/xennote/notes").set(as(who));
   const note = (who: U, id: string) => request(t.app).get(`/api/xennote/notes/${id}`).set(as(who));
-  const send = (who: U, book: string, body: object) =>
-    api(who).post(`/books/${book}/plan/shopping-list/send`, {
-      ...week,
-      have: [],
-      share: [],
-      title: "Shopping",
-      ...body,
-    });
+  const send = (who: U, book: string, body: object = {}) =>
+    api(who).post(`/books/${book}/plan/shopping-list/send`, { ...days, share: [], title: "Shopping", ...body });
   const setup = async () => {
     const me = await createUser();
     const book = await bookOf(me);
@@ -328,44 +334,107 @@ describe("sending the shopping list to XenNote", () => {
       { name: "salt", quantity: "", unit: "" },
     ]);
     await add(me, book, { date: "2026-07-06", item_id: pancakes });
-    const lines = (await list(me, book, week.from, week.to)).body.data.lines as Array<{ key: string; name: string }>;
+    const lines = (await list(me, book, days.from, days.to)).body.data.lines as Array<{ key: string; name: string }>;
     const key = (name: string) => lines.find((l) => l.name === name)!.key;
-    return { me, book, pancakes, key };
+    const viewer = await createUser();
+    await api(me).post(`/books/${book}/members`, { userIds: [String(viewer.user._id)], role: "viewer" });
+    return { me, book, pancakes, key, viewer };
   };
 
-  it("makes one shared checklist without what I already have, and remembers both", async () => {
+  it("covers just the days asked for, and each run of days is its own list", async () => {
+    const { me, book, pancakes, key } = await setup();
+    const soup = await recipe(me, book, "Soup", [{ name: "stock", quantity: "1", unit: "l" }]);
+    await add(me, book, { date: "2026-07-10", item_id: soup });
+
+    const four = (await list(me, book, days.from, days.to)).body.data;
+    expect([four.meals, four.lines.map((l: any) => l.name)]).toEqual([1, ["eggs", "flour", "salt"]]);
+    const one = { from: "2026-07-10", to: "2026-07-10" };
+    expect((await list(me, book, one.from, one.to)).body.data.lines.map((l: any) => l.name)).toEqual(["stock"]);
+
+    await tick(me, book, key("eggs"));
+    const stock = (await list(me, book, one.from, one.to)).body.data.lines[0].key;
+    await tick(me, book, stock, true, one);
+    expect((await list(me, book, days.from, days.to)).body.data.have).toEqual([key("eggs")]);
+    expect((await list(me, book, one.from, one.to)).body.data.have).toEqual([stock]);
+
+    const lists = (await api(me).get(`/books/${book}/plan/shopping-lists`)).body.data.lists;
+    expect(lists).toEqual([
+      { ...one, total: 1, got: 1 },
+      { ...days, total: 3, got: 1 },
+    ]);
+    expect(pancakes).toBeTruthy();
+  });
+
+  it("is ticked and added to by anyone in the book, viewers included, and nobody else", async () => {
+    const { me, book, key, viewer } = await setup();
+    const stranger = await createUser();
+
+    // Two people ticking at the same moment both count.
+    const both = await Promise.all([tick(me, book, key("eggs")), tick(viewer, book, key("salt"))]);
+    expect(both.map((r) => r.status)).toEqual([200, 200]);
+    const added = await extra(viewer, book, "  Kitchen roll ");
+    expect(added.status, JSON.stringify(added.body)).toBe(201);
+    const id = added.body.data.extra._id as string;
+
+    const mine = (await list(me, book, days.from, days.to)).body.data;
+    expect([...mine.have].sort()).toEqual([key("eggs"), key("salt")].sort());
+    expect(mine.extras).toEqual([{ _id: id, text: "Kitchen roll", done: false }]);
+
+    await tick(me, book, key("eggs"), false);
+    expect((await api(me).put(`/books/${book}/plan/shopping-list/extras/${id}`, { done: true })).status).toBe(200);
+    const theirs = (await list(viewer, book, days.from, days.to)).body.data;
+    expect(theirs.have).toEqual([key("salt")]);
+    expect(theirs.extras[0].done).toBe(true);
+
+    expect((await api(me).del(`/books/${book}/plan/shopping-list/extras/${id}`)).status).toBe(200);
+    expect((await list(me, book, days.from, days.to)).body.data.extras).toEqual([]);
+
+    expect((await list(stranger, book, days.from, days.to)).status).toBe(404);
+    expect((await tick(stranger, book, key("eggs"))).status).toBe(404);
+    expect((await extra(stranger, book, "x")).status).toBe(404);
+    expect((await api(stranger).get(`/books/${book}/plan/shopping-lists`)).status).toBe(404);
+  });
+
+  it("keeps ticks when the plan changes", async () => {
+    const { me, book, pancakes, key } = await setup();
+    await tick(me, book, key("eggs"));
+    await add(me, book, { date: "2026-07-07", item_id: pancakes });
+    const after = (await list(me, book, days.from, days.to)).body.data;
+    expect(after.lines.find((l: any) => l.name === "eggs").quantity).toBe("4");
+    expect(after.have).toEqual([key("eggs")]);
+  });
+
+  it("exports what is left to buy as a note for the people picked", async () => {
     const { me, book, key } = await setup();
     const shopper = await createUser();
     const stranger = await createUser();
+    await tick(me, book, key("salt"));
+    await extra(me, book, "Wine");
 
-    const saved = await api(me).put(`/books/${book}/plan/shopping-list/have`, { ...week, have: [key("salt")] });
-    expect(saved.status, JSON.stringify(saved.body)).toBe(200);
-    expect((await list(me, book, week.from, week.to)).body.data).toMatchObject({ have: [key("salt")], note: null });
-
-    const res = await send(me, book, { have: [key("salt")], share: [String(shopper.user._id)] });
+    const res = await send(me, book, { share: [String(shopper.user._id)] });
     expect(res.status, JSON.stringify(res.body)).toBe(200);
     expect(res.body.data.made).toBe(true);
     const id = res.body.data.note_id as string;
 
     const mine = (await note(me, id)).body.data.note;
     expect(mine).toMatchObject({ type: "checklist", title: "Shopping", labels: ["Shopping"], shared_with: 1 });
-    expect(mine.checklist.map((c: any) => c.text)).toEqual(["2 eggs", "2 cups flour"]);
-    expect(mine.source).toEqual({ app: "xenkitchen", book_id: book, from: week.from });
+    expect(mine.checklist.map((c: any) => c.text)).toEqual(["2 eggs", "2 cups flour", "Wine"]);
+    expect(mine.source).toEqual({ app: "xenkitchen", book_id: book, ...days });
 
     // The shopper can open and tick it, but gets no link into a book they may not be in. Nobody else sees it.
     const theirs = (await note(shopper, id)).body.data.note;
     expect(theirs).toMatchObject({ can_edit: true, source: null });
     expect((await note(stranger, id)).status).toBe(404);
 
-    expect((await list(me, book, week.from, week.to)).body.data.note).toEqual({ id, changes: 0 });
+    expect((await list(me, book, days.from, days.to)).body.data.note).toEqual({ id, changes: 0 });
   });
 
   it("brings the same note up to date, keeping ticks and what was typed by hand", async () => {
     const { me, book, pancakes } = await setup();
-    const id = (await send(me, book, {})).body.data.note_id as string;
+    const id = (await send(me, book)).body.data.note_id as string;
     const before = (await note(me, id)).body.data.note.checklist as Array<{ _id: string; text: string }>;
 
-    // In the shop: eggs are ticked, and wine is added by hand.
+    // In the shop: eggs are ticked in the note, and wine is typed in.
     const edited = [...before.map((c) => ({ ...c, done: c.text === "2 eggs" })), { text: "wine", done: false }];
     const put = await request(t.app).put(`/api/xennote/notes/${id}`).set(as(me)).send({ checklist: edited });
     expect(put.status, JSON.stringify(put.body)).toBe(200);
@@ -374,9 +443,9 @@ describe("sending the shopping list to XenNote", () => {
     const soup = await recipe(me, book, "Soup", [{ name: "stock", quantity: "1", unit: "l" }]);
     await add(me, book, { date: "2026-07-07", item_id: pancakes });
     await add(me, book, { date: "2026-07-08", item_id: soup });
-    expect((await list(me, book, week.from, week.to)).body.data.note).toEqual({ id, changes: 3 });
+    expect((await list(me, book, days.from, days.to)).body.data.note).toEqual({ id, changes: 3 });
 
-    const again = await send(me, book, {});
+    const again = await send(me, book);
     expect(again.body.data).toEqual({ note_id: id, made: false });
     const after = (await note(me, id)).body.data.note.checklist;
     expect(after.map((c: any) => [c.text, c.done])).toEqual([
@@ -387,28 +456,46 @@ describe("sending the shopping list to XenNote", () => {
       ["1 l stock", false],
     ]);
     expect((await notes(me)).body.data.notes).toHaveLength(1);
-    expect((await list(me, book, week.from, week.to)).body.data.note).toEqual({ id, changes: 0 });
+    expect((await list(me, book, days.from, days.to)).body.data.note).toEqual({ id, changes: 0 });
   });
 
-  it("starts a new note when the old one was deleted, and refuses an empty list", async () => {
-    const { me, book, key } = await setup();
-    const everything = ["flour", "eggs", "salt"].map(key);
-    expect((await send(me, book, { have: everything })).status).toBe(400);
+  it("gives each person their own export, starts again when a note was deleted, and refuses an empty list", async () => {
+    const { me, book, key, viewer } = await setup();
+    const first = (await send(me, book)).body.data.note_id as string;
+    const theirs = await send(viewer, book);
+    expect(theirs.body.data.made).toBe(true);
+    expect(theirs.body.data.note_id).not.toBe(first);
+    expect((await list(me, book, days.from, days.to)).body.data.note.id).toBe(first);
+    expect((await notes(viewer)).body.data.notes).toHaveLength(1);
 
-    const first = (await send(me, book, {})).body.data.note_id as string;
     await request(t.app).delete(`/api/xennote/notes/${first}`).set(as(me));
-    expect((await list(me, book, week.from, week.to)).body.data.note).toBeNull();
-    const second = await send(me, book, {});
+    expect((await list(me, book, days.from, days.to)).body.data.note).toBeNull();
+    for (const name of ["flour", "eggs", "salt"]) await tick(me, book, key(name));
+    expect((await send(me, book)).status).toBe(400);
+    await tick(me, book, key("salt"), false);
+    const second = await send(me, book);
     expect(second.body.data.made).toBe(true);
     expect(second.body.data.note_id).not.toBe(first);
   });
+});
 
-  it("is each person's own list, and only for people in the book", async () => {
-    const { me, book } = await setup();
-    const other = await createUser();
-    expect((await send(other, book, {})).status).toBe(404);
-    expect((await api(other).put(`/books/${book}/plan/shopping-list/have`, { ...week, have: [] })).status).toBe(404);
-    await send(me, book, {});
-    expect((await notes(other)).body.data.notes).toHaveLength(0);
+describe("copying any number of days", () => {
+  it("copies as many days as asked, from any day", async () => {
+    const me = await createUser();
+    const book = await bookOf(me);
+    await add(me, book, { date: "2026-08-05", text: "First" });
+    await add(me, book, { date: "2026-08-14", text: "Last" });
+    await add(me, book, { date: "2026-08-15", text: "Too late" });
+    const copy = (body: object) => api(me).post(`/books/${book}/plan/copy`, body);
+
+    const res = await copy({ from: "2026-08-05", to: "2026-08-19", days: 10 });
+    expect(res.body.data.copied).toBe(2);
+    const later = (await plan(me, book, "2026-08-19", "2026-09-10")).body.data.entries;
+    expect(later.map((e: any) => [e.date, e.title])).toEqual([
+      ["2026-08-19", "First"],
+      ["2026-08-28", "Last"],
+    ]);
+    expect((await copy({ from: "2026-08-05", to: "2026-08-19", days: 61 })).status).toBe(400);
+    expect((await copy({ from: "2026-08-05", to: "2026-08-05", days: 3 })).status).toBe(400);
   });
 });
