@@ -1,4 +1,5 @@
 import mongoose, { Schema, type InferSchemaType } from "mongoose";
+import { MEAL_PLAN_NAME_MAX, PLAN_SLOTS, PLAN_TEXT_MAX } from "../../shared/xenkitchen/shopping";
 
 // A recipe book is the unit of sharing: items and categories belong to a book, and people
 // are members of it. Everything in a shared book is shared with everyone in it.
@@ -141,22 +142,63 @@ const XenKitchenBook = mongoose.model("XenKitchenBook", bookSchema);
 const XenKitchenCategory = mongoose.model("XenKitchenCategory", categorySchema);
 const XenKitchenItem = mongoose.model("XenKitchenItem", itemSchema);
 
-// The meal plan: a recipe planned for a day, in a book (so everyone in the book shares one plan). `date` is a calendar day
-// as written on the plan ("2026-03-04"), not a moment, so it never shifts with anyone's time zone. `servings` is how many
-// the meal is for; null means "as the recipe is written". An entry whose recipe is deleted or moved out of the book is
-// dropped the next time the plan is read.
+// A meal plan: a named calendar of meals and the people using it. It is separate from recipe books: it has its own
+// people and its meals can come from any book. Everyone on it can do everything, except that only the owner (who made
+// it) renames it; if the owner leaves, the person who has been on it longest becomes the owner. The plan is deleted
+// when the last person leaves. `shopping` is the plan's one shopping list: the days being shopped for, the lines ticked as got (`have`),
+// things typed in by hand (`extras`), and per person the XenNote they exported it to with what was put in it (which
+// checklist item each line became, and its text then), so exporting again can add what is new without touching what
+// was ticked, typed or removed by hand in the note.
+const mealPlanSchema = new Schema({
+  name: { type: String, required: true, trim: true, maxlength: MEAL_PLAN_NAME_MAX },
+  owner_id: { type: String, required: true },
+  members: {
+    type: [{ _id: false, user_id: { type: String, required: true }, added_at: { type: Date, default: Date.now } }],
+  },
+  shopping: {
+    from: { type: String, default: null },
+    to: { type: String, default: null },
+    have: { type: [String], default: [] },
+    extras: { type: [{ text: String, done: { type: Boolean, default: false }, added_by: String }], default: [] },
+    exports: {
+      type: [
+        {
+          _id: false,
+          user_id: String,
+          note_id: String,
+          sent: { type: [{ _id: false, key: String, item_id: String, text: String }], default: [] },
+        },
+      ],
+      default: [],
+    },
+  },
+  created_at: { type: Date, default: Date.now },
+  updated_at: { type: Date, default: Date.now },
+});
+mealPlanSchema.index({ "members.user_id": 1 });
+const XenKitchenMealPlan = mongoose.model("XenKitchenMealPlan", mealPlanSchema);
+
+// A meal on a plan: a recipe planned for a day. `date` is a calendar day as written on the plan ("2026-03-04"), not a
+// moment, so it never shifts with anyone's time zone. `servings` is how many the meal is for; null means "as the
+// recipe is written". An entry whose recipe is deleted is dropped the next time the plan is read. A meal with no
+// recipe ("Leftovers") has `text` and no `item_id`; it is on the plan but adds nothing to the shopping list. `slot`
+// says when in the day, or "" for no particular time. `book_id` is only on entries from before plans were their own
+// thing (a migration gives those a plan).
 const planSchema = new Schema({
-  book_id: { type: Schema.Types.ObjectId, ref: "XenKitchenBook", required: true },
+  plan_id: { type: Schema.Types.ObjectId, ref: "XenKitchenMealPlan" },
+  book_id: { type: Schema.Types.ObjectId, ref: "XenKitchenBook" },
   date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
-  item_id: { type: Schema.Types.ObjectId, ref: "XenKitchenItem", required: true },
+  item_id: { type: Schema.Types.ObjectId, ref: "XenKitchenItem", default: null },
+  text: { type: String, default: "", maxlength: PLAN_TEXT_MAX },
+  slot: { type: String, enum: PLAN_SLOTS, default: "" },
   servings: { type: Number, min: 0.25, max: 1000, default: null },
   created_by: { type: String },
   created_at: { type: Date, default: Date.now },
 });
-planSchema.index({ book_id: 1, date: 1 });
+planSchema.index({ plan_id: 1, date: 1 });
 planSchema.index({ item_id: 1 });
 
 export type XenKitchenPlanAttrs = InferSchemaType<typeof planSchema>;
 const XenKitchenPlan = mongoose.model("XenKitchenPlan", planSchema);
 
-export { XenKitchenBook, XenKitchenCategory, XenKitchenItem, XenKitchenPlan };
+export { XenKitchenBook, XenKitchenCategory, XenKitchenItem, XenKitchenMealPlan, XenKitchenPlan };

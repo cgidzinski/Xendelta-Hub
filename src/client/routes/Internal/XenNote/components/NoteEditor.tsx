@@ -1,6 +1,9 @@
+import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
+import ChevronRightIcon from "@mui/icons-material/ChevronRight";
 import { alpha } from "@mui/material/styles";
 import { lazy, Suspense, useEffect, useState } from "react";
 import { Box, Button, Dialog, DialogContent, Stack, Typography, useMediaQuery, useTheme } from "@mui/material";
+import { useNavigate } from "react-router-dom";
 import { formatDistanceToNow } from "date-fns";
 import ListSkeleton from "../../../../components/ui/ListSkeleton";
 import SectionLabel from "../../../../components/ui/SectionLabel";
@@ -58,6 +61,7 @@ export default function NoteEditor({
 }: NoteEditorProps) {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
+  const navigate = useNavigate();
   const n = useNoteDraft({ open, onClose, note, onOpenNote });
   const { draft, setDraft, set, live, readOnly } = n;
 
@@ -181,6 +185,20 @@ export default function NoteEditor({
                   </Typography>
                 )}
               </Stack>
+            )}
+            {live?.source?.app === "xenkitchen" && (
+              <Button
+                startIcon={<CalendarMonthIcon />}
+                endIcon={<ChevronRightIcon />}
+                onClick={() => {
+                  const to = `/internal/xenkitchen/plan/shopping?plan=${live.source!.plan_id}`;
+                  n.saveAndClose();
+                  navigate(to);
+                }}
+                sx={{ alignSelf: "flex-start", minHeight: 44, mt: -1 }}
+              >
+                From the shopping list in XenKitchen
+              </Button>
             )}
             {(draft.type === "text" || draft.type === "image") && (
               <Stack sx={{ flex: "1 0 auto", minWidth: 0 }}>

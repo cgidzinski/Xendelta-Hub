@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildShoppingList, shoppingLineText, type PlannedMeal } from "./shopping";
+import { buildShoppingList, shoppingChanges, shoppingLineText, type PlannedMeal, type ShoppingLine } from "./shopping";
 
 const meal = (
   title: string,
@@ -99,7 +99,9 @@ describe("buildShoppingList", () => {
       meal("Bread", [["2", "cup", "flour"]]),
       meal("Pancakes", [["1", "cup", "flour"]]),
     ]);
-    expect(list).toEqual([{ name: "flour", quantity: "5", unit: "cups", sources: ["Pancakes", "Bread"] }]);
+    expect(list).toEqual([
+      { key: "flour|cup", name: "flour", quantity: "5", unit: "cups", sources: ["Pancakes", "Bread"] },
+    ]);
   });
 
   it("skips blank ingredients, and gives nothing for no meals", () => {
@@ -112,5 +114,80 @@ describe("buildShoppingList", () => {
       ]),
     ).toEqual([]);
     expect(buildShoppingList([])).toEqual([]);
+  });
+});
+
+describe("the same thing written two ways", () => {
+  const meal = (title: string, name: string, quantity: string) => ({
+    title,
+    servings: null,
+    recipeServings: null,
+    ingredients: [{ name, quantity, unit: "" }],
+  });
+
+  it("adds a singular and a plural together, and shows the plural", () => {
+    const lines = buildShoppingList([meal("Chilli", "Lemon", "1"), meal("Traybake", "lemons", "2")]);
+    expect(lines).toHaveLength(1);
+    expect(shoppingLineText(lines[0])).toBe("3 lemons");
+    expect(lines[0].sources).toEqual(["Chilli", "Traybake"]);
+  });
+
+  it("handles -oes and -ies, and leaves words that only look plural alone", () => {
+    const names = (a: string, b: string) => buildShoppingList([meal("A", a, "1"), meal("B", b, "1")]).length;
+    expect(names("tomato", "tomatoes")).toBe(1);
+    expect(names("berry", "berries")).toBe(1);
+    expect(names("hummus", "hummu")).toBe(2);
+    expect(names("couscous", "couscou")).toBe(2);
+  });
+
+  it("gives a line a key that stays the same when the amount changes", () => {
+    const [one] = buildShoppingList([meal("A", "Eggs", "2")]);
+    const [more] = buildShoppingList([meal("A", "eggs", "2"), meal("B", "egg", "4")]);
+    expect(more.key).toBe(one.key);
+  });
+});
+
+describe("shoppingChanges", () => {
+  const line = (name: string, quantity = "1"): ShoppingLine => ({
+    key: `${name}|`,
+    name,
+    quantity,
+    unit: "",
+    sources: [],
+  });
+  const sent = (name: string, id: string, quantity = "1") => ({
+    key: `${name}|`,
+    item_id: id,
+    text: `${quantity} ${name}`,
+  });
+  const item = (id: string, text: string, done = false) => ({ _id: id, text, done });
+
+  it("adds what is new and leaves everything else alone", () => {
+    const c = shoppingChanges(
+      [line("eggs"), line("milk")],
+      [sent("eggs", "a")],
+      [item("a", "1 eggs"), item("z", "wine")],
+    );
+    expect(c.add.map((l) => l.name)).toEqual(["milk"]);
+    expect([c.rewrite, c.remove]).toEqual([[], []]);
+    expect(c.count).toBe(1);
+  });
+
+  it("rewrites a line whose amount changed, even when it is ticked, but not one reworded by hand", () => {
+    const now = [line("eggs", "6"), line("milk", "2")];
+    const before = [sent("eggs", "a"), sent("milk", "b")];
+    const c = shoppingChanges(now, before, [item("a", "1 eggs", true), item("b", "oat milk")]);
+    expect(c.rewrite.map((r) => [r.item_id, r.line.quantity])).toEqual([["a", "6"]]);
+  });
+
+  it("takes out a line no longer needed only while nobody ticked or reworded it", () => {
+    const before = [sent("eggs", "a"), sent("milk", "b"), sent("rice", "c")];
+    const c = shoppingChanges([], before, [item("a", "1 eggs"), item("b", "1 milk", true), item("c", "brown rice")]);
+    expect(c.remove.map((r) => r.item_id)).toEqual(["a"]);
+  });
+
+  it("does not put back a line someone removed from the note", () => {
+    const c = shoppingChanges([line("eggs")], [sent("eggs", "a")], []);
+    expect(c.count).toBe(0);
   });
 });

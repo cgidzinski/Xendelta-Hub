@@ -121,6 +121,16 @@ export async function serializeNote(
     reminder: reminderFor(note, opts.uid),
     can_edit: editable,
     can_manage: note.owner_id === opts.uid,
+    // The link back to where a note came from is its owner's: the people it is shared with may not be in that book.
+    source:
+      note.owner_id === opts.uid && note.source?.app === "xenkitchen" && note.source.plan_id && note.source.from
+        ? {
+            app: "xenkitchen" as const,
+            plan_id: note.source.plan_id,
+            from: note.source.from,
+            to: note.source.to || note.source.from,
+          }
+        : null,
     // The note's own public link is only shown to people who can change the note.
     share: editable ? { enabled: !!note.share?.enabled, token: note.share?.token ?? null } : null,
     updated_by_name: names.get(note.updated_by ?? note.owner_id) ?? null,
