@@ -9,6 +9,7 @@ import FormatItalicIcon from "@mui/icons-material/FormatItalic";
 import FormatListBulletedIcon from "@mui/icons-material/FormatListBulleted";
 import FormatListNumberedIcon from "@mui/icons-material/FormatListNumbered";
 import FormatQuoteIcon from "@mui/icons-material/FormatQuote";
+import KeyboardHideOutlinedIcon from "@mui/icons-material/KeyboardHideOutlined";
 import InfoOutlinedIcon from "@mui/icons-material/InfoOutlined";
 import LinkIcon from "@mui/icons-material/Link";
 import RedoIcon from "@mui/icons-material/Redo";
@@ -23,6 +24,8 @@ interface EditorToolbarProps {
   compact?: boolean;
   onLink: () => void;
   onNoteLink?: () => void;
+  /** On a phone, above the keyboard: bigger buttons, and one that puts the keyboard away. */
+  touch?: boolean;
 }
 
 interface Tool {
@@ -40,6 +43,7 @@ export default function EditorToolbar({
   onLink,
   onNoteLink,
   compact = false,
+  touch = false,
 }: EditorToolbarProps) {
   const s = useEditorState({
     editor,
@@ -133,7 +137,11 @@ export default function EditorToolbar({
     ],
   ];
 
-  return (
+  // On a phone what you reach for most comes first; undo and redo go last.
+  const [history, marks, headings, lists, blocks] = groups;
+  const ordered = touch ? [marks.slice(0, 2), lists, marks.slice(2), headings, blocks, history] : groups;
+
+  const bar = (
     <Box
       role="toolbar"
       aria-label="Formatting"
@@ -142,18 +150,19 @@ export default function EditorToolbar({
         alignItems: "center",
         gap: 0.25,
         overflowX: "auto",
-        py: 0.5,
+        minWidth: 0,
+        py: touch ? 0.25 : 0.5,
         position: "sticky",
         top: compact ? undefined : 0,
         bottom: compact ? 0 : undefined,
         zIndex: 2,
         bgcolor: "background.paper",
-        borderTop: compact ? 1 : 0,
+        borderTop: compact && !touch ? 1 : 0,
         borderBottom: compact ? 0 : 1,
         borderColor: "divider",
       }}
     >
-      {groups.map((group, g) => (
+      {ordered.map((group, g) => (
         <Box key={g} sx={{ display: "flex", alignItems: "center", gap: 0.25, flexShrink: 0 }}>
           {g > 0 && <Divider orientation="vertical" flexItem sx={{ mx: 0.5, my: 0.75 }} />}
           {group
@@ -170,7 +179,7 @@ export default function EditorToolbar({
                     // Keep the focus (and the selection) in the text while a button is pressed.
                     onMouseDown={(e) => e.preventDefault()}
                     onClick={tool.run}
-                    sx={{ width: 36, height: 36, fontSize: 13 }}
+                    sx={{ width: touch ? 44 : 36, height: touch ? 44 : 36, flexShrink: 0, fontSize: 13 }}
                   >
                     {tool.icon}
                   </IconButton>
@@ -179,6 +188,30 @@ export default function EditorToolbar({
             ))}
         </Box>
       ))}
+    </Box>
+  );
+  if (!touch) return bar;
+  return (
+    <Box
+      sx={{
+        display: "flex",
+        alignItems: "center",
+        px: 0.5,
+        pb: "env(safe-area-inset-bottom)",
+        borderTop: 1,
+        borderColor: "divider",
+        bgcolor: "background.paper",
+      }}
+    >
+      <Box sx={{ flex: 1, minWidth: 0 }}>{bar}</Box>
+      <IconButton
+        aria-label="Hide keyboard"
+        onMouseDown={(e) => e.preventDefault()}
+        onClick={() => editor.commands.blur()}
+        sx={{ width: 44, height: 44, flexShrink: 0 }}
+      >
+        <KeyboardHideOutlinedIcon fontSize="small" />
+      </IconButton>
     </Box>
   );
 }

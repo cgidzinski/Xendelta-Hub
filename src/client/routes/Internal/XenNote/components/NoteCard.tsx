@@ -19,7 +19,7 @@ import CheckBoxOutlinedIcon from "@mui/icons-material/CheckBoxOutlined";
 import ImageOutlinedIcon from "@mui/icons-material/ImageOutlined";
 import NotificationsActiveIcon from "@mui/icons-material/NotificationsActive";
 import type { PublicXenNote, XenNote } from "../../../../types/XenNote";
-import { checklistProgress, hostOf } from "../noteDraft";
+import { cardItems, checklistProgress, hostOf } from "../noteDraft";
 import NoteMarkdown from "./NoteMarkdown";
 import { noteSurfaceSx } from "../noteColors";
 import { formatReminder } from "../reminders";
@@ -50,7 +50,6 @@ const TYPE_ICON: Record<string, typeof NotesIcon> = {
 };
 
 const MAX_LINES = 8;
-const MAX_ITEMS = 6;
 
 /** Up to three photos as a mosaic: one wide, two side by side, or a big one beside two small ones. */
 function PhotoMosaic({ images }: { images: Array<{ url: string; thumbUrl?: string | null }> }) {
@@ -111,6 +110,7 @@ export default function NoteCard({
   const items = note.checklist;
   const lines = note.body.split("\n");
   const progress = checklistProgress(items);
+  const shown = cardItems(items);
   const hasPhotos = note.images.length > 0;
 
   const hasBody = !!note.body.trim() || items.length > 0 || (note.type === "link" && !!note.link.url) || hasPhotos;
@@ -132,6 +132,36 @@ export default function NoteCard({
       pointerEvents: "auto",
     },
   } as const;
+
+  const itemRow = ({ item, index }: { item: XenNote["checklist"][number]; index: number }) => (
+    <Box key={index} sx={{ display: "flex", alignItems: "flex-start" }}>
+      <Checkbox
+        size="small"
+        checked={item.done}
+        disabled={!onToggleItem}
+        onClick={(e) => e.stopPropagation()}
+        onChange={() => onToggleItem?.(index)}
+        slotProps={{ input: { "aria-label": item.text } }}
+        sx={{ p: 0.5, mr: 0.5, "&.Mui-checked": { color: "text.disabled" } }}
+      />
+      <Typography
+        variant="body2"
+        sx={{
+          pt: 0.5,
+          wordBreak: "break-word",
+          textDecoration: item.done ? "line-through" : "none",
+          color: item.done ? "text.disabled" : "text.primary",
+        }}
+      >
+        {item.text}
+      </Typography>
+    </Box>
+  );
+  const more = (text: string) => (
+    <Typography variant="caption" color="text.secondary" sx={{ display: "block", pl: 4 }}>
+      {text}
+    </Typography>
+  );
 
   const titleRow = (
     <>
@@ -258,35 +288,10 @@ export default function NoteCard({
 
           {note.type === "checklist" ? (
             <Box>
-              {items.slice(0, MAX_ITEMS).map((item, i) => (
-                <Box key={i} sx={{ display: "flex", alignItems: "flex-start" }}>
-                  <Checkbox
-                    size="small"
-                    checked={item.done}
-                    disabled={!onToggleItem}
-                    onClick={(e) => e.stopPropagation()}
-                    onChange={() => onToggleItem?.(i)}
-                    inputProps={{ "aria-label": item.text }}
-                    sx={{ p: 0.5, mr: 0.5 }}
-                  />
-                  <Typography
-                    variant="body2"
-                    sx={{
-                      pt: 0.5,
-                      wordBreak: "break-word",
-                      textDecoration: item.done ? "line-through" : "none",
-                      color: item.done ? "text.disabled" : "text.primary",
-                    }}
-                  >
-                    {item.text}
-                  </Typography>
-                </Box>
-              ))}
-              {items.length > MAX_ITEMS && (
-                <Typography variant="caption" color="text.secondary">
-                  +{items.length - MAX_ITEMS} more
-                </Typography>
-              )}
+              {shown.open.map(itemRow)}
+              {shown.moreOpen > 0 && more(`+${shown.moreOpen} more to do`)}
+              {shown.done.map(itemRow)}
+              {shown.moreDone > 0 && more(`+${shown.moreDone} more done`)}
               {progress.total > 0 && (
                 <Box sx={{ display: "flex", alignItems: "center", gap: 1, mt: 1 }}>
                   <LinearProgress
@@ -295,8 +300,13 @@ export default function NoteCard({
                     aria-label="Checklist progress"
                     sx={{ flex: 1, height: 4, borderRadius: 2 }}
                   />
-                  <Typography variant="caption" color="text.secondary">
-                    {progress.done} of {progress.total}
+                  <Typography
+                    variant="caption"
+                    sx={{ color: progress.done === progress.total ? "success.main" : "text.secondary" }}
+                  >
+                    {progress.done === progress.total
+                      ? `All ${progress.total} done`
+                      : `${progress.total - progress.done} to do · ${progress.done} done`}
                   </Typography>
                 </Box>
               )}

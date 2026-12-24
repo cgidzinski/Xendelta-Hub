@@ -126,7 +126,7 @@ export function moveItem<T>(items: T[], from: number, to: number): T[] {
 
 /**
  * Move an unticked checklist item one place up (-1) or down (+1) among the unticked ones, which are what the editor
- * lists (ticked items sit in the collapsed "completed" group and keep their own order). `index` is the item's place in
+ * lists first (ticked items sit in the "Completed" group and keep their own order). `index` is the item's place in
  * the whole list. Returns the list unchanged when the item is already first or last, or is itself ticked.
  */
 export function moveAmongActive<T extends { done: boolean }>(items: T[], index: number, direction: -1 | 1): T[] {
@@ -141,6 +141,33 @@ export function moveAmongActive<T extends { done: boolean }>(items: T[], index: 
 export function checklistProgress(items: Array<{ text: string; done: boolean }>): { done: number; total: number } {
   const real = items.filter((i) => i.text.trim());
   return { done: real.filter((i) => i.done).length, total: real.length };
+}
+
+const CARD_OPEN = 8;
+const CARD_DONE = 3;
+
+/**
+ * What a list's card shows: what is left to do first, then a few finished items, and how many of each didn't fit.
+ * `index` is the item's place in the whole list, so ticking it on the card changes the right one.
+ */
+export function cardItems<T extends { text: string; done: boolean }>(items: T[]) {
+  const real = items.map((item, index) => ({ item, index })).filter((x) => x.item.text.trim());
+  const open = real.filter((x) => !x.item.done);
+  const done = real.filter((x) => x.item.done);
+  return {
+    open: open.slice(0, CARD_OPEN),
+    done: done.slice(0, CARD_DONE),
+    moreOpen: Math.max(0, open.length - CARD_OPEN),
+    moreDone: Math.max(0, done.length - CARD_DONE),
+  };
+}
+
+/** Turn a note into a list or back, always leaving a list with a row to type in. */
+export function toggleList(draft: NoteDraft): NoteDraft {
+  const next = changeType(draft, draft.type === "checklist" ? "text" : "checklist");
+  return next.type === "checklist" && next.checklist.length === 0
+    ? { ...next, checklist: [{ text: "", done: false }] }
+    : next;
 }
 
 /** Split text into plain pieces and web addresses (trailing punctuation stays outside the address). */

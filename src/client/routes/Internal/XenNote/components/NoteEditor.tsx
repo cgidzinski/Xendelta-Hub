@@ -1,13 +1,14 @@
 import { alpha } from "@mui/material/styles";
-import { lazy, Suspense, useEffect, useRef, useState } from "react";
+import { lazy, Suspense, useEffect, useState } from "react";
 import { Box, Button, Dialog, DialogContent, Stack, Typography, useMediaQuery, useTheme } from "@mui/material";
 import { formatDistanceToNow } from "date-fns";
 import ListSkeleton from "../../../../components/ui/ListSkeleton";
-import { isSafeUrl, type NoteType } from "@shared/xennote/notes";
+import SectionLabel from "../../../../components/ui/SectionLabel";
+import { isSafeUrl } from "@shared/xennote/notes";
 import { canEditWithNoteBlocks } from "@shared/xennote/noteBlockMarkdown";
 import type { XenNote } from "../../../../types/XenNote";
 import { useNoteDraft } from "../hooks/useNoteDraft";
-import { changeType } from "../noteDraft";
+import { changeType, checklistProgress, toggleList } from "../noteDraft";
 import { noteSurfaceSx } from "../noteColors";
 import { noteFieldSx, textNoteMinHeight } from "../noteFieldSx";
 import NoteBacklinks from "./NoteBacklinks";
@@ -33,7 +34,6 @@ interface NoteEditorProps {
   onClose: () => void;
   /** The note to edit; null starts a new one. */
   note: XenNote | null;
-  startType?: NoteType;
   labelSuggestions: string[];
   /** Every note with a title, newest first: what a [[link]] can point to and what typing "[[" suggests. */
   titles?: Array<{ _id: string; title: string }>;
@@ -43,15 +43,14 @@ interface NoteEditorProps {
 }
 
 /**
- * Write or edit a note. Closing saves it (like Keep) unless it is empty or was not changed; delete is
- * explicit. A person with view-only access sees the note without being able to change it.
+ * Write or edit a note. It opens ready to type in, and closing saves it (like Keep) unless it is empty or was not
+ * changed; delete is explicit. A person with view-only access sees the note without being able to change it.
  * This is the dialog shell: the sections and the draft/autosave logic live in their own files.
  */
 export default function NoteEditor({
   open,
   onClose,
   note,
-  startType,
   labelSuggestions,
   titles = [],
   onOpenNote,
@@ -59,20 +58,26 @@ export default function NoteEditor({
 }: NoteEditorProps) {
   const theme = useTheme();
   const isMobile = useMediaQuery(theme.breakpoints.down("sm"));
-  const n = useNoteDraft({ open, onClose, note, startType, onOpenNote });
+  const n = useNoteDraft({ open, onClose, note, onOpenNote });
   const { draft, setDraft, set, live, readOnly } = n;
 
-  const [editing, setEditing] = useState(false);
-  const [source, setSource] = useState(false);
+  // How a text note is written: in the block editor, or as Markdown. Older notes can hold Markdown the block editor
+  // would lose, so those open as a reading view ("read") with a button to edit the Markdown. Worked out once per open
+  // and type, while rendering, so the block editor is never given text it can't keep.
+  const textKey = `${n.sessionId}:${draft.type}`;
+  const openingMode = () =>
+    draft.type === "text" && !canEditWithNoteBlocks(draft.body) ? ("read" as const) : ("blocks" as const);
+  const [text, setText] = useState<{ key: string; mode: "blocks" | "source" | "read" }>(() => ({
+    key: textKey,
+    mode: openingMode(),
+  }));
+  if (text.key !== textKey) setText({ key: textKey, mode: openingMode() });
+  const setMode = (mode: "blocks" | "source" | "read") => setText({ key: textKey, mode });
   const [sourceRequired, setSourceRequired] = useState(false);
+  // The cursor is in a text note: on a phone the formatting bar takes the place of the note's tools.
+  const [typing, setTyping] = useState(false);
   const [mobileToolbar, setMobileToolbar] = useState<HTMLDivElement | null>(null);
-  const contentRef = useRef<HTMLDivElement>(null);
   const [viewport, setViewport] = useState<{ height: number; top: number }>();
-  useEffect(() => {
-    setEditing(false);
-    setSource(false);
-    setSourceRequired(false);
-  }, [note?._id, open]);
   useEffect(() => {
     if (!isMobile || !open || !window.visualViewport) return;
     const visual = window.visualViewport;
@@ -85,7 +90,6 @@ export default function NoteEditor({
       visual.removeEventListener("scroll", measure);
     };
   }, [isMobile, open]);
-  const viewing = readOnly || (!!note && !editing);
   const [colorAnchor, setColorAnchor] = useState<HTMLElement | null>(null);
   const [labelAnchor, setLabelAnchor] = useState<HTMLElement | null>(null);
   const [moreAnchor, setMoreAnchor] = useState<HTMLElement | null>(null);
@@ -93,21 +97,21 @@ export default function NoteEditor({
   const [shareOpen, setShareOpen] = useState(false);
   const [historyOpen, setHistoryOpen] = useState(false);
 
-  const editNote = () => {
-    const needsSource = draft.type === "text" && !canEditWithNoteBlocks(draft.body);
-    setSource(needsSource);
-    setSourceRequired(needsSource);
-    setEditing(true);
-    contentRef.current?.scrollTo({ top: 0 });
+  const editSource = () => {
+    setSourceRequired(!canEditWithNoteBlocks(draft.body));
+    setMode("source");
   };
   const openBlockEditor = () => {
     const needsSource = !canEditWithNoteBlocks(draft.body);
     setSourceRequired(needsSource);
-    if (!needsSource) setSource(false);
+    if (!needsSource) setMode("blocks");
   };
   const isList = draft.type === "checklist";
   const linkError = draft.type === "link" && draft.link.url.trim() !== "" && !isSafeUrl(draft.link.url.trim());
   const photoCount = (live?.images.length ?? 0) + draft.pendingImages.length;
+  const progress = checklistProgress(draft.checklist);
+  const blocks = draft.type === "text" && !readOnly && text.mode === "blocks";
+  const formatting = isMobile && blocks && typing;
   const isBlank = !draft.body.trim() && draft.checklist.every((i) => !i.text.trim());
 
   return (
@@ -122,7 +126,7 @@ export default function NoteEditor({
         sx={isMobile ? { "& .MuiDialog-container": { alignItems: "stretch" } } : undefined}
         onPaste={(e) => {
           const images = Array.from(e.clipboardData.files).filter((f) => f.type.startsWith("image/"));
-          if (!viewing && images.length) {
+          if (!readOnly && images.length) {
             e.preventDefault();
             n.addPhotos(images);
           }
@@ -138,44 +142,40 @@ export default function NoteEditor({
         <NoteTitleRow
           title={draft.title}
           pinned={draft.pinned}
-          readOnly={viewing}
-          focusTitle={!!note && !viewing && !isMobile}
-          doneDisabled={n.saving || (!viewing && linkError)}
+          readOnly={readOnly}
+          status={readOnly ? "View only" : n.autosave === "saving" ? "Saving…" : n.autosave === "saved" ? "Saved" : ""}
           onTitle={(title) => set({ title })}
           onTogglePin={() => set({ pinned: !draft.pinned })}
-          onEdit={viewing && !readOnly ? editNote : undefined}
+          onMore={readOnly ? undefined : setMoreAnchor}
+          moreOpen={!!moreAnchor}
           onClose={n.saveAndClose}
         />
 
-        <DialogContent
-          ref={contentRef}
-          sx={{ display: "flex", flexDirection: "column", minHeight: 0, pt: 1.5, px: { xs: 2, sm: 3 } }}
-        >
+        <DialogContent sx={{ display: "flex", flexDirection: "column", minHeight: 0, pt: 1, px: { xs: 1.5, sm: 3 } }}>
           <Stack spacing={2.5} sx={{ flex: "1 0 auto" }}>
             {!live && !readOnly && isBlank && (
               <NoteTypeToggle
                 isList={isList}
                 onChange={(v) =>
                   setDraft((d) => {
-                    const next = changeType(d, v === "list" ? "checklist" : "text");
-                    return v === "list" && next.checklist.length === 0
-                      ? { ...next, checklist: [{ text: "", done: false }] }
-                      : next;
+                    const wantsList = v === "list";
+                    return wantsList === (d.type === "checklist") ? d : toggleList(d);
                   })
                 }
               />
             )}
             {(live || draft.labels.length > 0) && (
-              <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap">
+              <Stack direction="row" alignItems="center" gap={1} flexWrap="wrap" sx={{ px: 0.5 }}>
                 {draft.labels.length > 0 && (
                   <NoteChips
                     labels={draft.labels}
-                    readOnly={viewing}
+                    readOnly={readOnly}
                     onRemoveLabel={(label) => set({ labels: draft.labels.filter((l) => l !== label) })}
                   />
                 )}
                 {live && (
                   <Typography variant="caption" color="text.secondary">
+                    {isList && progress.total > 0 && `${progress.done} of ${progress.total} done · `}
                     Edited{live.updated_by_name ? ` by ${live.updated_by_name},` : ""}{" "}
                     {formatDistanceToNow(live.updated_at, { addSuffix: true })}
                   </Typography>
@@ -183,29 +183,29 @@ export default function NoteEditor({
               </Stack>
             )}
             {(draft.type === "text" || draft.type === "image") && (
-              <Stack spacing={0.75} sx={{ flex: "1 0 auto", minWidth: 0 }}>
-                <Typography variant="body2" color="text.secondary">
+              <Stack sx={{ flex: "1 0 auto", minWidth: 0 }}>
+                <SectionLabel sx={{ color: "text.secondary" }}>
                   {draft.type === "text" ? "Note" : "Caption"}
-                </Typography>
-                {draft.type === "text" && !viewing && !source ? (
+                </SectionLabel>
+                {blocks ? (
                   <Suspense
                     fallback={
-                      <Box sx={{ ...noteFieldSx(theme, true), flex: "1 0 auto", minHeight: textNoteMinHeight }}>
+                      <Box sx={{ ...noteFieldSx(theme), flex: "1 0 auto", minHeight: textNoteMinHeight }}>
                         <ListSkeleton rows={4} />
-                        <Button size="small" onClick={() => setSource(true)}>
+                        <Button size="small" onClick={editSource}>
                           Edit Markdown source
                         </Button>
                       </Box>
                     }
                   >
                     <NoteBlockEditor
-                      key={note?._id ?? "new"}
+                      key={n.sessionId}
                       body={draft.body}
                       onBody={(body) => set({ body })}
                       titles={titles}
                       noteId={live?._id ?? null}
                       onOpenNote={n.openLinked}
-                      onSource={() => setSource(true)}
+                      onFocusChange={setTyping}
                       mobileToolbar={isMobile ? mobileToolbar : undefined}
                     />
                   </Suspense>
@@ -214,7 +214,7 @@ export default function NoteEditor({
                     type={draft.type}
                     body={draft.body}
                     onBody={(body) => set({ body })}
-                    readOnly={viewing}
+                    readOnly={readOnly || (draft.type === "text" && text.mode === "read")}
                     noteId={live?._id ?? null}
                     titles={titles}
                     onOpenNote={n.openLinked}
@@ -223,7 +223,15 @@ export default function NoteEditor({
                 )}
               </Stack>
             )}
-            {source && !viewing && draft.type === "text" && (
+            {!readOnly && draft.type === "text" && text.mode === "read" && (
+              <Box>
+                <Typography variant="body2" color="text.secondary">
+                  This note has formatting that can only be edited as Markdown.
+                </Typography>
+                <Button onClick={editSource}>Edit Markdown source</Button>
+              </Box>
+            )}
+            {!readOnly && draft.type === "text" && text.mode === "source" && (
               <Box>
                 {sourceRequired && (
                   <Typography variant="body2" color="text.secondary">
@@ -236,47 +244,53 @@ export default function NoteEditor({
             {isList && (
               <NoteChecklistEditor
                 items={draft.checklist}
-                viewing={viewing}
                 readOnly={readOnly}
                 autoFocusFirst={!live}
                 onChange={(checklist) => set({ checklist })}
               />
             )}
             {draft.type === "link" && (
-              <NoteLinkFields
-                link={draft.link}
-                error={linkError}
-                readOnly={viewing}
-                onChange={(link) => set({ link })}
-              />
+              <Box>
+                <SectionLabel sx={{ color: "text.secondary", mb: 1.5 }}>Link</SectionLabel>
+                <NoteLinkFields
+                  link={draft.link}
+                  error={linkError}
+                  readOnly={readOnly}
+                  onChange={(link) => set({ link })}
+                />
+              </Box>
             )}
-            {(draft.type === "image" || photoCount > 0) && (
-              <NotePhotoGrid
-                images={live?.images ?? []}
-                pendingImages={draft.pendingImages}
-                readOnly={viewing}
-                onRemoveSaved={n.removePhoto}
-                onRemovePending={(i) => set({ pendingImages: draft.pendingImages.filter((_, idx) => idx !== i) })}
-              />
+            {photoCount > 0 && (
+              <Box>
+                <SectionLabel sx={{ color: "text.secondary" }}>Photos · {photoCount}</SectionLabel>
+                <NotePhotoGrid
+                  images={live?.images ?? []}
+                  pendingImages={draft.pendingImages}
+                  readOnly={readOnly}
+                  onRemoveSaved={n.removePhoto}
+                  onRemovePending={(i) => set({ pendingImages: draft.pendingImages.filter((_, idx) => idx !== i) })}
+                />
+              </Box>
             )}
             {live && <NoteBacklinks noteId={live._id} onOpenNote={n.openLinked} />}
           </Stack>
         </DialogContent>
 
         {isMobile && <Box ref={setMobileToolbar} sx={{ flexShrink: 0 }} />}
-        <NoteEditorToolbar
-          editing={!viewing}
-          live={live}
-          autosave={n.autosave}
-          addingPhotos={n.addingPhotos}
-          onAddPhotos={n.addPhotos}
-          onColor={readOnly ? undefined : setColorAnchor}
-          onLabels={setLabelAnchor}
-          onReminder={setReminderAnchor}
-          onShare={() => setShareOpen(true)}
-          onMore={readOnly ? undefined : setMoreAnchor}
-          moreOpen={!!moreAnchor}
-        />
+        {!formatting && (
+          <NoteEditorToolbar
+            readOnly={readOnly}
+            live={live}
+            isList={isList}
+            onToggleList={isList || draft.type === "text" ? () => setDraft(toggleList) : undefined}
+            addingPhotos={n.addingPhotos}
+            onAddPhotos={n.addPhotos}
+            onColor={setColorAnchor}
+            onLabels={setLabelAnchor}
+            onReminder={setReminderAnchor}
+            onShare={() => setShareOpen(true)}
+          />
+        )}
       </Dialog>
 
       <NoteColorPopover
@@ -300,10 +314,14 @@ export default function NoteEditor({
 
       <NoteMoreMenu
         anchor={moreAnchor}
-        isList={isList}
         saved={!!live}
         archived={draft.archived}
-        onToggleList={viewing ? undefined : () => setDraft((d) => changeType(d, isList ? "text" : "checklist"))}
+        onMakeList={
+          draft.type === "link" || draft.type === "image"
+            ? () => setDraft((d) => changeType(d, "checklist"))
+            : undefined
+        }
+        onSource={blocks ? editSource : undefined}
         onToggleArchived={() => set({ archived: !draft.archived })}
         onHistory={() => setHistoryOpen(true)}
         onDelete={live?.can_manage ? () => onDelete(live) : undefined}

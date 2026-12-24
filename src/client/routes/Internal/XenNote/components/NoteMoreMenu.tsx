@@ -3,28 +3,30 @@ import ArchiveOutlinedIcon from "@mui/icons-material/ArchiveOutlined";
 import CheckBoxOutlinedIcon from "@mui/icons-material/CheckBoxOutlined";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import HistoryIcon from "@mui/icons-material/History";
-import NotesIcon from "@mui/icons-material/Notes";
+import CodeIcon from "@mui/icons-material/Code";
 
 interface NoteMoreMenuProps {
   anchor: HTMLElement | null;
-  isList: boolean;
   /** Whether archive and history are available. */
   saved: boolean;
   archived: boolean;
-  onToggleList?: () => void;
+  /** Only for a link or photo note; a text note or list has its own button for it. */
+  onMakeList?: () => void;
+  /** Write a text note as Markdown. */
+  onSource?: () => void;
   onToggleArchived: () => void;
   onHistory: () => void;
   onDelete?: () => void;
   onClose: () => void;
 }
 
-/** Secondary note actions in the dialog footer. */
+/** Secondary note actions, from the top bar. */
 export default function NoteMoreMenu({
   anchor,
-  isList,
   saved,
   archived,
-  onToggleList,
+  onMakeList,
+  onSource,
   onToggleArchived,
   onHistory,
   onDelete,
@@ -35,21 +37,34 @@ export default function NoteMoreMenu({
       anchorEl={anchor}
       open={!!anchor}
       onClose={onClose}
-      anchorOrigin={{ vertical: "top", horizontal: "right" }}
-      transformOrigin={{ vertical: "bottom", horizontal: "right" }}
+      anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
+      transformOrigin={{ vertical: "top", horizontal: "right" }}
       slotProps={{ list: { "aria-label": "More note actions" } }}
     >
-      {onToggleList && (
+      {onSource && (
         <MenuItem
           onClick={() => {
             onClose();
-            onToggleList();
+            onSource();
           }}
         >
           <ListItemIcon>
-            {isList ? <NotesIcon fontSize="small" /> : <CheckBoxOutlinedIcon fontSize="small" />}
+            <CodeIcon fontSize="small" />
           </ListItemIcon>
-          {isList ? "Turn into a note" : "Turn into a list"}
+          Edit Markdown source
+        </MenuItem>
+      )}
+      {onMakeList && (
+        <MenuItem
+          onClick={() => {
+            onClose();
+            onMakeList();
+          }}
+        >
+          <ListItemIcon>
+            <CheckBoxOutlinedIcon fontSize="small" />
+          </ListItemIcon>
+          Turn into a list
         </MenuItem>
       )}
       {saved && (

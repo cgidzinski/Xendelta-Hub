@@ -1,6 +1,8 @@
 import { createPortal } from "react-dom";
-import { createContext, useContext, useMemo, useRef, useState } from "react";
-import { Box, Button, Link, Stack, TextField } from "@mui/material";
+import { createContext, useContext, useEffect, useMemo, useRef, useState, type MouseEvent } from "react";
+import { Box, Button, Link, ListItemIcon, Menu, MenuItem, Stack, TextField } from "@mui/material";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
+import OpenInNewIcon from "@mui/icons-material/OpenInNew";
 import { EditorContent, NodeViewWrapper, ReactNodeViewRenderer, useEditor, type NodeViewProps } from "@tiptap/react";
 import { Node } from "@tiptap/core";
 import { UndoRedo } from "@tiptap/extensions";
@@ -97,7 +99,7 @@ export default function NoteBlockEditor({
   titles,
   onBody,
   onOpenNote,
-  onSource,
+  onFocusChange,
   mobileToolbar,
 }: {
   body: string;
@@ -105,14 +107,19 @@ export default function NoteBlockEditor({
   titles: Array<{ _id: string; title: string }>;
   onBody: (body: string) => void;
   onOpenNote: (id: string) => void;
-  onSource: () => void;
+  /** Whether the cursor is in the text. */
+  onFocusChange: (focused: boolean) => void;
+  /** On a phone, where the formatting bar goes while typing. */
   mobileToolbar?: HTMLDivElement | null;
 }) {
   const source = useRef(body);
   const [content] = useState(() => noteMarkdownToDoc(body));
   const initial = useRef("");
-  const latest = useRef({ titles, noteId, onBody });
-  latest.current = { titles, noteId, onBody };
+  const latest = useRef({ titles, noteId, onBody, onFocusChange });
+  latest.current = { titles, noteId, onBody, onFocusChange };
+  const [focused, setFocused] = useState(false);
+  // A web address that was tapped: tapping it puts the cursor there, so this is how it is opened.
+  const [tapped, setTapped] = useState<{ href: string; top: number; left: number } | null>(null);
   const [slash, setSlash] = useState<SlashState | null>(null);
   const slashKey = useRef<((event: KeyboardEvent) => boolean) | null>(null);
   const [menu, setMenu] = useState<LinkMenuState | null>(null);
@@ -165,11 +172,21 @@ export default function NoteBlockEditor({
     onCreate: ({ editor }) => {
       initial.current = JSON.stringify(editor.getJSON());
     },
+    onFocus: () => {
+      setFocused(true);
+      latest.current.onFocusChange(true);
+    },
+    onBlur: () => {
+      setFocused(false);
+      latest.current.onFocusChange(false);
+    },
     onUpdate: ({ editor }) => {
       const doc = editor.getJSON();
       latest.current.onBody(JSON.stringify(doc) === initial.current ? source.current : noteDocToMarkdown(doc));
     },
   });
+  // Gone from the screen (the note became a list, or its source is open): nothing is being typed in it any more.
+  useEffect(() => () => latest.current.onFocusChange(false), []);
   const linkValid = link === "" || isSafeUrl(link ?? "");
   const applyLink = () => {
     if (!linkValid || !editor) return;
@@ -183,6 +200,7 @@ export default function NoteBlockEditor({
     <EditorToolbar
       editor={editor}
       compact
+      touch={mobileToolbar !== undefined}
       onLink={() => setLink(editor.getAttributes("link").href ?? "")}
       onNoteLink={() => editor.chain().focus().insertContent("[[").run()}
     />
@@ -199,10 +217,14 @@ export default function NoteBlockEditor({
         <Box
           component={EditorContent}
           editor={editor}
+          onClick={(e: MouseEvent<HTMLElement>) => {
+            const href = (e.target as HTMLElement).closest("a[href]")?.getAttribute("href");
+            if (href) setTapped({ href, top: e.clientY + 8, left: e.clientX });
+          }}
           sx={[
             editorSx,
             (theme) => ({
-              ...noteFieldSx(theme, true),
+              ...noteFieldSx(theme),
               display: "flex",
               flexDirection: "column",
               alignItems: "stretch",
@@ -214,13 +236,43 @@ export default function NoteBlockEditor({
           ]}
         />
         {mobileToolbar === undefined && toolbar}
-        <Button size="small" onClick={onSource} sx={{ alignSelf: "end" }}>
-          Edit Markdown source
-        </Button>
-        {mobileToolbar && toolbar && createPortal(toolbar, mobileToolbar)}
+        {mobileToolbar && focused && toolbar && createPortal(toolbar, mobileToolbar)}
       </Stack>
       <SlashMenu state={slash} keyRef={slashKey} />
       <LinkMenu state={menu} keyRef={menuKey} label="Notes" />
+      <Menu
+        open={!!tapped}
+        onClose={() => setTapped(null)}
+        anchorReference="anchorPosition"
+        anchorPosition={tapped ?? undefined}
+        slotProps={{ list: { "aria-label": "Link" } }}
+      >
+        {tapped && isSafeUrl(tapped.href) && (
+          <MenuItem
+            component="a"
+            href={tapped.href}
+            target="_blank"
+            rel="noopener noreferrer"
+            onClick={() => setTapped(null)}
+          >
+            <ListItemIcon>
+              <OpenInNewIcon fontSize="small" />
+            </ListItemIcon>
+            Open link
+          </MenuItem>
+        )}
+        <MenuItem
+          onClick={() => {
+            setLink(tapped?.href ?? "");
+            setTapped(null);
+          }}
+        >
+          <ListItemIcon>
+            <EditOutlinedIcon fontSize="small" />
+          </ListItemIcon>
+          Edit link
+        </MenuItem>
+      </Menu>
       {link !== null && (
         <ResponsiveDialog
           open
