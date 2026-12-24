@@ -1,4 +1,11 @@
+import { DEFAULT_SEARCH, type SearchSettings } from "./xenstartSearch";
+import { DEFAULT_STYLE, type XenStartStyle } from "./xenstartStyle";
+
+export { parseWebUrl as parseQuickLinkUrl } from "./xenstartSearch";
+
 export const XENSTART_PATH = "/internal/xenstart";
+/** Said when a save lost to another tab and could not be applied on top of it. */
+export const XENSTART_CONFLICT = "XenStart changed in another tab. Try again.";
 export const GRID_DIMENSION_LIMIT = 6;
 export const QUICK_LINK_LIMIT = GRID_DIMENSION_LIMIT ** 2;
 export const WIDGET_SIZES = ["small", "medium", "large"] as const;
@@ -8,15 +15,10 @@ export const BACKGROUND_FITS = ["cover", "contain", "fill", "none"] as const;
 export type BackgroundFit = (typeof BACKGROUND_FITS)[number];
 export const DEFAULT_BACKGROUND_FIT: BackgroundFit = "cover";
 
-export const DEFAULT_APPEARANCE = {
-  rows: 2,
-  columns: 6,
-  backgroundUrl: "",
-  showClock: false,
-};
+/** How much of the page colour covers the background image, in percent. */
+export const MAX_BACKGROUND_DIM = 90;
+export const DEFAULT_BACKGROUND_DIM = 72;
 
-export type XenStartAppearance = typeof DEFAULT_APPEARANCE;
-export const SEARCH_ENGINES = ["Google", "DuckDuckGo", "Bing"] as const;
 export const HUB_SECTIONS = ["pinned", "attention", "activity"] as const;
 
 export const CLOCK_FORMATS = ["locale", "12-hour", "24-hour"] as const;
@@ -64,22 +66,6 @@ export function withRegionStyle(styles: RegionStyles, region: WidgetRegion, styl
   return next;
 }
 
-export function mergeRegionStyles(base: RegionStyles, draft: RegionStyles, latest: RegionStyles): RegionStyles {
-  let next = latest;
-  for (const region of WIDGET_REGIONS) {
-    const original = regionStyle(region, base);
-    const edited = regionStyle(region, draft);
-    const current = regionStyle(region, latest);
-    next = withRegionStyle(next, region, {
-      height: edited.height === original.height ? current.height : edited.height,
-      alignment: edited.alignment === original.alignment ? current.alignment : edited.alignment,
-      paddingTop: edited.paddingTop === original.paddingTop ? current.paddingTop : edited.paddingTop,
-    });
-  }
-  return next;
-}
-
-export type SearchEngine = (typeof SEARCH_ENGINES)[number];
 export type HubSection = (typeof HUB_SECTIONS)[number];
 
 export interface QuickLink {
@@ -137,66 +123,30 @@ export interface BookmarkMetadata {
 }
 
 export interface XenStartConfig {
-  links: QuickLink[];
-  engine: SearchEngine;
-  sections: HubSection[];
   revision: number;
-  appearance: XenStartAppearance;
-  layout?: WidgetLayout;
-  regionStyles?: RegionStyles;
-  clockFormat?: ClockFormat;
-  clockSize?: WidgetSize;
-  linkTileSize?: WidgetSize;
-  backgroundImageId?: string | null;
-  backgroundFit?: BackgroundFit;
+  layout: WidgetLayout;
+  regionStyles: RegionStyles;
+  search: SearchSettings;
+  links: { items: QuickLink[]; rows: number; columns: number; tileSize: WidgetSize };
+  clock: { format: ClockFormat; size: WidgetSize; seconds: boolean; date: boolean };
+  /** `imageId` names the uploaded image; `url` an image elsewhere. At most one is set. */
+  background: { url: string; imageId: string | null; fit: BackgroundFit; dim: number };
+  style: XenStartStyle;
 }
 
 export const defaultXenStartConfig = (): XenStartConfig => ({
-  links: [],
-  engine: "Google",
-  sections: [],
   revision: 0,
-  appearance: { ...DEFAULT_APPEARANCE },
+  layout: { top: [], center: ["search", "links"], left: [], right: [], bottom: [] },
+  regionStyles: {},
+  search: structuredClone(DEFAULT_SEARCH),
+  links: { items: [], rows: 2, columns: 6, tileSize: "medium" },
+  clock: { format: "locale", size: "medium", seconds: true, date: false },
+  background: { url: "", imageId: null, fit: DEFAULT_BACKGROUND_FIT, dim: DEFAULT_BACKGROUND_DIM },
+  style: structuredClone(DEFAULT_STYLE),
 });
-
-export function widgetLayout(config: XenStartConfig): WidgetLayout {
-  return (
-    config.layout ?? {
-      top: [],
-      center: config.appearance.showClock ? ["clock", "search", "links"] : ["search", "links"],
-      left: [],
-      right: [],
-      bottom: HUB_SECTIONS.filter((widget) => config.sections.includes(widget)),
-    }
-  );
-}
-
-export function parseQuickLinkUrl(value: string): URL | null {
-  if (!/^https?:\/\//i.test(value.trim())) return null;
-  try {
-    const url = new URL(value.trim());
-    return url.username || url.password ? null : url;
-  } catch {
-    return null;
-  }
-}
 
 /** What a link is called until its page's title is known. */
 export const defaultLinkLabel = (url: URL) => url.hostname.replace(/^www\./i, "").slice(0, 80);
 
 /** Where a site's icon usually is, for pages that don't name one. */
 export const fallbackIconUrl = (url: URL | string) => new URL("/favicon.ico", url).href;
-
-const SEARCH_URLS: Record<SearchEngine, string> = {
-  Google: "https://www.google.com/search",
-  DuckDuckGo: "https://duckduckgo.com/",
-  Bing: "https://www.bing.com/search",
-};
-
-export function searchUrl(engine: SearchEngine, query: string): string | null {
-  const value = query.trim();
-  if (!value) return null;
-  const url = new URL(SEARCH_URLS[engine]);
-  url.searchParams.set("q", value);
-  return url.href;
-}

@@ -1,5 +1,9 @@
 import { CENTER_REGIONS, regionStyle, type RegionStyles, type WidgetRegion } from "@shared/xenstart";
 
+/** The Customize panel: beside the page, or on a phone over the bottom of it. */
+export const PANEL_WIDTH = 380;
+export const PANEL_HEIGHT = "55dvh";
+
 export function desktopGrid(styles: RegionStyles) {
   const heights = CENTER_REGIONS.map((region) => regionStyle(region, styles).height);
   const autoOnly = heights.every((height) => height === null);

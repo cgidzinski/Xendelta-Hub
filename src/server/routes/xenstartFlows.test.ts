@@ -1,14 +1,9 @@
 import { randomUUID } from "node:crypto";
 import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
+import mongoose from "mongoose";
 import request from "supertest";
 import sharp from "sharp";
-import {
-  defaultXenStartConfig,
-  QUICK_LINK_LIMIT,
-  widgetLayout,
-  type WidgetLayout,
-  type XenStartConfig,
-} from "@shared/xenstart";
+import { defaultXenStartConfig, QUICK_LINK_LIMIT, type QuickLink, type XenStartConfig } from "@shared/xenstart";
 import { createUser, startTestApp, type TestApp } from "../testing/testApp";
 
 const { fetchPublic } = vi.hoisted(() => ({ fetchPublic: vi.fn() }));
@@ -27,236 +22,159 @@ afterAll(async () => {
 
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 const link = (label: string, url = "https://example.com") => ({ id: randomUUID(), label, url });
+const withLinks = (config: XenStartConfig, items: QuickLink[]): XenStartConfig => ({
+  ...config,
+  links: { ...config.links, items },
+});
 const get = (token: string) => request(t.app).get(path).set(auth(token));
 const save = (token: string, config: XenStartConfig) => request(t.app).put(path).set(auth(token)).send(config);
 
+const uuid = randomUUID();
+
 describe("XenStart", () => {
-  it("persists sparse quick-link slots and background sizing and rejects invalid values", async () => {
-    const { token } = await createUser();
-    const links = [
-      { ...link("First"), slot: 0 },
-      { ...link("Last"), slot: 8 },
-    ];
-    const saved = (await save(token, { ...defaultXenStartConfig(), links, backgroundFit: "contain" }).expect(200)).body
-      .data;
-    expect((await get(token).expect(200)).body.data).toMatchObject({ links, backgroundFit: "contain" });
-    const { backgroundFit: _fit, ...olderClient } = saved;
-    expect((await save(token, olderClient).expect(200)).body.data.backgroundFit).toBe("contain");
-    await save(token, { ...saved, links: [links[0], { ...links[1], slot: 0 }] }).expect(400);
-    await save(token, { ...saved, links: [{ ...links[0], slot: QUICK_LINK_LIMIT }] }).expect(400);
-    await request(t.app)
-      .put(path)
-      .set(auth(token))
-      .send({ ...saved, backgroundFit: "invalid" })
-      .expect(400);
-  });
-
-  it("persists region overrides, retains them on older requests, and resets without moving widgets", async () => {
-    const { token } = await createUser();
-    const initial = defaultXenStartConfig();
-    const layout: WidgetLayout = { ...widgetLayout(initial), top: ["clock"], bottom: ["today"] };
-    const preferences = {
-      top: { alignment: "center", height: 2 },
-      bottom: { height: null, alignment: "start", paddingTop: 48 },
-      right: { paddingTop: 16 },
-    } as const;
-    const saved = (await save(token, { ...initial, layout, regionStyles: preferences }).expect(200)).body.data;
-    expect((await get(token).expect(200)).body.data).toMatchObject({ regionStyles: preferences, layout });
-    const { regionStyles: _regionStyles, ...oldRequest } = saved;
-    const retained = (await save(token, oldRequest).expect(200)).body.data;
-    expect(retained.regionStyles).toEqual(preferences);
-    await save(token, { ...retained, regionStyles: { right: { height: 2 } } }).expect(400);
-    await save(token, { ...retained, regionStyles: { bottom: { paddingTop: 7 } } }).expect(400);
-    await save(token, { ...retained, regionStyles: { top: { height: 5 } } }).expect(400);
-    await save(token, { ...saved, regionStyles: {} }).expect(409);
-    await save(token, {
-      ...retained,
-      regionStyles: { top: { height: 1 }, bottom: { alignment: "end", paddingTop: 0 } },
-    }).expect(200);
-    expect((await get(token).expect(200)).body.data).toMatchObject({ regionStyles: {}, layout });
-  });
-  it("persists quick-link changes and preferences for the current account", async () => {
+  it("answers the defaults until something is saved, and keeps each person's page to themselves", async () => {
     const [user, other] = await Promise.all([createUser(), createUser()]);
-    const token = user.token;
     const initial = defaultXenStartConfig();
-    expect((await get(token).expect(200)).body.data).toEqual(initial);
-    const a = link("A");
-    const b = link("B");
-    const first = (await save(token, { ...initial, links: [a, b], engine: "Bing", sections: ["activity"] }).expect(200))
-      .body.data;
-    expect(first.revision).toBe(1);
-    expect((await get(token).expect(200)).body.data).toEqual(first);
-
-    const edited = { ...a, label: "Edited", url: "http://example.net/folder" };
-    const reordered = (
-      await save(token, { ...first, links: [b, edited], sections: ["pinned", "attention"] }).expect(200)
-    ).body.data;
-    expect((await get(token).expect(200)).body.data).toEqual({ ...reordered, links: [b, edited], engine: "Bing" });
-    await save(token, { ...reordered, links: [] }).expect(200);
-    expect((await get(token).expect(200)).body.data.links).toEqual([]);
-    expect((await request(t.app).get(usagePath).set(auth(token)).expect(200)).body.data.used).toContain("xenstart");
+    expect((await get(user.token).expect(200)).body.data).toEqual(initial);
+    const used = async () => (await request(t.app).get(usagePath).set(auth(user.token)).expect(200)).body.data.used;
+    expect(await used()).not.toContain("xenstart");
+    const saved = (await save(user.token, withLinks(initial, [link("A")])).expect(200)).body.data;
+    expect(saved.revision).toBe(1);
+    expect((await get(user.token).expect(200)).body.data).toEqual(saved);
+    expect(await used()).toContain("xenstart");
     expect((await get(other.token).expect(200)).body.data).toEqual(initial);
-    await save(other.token, first).expect(409);
-    expect((await get(other.token).expect(200)).body.data).toEqual(initial);
+    await save(other.token, saved).expect(409);
   });
 
-  it("requires authentication and validates URLs, limits and settings", async () => {
+  it("keeps every setting as it was saved", async () => {
+    const { token } = await createUser();
+    const engine = { id: uuid, name: "Docs", url: "https://docs.example.com/?q=%s", keyword: "d" };
+    const config: XenStartConfig = {
+      revision: 0,
+      layout: { top: ["clock"], center: ["links"], left: ["today", "pinned"], right: ["search"], bottom: ["activity"] },
+      regionStyles: {
+        top: { alignment: "center", height: 2 },
+        bottom: { height: null, alignment: "start", paddingTop: 48 },
+        right: { paddingTop: 16 },
+      },
+      search: { engine: uuid, custom: [engine], switcher: false, keywords: false, newTab: true },
+      links: {
+        items: [
+          { ...link("First"), slot: 0, iconUrl: "https://example.com/icon.png" },
+          { ...link("Last"), slot: 8 },
+        ],
+        rows: 3,
+        columns: 5,
+        tileSize: "small",
+      },
+      clock: { format: "24-hour", size: "large", seconds: false, date: true },
+      background: { url: "https://example.com/photo.jpg", imageId: null, fit: "contain", dim: 20 },
+      style: {
+        card: { color: "#102030", opacity: 45, blur: true, border: false, borderColor: "#ffffff", radius: "pill" },
+        text: { font: "serif", scale: "xl", color: "#fafafa" },
+        accent: "#ff8800",
+        clock: { font: "mono", weight: 300 },
+        tiles: { labels: false, shape: "circle" },
+      },
+    };
+    const expected = { ...config, revision: 1 };
+    expect((await save(token, config).expect(200)).body.data).toEqual(expected);
+    expect((await get(token).expect(200)).body.data).toEqual(expected);
+    // Back to the defaults, which clears what has no value again (colors, regions, lists).
+    await save(token, { ...defaultXenStartConfig(), revision: 1 }).expect(200);
+    expect((await get(token).expect(200)).body.data).toEqual({ ...defaultXenStartConfig(), revision: 2 });
+  });
+
+  it("fills in what a page saved before a setting existed doesn't have", async () => {
+    const { token, user } = await createUser();
+    await save(token, defaultXenStartConfig()).expect(200);
+    await mongoose.connection
+      .collection("xenstarts")
+      .updateOne({ owner_id: String(user._id) }, { $unset: { style: "", clock: "", "search.keywords": "" } });
+    expect((await get(token).expect(200)).body.data).toEqual({ ...defaultXenStartConfig(), revision: 1 });
+  });
+
+  it("requires authentication and refuses invalid settings", async () => {
     const initial = defaultXenStartConfig();
     const { token } = await createUser();
     await request(t.app).get(path).expect(401);
     await request(t.app).put(path).send(initial).expect(401);
     const a = link("A");
-    const invalid = [
-      { ...initial, links: [link("A", "javascript:alert(1)")] },
-      { ...initial, links: [link("A", "example.com")] },
-      { ...initial, links: [link("A", "https://user:password@example.com")] },
-      { ...initial, links: [link(" ")] },
-      { ...initial, links: [a, a] },
-      { ...initial, links: Array.from({ length: QUICK_LINK_LIMIT + 1 }, () => link("A")) },
-      { ...initial, engine: "Other" },
-      { ...initial, clockFormat: "other" },
-      { ...initial, sections: ["activity", "activity"] },
-      { ...initial, sections: ["other"] },
-    ];
-    for (const config of invalid) {
-      await request(t.app).put(path).set(auth(token)).send(config).expect(400);
+    const engine = { id: uuid, name: "Docs", url: "https://docs.example.com/?q=%s", keyword: "d" };
+    const engines = (...custom: object[]) => ({ ...initial, search: { ...initial.search, custom } });
+    const other = { ...engine, id: randomUUID(), name: "Other", keyword: "o" };
+    const { card, text } = initial.style;
+    const invalid = {
+      "a script link": withLinks(initial, [link("A", "javascript:alert(1)")]),
+      "a link without a protocol": withLinks(initial, [link("A", "example.com")]),
+      "a link with credentials": withLinks(initial, [link("A", "https://user:password@example.com")]),
+      "a blank title": withLinks(initial, [link(" ")]),
+      "a repeated link": withLinks(initial, [a, a]),
+      "a shared slot": withLinks(initial, [
+        { ...a, slot: 0 },
+        { ...link("B"), slot: 0 },
+      ]),
+      "a slot off the grid": withLinks(initial, [{ ...a, slot: QUICK_LINK_LIMIT }]),
+      "too many links": withLinks(
+        initial,
+        Array.from({ length: QUICK_LINK_LIMIT + 1 }, () => link("A")),
+      ),
+      "too many columns": { ...initial, links: { ...initial.links, columns: 7 } },
+      "no rows": { ...initial, links: { ...initial.links, rows: 0 } },
+      "an unknown engine": { ...initial, search: { ...initial.search, engine: "altavista" } },
+      "a removed engine": { ...initial, search: { ...initial.search, engine: uuid } },
+      "an engine without %s": engines({ ...engine, url: "https://docs.example.com/" }),
+      "an engine with two %s": engines({ ...engine, url: "https://docs.example.com/%s?q=%s" }),
+      "an engine with %s as its host": engines({ ...engine, url: "https://%s/" }),
+      "a script engine": engines({ ...engine, url: "javascript:alert('%s')" }),
+      "an engine with credentials": engines({ ...engine, url: "https://a:b@docs.example.com/?q=%s" }),
+      "a repeated engine name": engines(engine, { ...other, name: "DOCS" }),
+      "a repeated keyword": engines(engine, { ...other, keyword: "D" }),
+      "a keyword with a space": engines({ ...engine, keyword: "d d" }),
+      "an unknown time format": { ...initial, clock: { ...initial.clock, format: "other" } },
+      "a widget placed twice": { ...initial, layout: { ...initial.layout, bottom: ["search"] } },
+      "an unknown widget": { ...initial, layout: { ...initial.layout, bottom: ["weather"] } },
+      "a height at the side": { ...initial, regionStyles: { right: { height: 2 } } },
+      "an odd padding": { ...initial, regionStyles: { bottom: { paddingTop: 7 } } },
+      "an unknown height": { ...initial, regionStyles: { top: { height: 5 } } },
+      "a plain HTTP background": { ...initial, background: { ...initial.background, url: "http://example.com/a.jpg" } },
+      "an unknown fit": { ...initial, background: { ...initial.background, fit: "invalid" } },
+      "too much dimming": { ...initial, background: { ...initial.background, dim: 100 } },
+      "a color that is CSS": { ...initial, style: { ...initial.style, accent: "red; background: url(x)" } },
+      "an odd opacity": { ...initial, style: { ...initial.style, card: { ...card, opacity: 42 } } },
+      "an unknown font": { ...initial, style: { ...initial.style, text: { ...text, font: "Comic Sans" } } },
+      "settings from before they were grouped": { revision: 0, links: [], engine: "Google", sections: [] },
+    };
+    for (const [name, config] of Object.entries(invalid)) {
+      const { status } = await request(t.app).put(path).set(auth(token)).send(config);
+      expect(status, name).toBe(400);
     }
     expect((await get(token).expect(200)).body.data).toEqual(initial);
   });
 
+  it("saves any number of search engines", async () => {
+    const { token } = await createUser();
+    const initial = defaultXenStartConfig();
+    const custom = Array.from({ length: 60 }, (_, i) => ({
+      id: randomUUID(),
+      name: `Engine ${i}`,
+      url: `https://example.com/${i}?q=%s`,
+    }));
+    await save(token, { ...initial, search: { ...initial.search, custom } }).expect(200);
+    expect((await get(token).expect(200)).body.data.search.custom).toEqual(custom);
+  });
+
   it("allows only one write per revision, including concurrent first saves", async () => {
     const { token } = await createUser();
-    const first = defaultXenStartConfig();
+    const { search, ...first } = defaultXenStartConfig();
     for (const revision of [0, 1]) {
-      const results = await Promise.all([
-        save(token, { ...first, revision, engine: "Bing" }),
-        save(token, { ...first, revision, engine: "DuckDuckGo" }),
-      ]);
+      const results = await Promise.all(
+        ["bing", "duckduckgo"].map((engine) => save(token, { ...first, revision, search: { ...search, engine } })),
+      );
       expect(results.map((response) => response.status).sort()).toEqual([200, 409]);
       const winner = results.find((response) => response.status === 200);
       expect((await get(token).expect(200)).body.data).toEqual(winner?.body.data);
     }
-  });
-
-  it("keeps links when the grid shrinks and restores their order when it grows", async () => {
-    const { token } = await createUser();
-    const initial = defaultXenStartConfig();
-    const links = Array.from({ length: 15 }, (_, index) => link(`Link ${index + 1}`));
-    const appearance = { rows: 3, columns: 5, backgroundUrl: "https://example.com/photo.jpg", showClock: true };
-    const expanded = (await save(token, { ...initial, links, appearance }).expect(200)).body.data;
-    const shrunk = (await save(token, { ...expanded, appearance: { ...appearance, rows: 1, columns: 2 } }).expect(200))
-      .body.data;
-    expect((await get(token).expect(200)).body.data).toEqual({ ...shrunk, links });
-    const { appearance: _preferences, ...olderClient } = shrunk;
-    const legacySave = await request(t.app).put(path).set(auth(token)).send(olderClient).expect(200);
-    expect(legacySave.body.data.appearance).toEqual(shrunk.appearance);
-    await save(token, { ...legacySave.body.data, appearance }).expect(200);
-    expect((await get(token).expect(200)).body.data).toMatchObject({ links, appearance });
-
-    for (const patch of [{ columns: 7 }, { rows: 0 }, { backgroundUrl: "http://example.com/photo.jpg" }]) {
-      await save(token, { ...initial, appearance: { ...appearance, ...patch } }).expect(400);
-    }
-  });
-
-  it("carries forward legacy placements and keeps widget preferences across place, remove and re-add", async () => {
-    const { token } = await createUser();
-    const initial = defaultXenStartConfig();
-    expect(widgetLayout(initial).center).toEqual(["search", "links"]);
-    const links = [link("First"), link("Second")];
-    const legacy = (
-      await save(token, {
-        ...initial,
-        links,
-        engine: "Bing",
-        sections: ["activity", "pinned"],
-        appearance: { ...initial.appearance, rows: 3, showClock: true },
-      }).expect(200)
-    ).body.data as XenStartConfig;
-    expect(widgetLayout(legacy)).toEqual({
-      top: [],
-      center: ["clock", "search", "links"],
-      left: [],
-      right: [],
-      bottom: ["pinned", "activity"],
-    });
-
-    const empty = { top: [], center: [], left: [], right: [], bottom: [] };
-    const removed = (await save(token, { ...legacy, layout: empty }).expect(200)).body.data as XenStartConfig;
-    expect((await get(token).expect(200)).body.data).toMatchObject({
-      layout: empty,
-      links,
-      engine: "Bing",
-      sections: [],
-      appearance: { rows: 3, showClock: false },
-    });
-
-    const { layout: _layout, ...olderClient } = removed;
-    const updated = (
-      await save(token, {
-        ...olderClient,
-        sections: ["pinned"],
-        appearance: { ...removed.appearance, showClock: true },
-      }).expect(200)
-    ).body.data;
-    expect(updated.layout).toEqual(empty);
-    expect(updated.sections).toEqual([]);
-    expect(updated.appearance.showClock).toBe(false);
-
-    const layout = { ...empty, top: ["search"], right: ["links", "clock"], left: ["pinned", "today"] } as const;
-    const restored = (await save(token, { ...updated, layout }).expect(200)).body.data;
-    expect(restored).toMatchObject({
-      layout,
-      links,
-      engine: "Bing",
-      sections: ["pinned"],
-      appearance: { rows: 3, showClock: true },
-    });
-    await save(token, { ...updated, layout: empty }).expect(409);
-    await save(token, { ...restored, layout: { ...layout, bottom: ["clock"] } }).expect(400);
-    await save(token, { ...restored, layout: { ...layout, bottom: ["weather"] } }).expect(400);
-    expect((await get(token).expect(200)).body.data).toEqual(restored);
-  });
-
-  it("keeps the clock format when an older client omits it or the clock is removed", async () => {
-    const { token } = await createUser();
-    const initial = defaultXenStartConfig();
-    const layout = widgetLayout(initial);
-    const saved = (
-      await save(token, {
-        ...initial,
-        clockFormat: "24-hour",
-        layout: { ...layout, top: ["clock"] },
-      }).expect(200)
-    ).body.data as XenStartConfig;
-    const { clockFormat: _clockFormat, ...olderClient } = saved;
-    const removed = (await save(token, { ...olderClient, layout }).expect(200)).body.data;
-    expect(removed.clockFormat).toBe("24-hour");
-    expect((await get(token).expect(200)).body.data.clockFormat).toBe("24-hour");
-  });
-
-  it("keeps widget sizes and favicons after saving and accepts older size-less updates", async () => {
-    const { token } = await createUser();
-    const links = [{ ...link("Example"), iconUrl: "https://example.com/icons/bookmark.png" }];
-    const saved = (
-      await save(token, {
-        ...defaultXenStartConfig(),
-        clockSize: "large",
-        linkTileSize: "small",
-        links,
-      }).expect(200)
-    ).body.data;
-    const { clockSize: _clockSize, linkTileSize: _tileSize, ...olderClient } = saved;
-    await save(token, olderClient).expect(200);
-    expect((await get(token).expect(200)).body.data).toMatchObject({
-      clockSize: "large",
-      linkTileSize: "small",
-      links,
-    });
-    await request(t.app)
-      .put(path)
-      .set(auth(token))
-      .send({ ...saved, clockSize: "huge" })
-      .expect(400);
   });
 
   it("suggests a title and the page’s favicon, with a fallback when a site is unavailable", async () => {
@@ -293,7 +211,7 @@ describe("XenStart", () => {
     expect((await get(owner.token).expect(200)).body.data).toEqual(initial);
 
     const uploaded = (await upload(initial).expect(200)).body.data;
-    const imagePath = `${path}/background/${uploaded.backgroundImageId}`;
+    const imagePath = `${path}/background/${uploaded.background.imageId}`;
     expect(uploaded).not.toHaveProperty("backgroundImage");
     expect((await get(owner.token).expect(200)).body.data).toEqual(uploaded);
     const image = await request(t.app)
@@ -309,23 +227,21 @@ describe("XenStart", () => {
       "xenstart",
     );
 
-    const { backgroundImageId: _imageId, ...olderClient } = uploaded;
-    const retained = (await save(owner.token, { ...olderClient, engine: "Bing" }).expect(200)).body.data;
-    expect(retained.backgroundImageId).toBe(uploaded.backgroundImageId);
+    const retained = (await save(owner.token, withLinks(uploaded, [link("A")])).expect(200)).body.data;
+    expect(retained.background.imageId).toBe(uploaded.background.imageId);
     await upload(uploaded).expect(409);
     const replaced = (await upload(retained).expect(200)).body.data;
-    expect(replaced.backgroundImageId).not.toBe(uploaded.backgroundImageId);
+    expect(replaced.background.imageId).not.toBe(uploaded.background.imageId);
     await request(t.app).get(imagePath).set(auth(owner.token)).expect(404);
 
-    const removed = (await save(owner.token, { ...replaced, backgroundImageId: null }).expect(200)).body.data;
-    expect(removed.backgroundImageId).toBeUndefined();
-    await request(t.app).get(`${path}/background/${replaced.backgroundImageId}`).set(auth(owner.token)).expect(404);
+    const background = { ...replaced.background, imageId: null };
+    const removed = (await save(owner.token, { ...replaced, background }).expect(200)).body.data;
+    expect(removed.background.imageId).toBeNull();
+    await request(t.app).get(`${path}/background/${replaced.background.imageId}`).set(auth(owner.token)).expect(404);
     const restored = (await upload(removed).expect(200)).body.data;
-    const backgroundUrl = "https://example.com/wallpaper.jpg";
-    const remote = (
-      await save(owner.token, { ...restored, appearance: { ...restored.appearance, backgroundUrl } }).expect(200)
-    ).body.data;
-    expect(remote.backgroundImageId).toBeUndefined();
-    expect(remote.appearance.backgroundUrl).toBe(backgroundUrl);
+    const url = "https://example.com/wallpaper.jpg";
+    const remote = (await save(owner.token, { ...restored, background: { ...restored.background, url } }).expect(200))
+      .body.data;
+    expect(remote.background).toMatchObject({ url, imageId: null });
   });
 });

@@ -3,18 +3,28 @@ import {
   BACKGROUND_FITS,
   CLOCK_FORMATS,
   GRID_DIMENSION_LIMIT,
-  HUB_SECTIONS,
+  MAX_BACKGROUND_DIM,
+  MAX_REGION_PADDING,
   parseQuickLinkUrl,
   QUICK_LINK_LIMIT,
-  MAX_REGION_PADDING,
   REGION_ALIGNMENTS,
   REGION_HEIGHT_SHARES,
   REGION_PADDING_STEP,
-  SEARCH_ENGINES,
   WIDGET_REGIONS,
-  WIDGET_TYPES,
   WIDGET_SIZES,
+  WIDGET_TYPES,
 } from "@shared/xenstart";
+import { allEngines, isEngineUrl, MAX_ENGINE_NAME, MAX_ENGINE_URL, MAX_KEYWORD } from "@shared/xenstartSearch";
+import {
+  CARD_RADII,
+  CLOCK_FONTS,
+  CLOCK_WEIGHTS,
+  OPACITY_STEP,
+  STYLE_COLOR,
+  TEXT_FONTS,
+  TEXT_SCALES,
+  TILE_SHAPES,
+} from "@shared/xenstartStyle";
 
 const quickLink = z.object({
   id: z.uuid(),
@@ -32,27 +42,9 @@ const quickLink = z.object({
 export const xenStartBookmarkSchema = z.object({ url: quickLink.shape.url });
 export const xenStartBackgroundParams = z.object({ imageId: z.uuid() });
 
-const gridDimension = z.number().int().min(1).max(GRID_DIMENSION_LIMIT);
-const appearance = z.strictObject({
-  rows: gridDimension,
-  columns: gridDimension,
-  backgroundUrl: z
-    .string()
-    .trim()
-    .max(2048)
-    .refine((value) => value === "" || parseQuickLinkUrl(value)?.protocol === "https:", "Enter an HTTPS image URL."),
-  showClock: z.boolean(),
-});
-
 const region = z.array(z.enum(WIDGET_TYPES)).max(WIDGET_TYPES.length);
 const layout = z
-  .strictObject({
-    top: region,
-    center: region,
-    left: region,
-    right: region,
-    bottom: region,
-  })
+  .strictObject({ top: region, center: region, left: region, right: region, bottom: region })
   .refine((regions) => {
     const widgets = WIDGET_REGIONS.flatMap((key) => regions[key]);
     return new Set(widgets).size === widgets.length;
@@ -70,35 +62,93 @@ const middleRegion = z
   .optional();
 const sideRegion = z.strictObject(regionPresentation).optional();
 
-export const xenStartConfigSchema = z.strictObject({
-  links: z
+const isUnique = (values: Array<string | undefined>) => {
+  const named = values.filter((value) => !!value).map((value) => value!.toLowerCase());
+  return new Set(named).size === named.length;
+};
+
+const gridDimension = z.number().int().min(1).max(GRID_DIMENSION_LIMIT);
+const links = z.strictObject({
+  items: z
     .array(quickLink)
     .max(QUICK_LINK_LIMIT)
-    .refine((links) => new Set(links.map((link) => link.id)).size === links.length, "Quick-link IDs must be unique.")
-    .refine((links) => {
-      const slots = links.flatMap((link) => (link.slot === undefined ? [] : [link.slot]));
-      return new Set(slots).size === slots.length;
-    }, "Quick-link slots must be unique."),
-  engine: z.enum(SEARCH_ENGINES),
-  sections: z
-    .array(z.enum(HUB_SECTIONS))
-    .max(HUB_SECTIONS.length)
-    .refine((sections) => new Set(sections).size === sections.length, "Hub sections must be unique."),
+    .refine((items) => isUnique(items.map((link) => link.id)), "Quick-link IDs must be unique.")
+    .refine((items) => isUnique(items.map((link) => link.slot?.toString())), "Quick-link slots must be unique."),
+  rows: gridDimension,
+  columns: gridDimension,
+  tileSize: z.enum(WIDGET_SIZES),
+});
+
+const engine = z.object({
+  id: z.uuid(),
+  name: z.string().trim().min(1).max(MAX_ENGINE_NAME),
+  url: z
+    .string()
+    .trim()
+    .max(MAX_ENGINE_URL)
+    .refine(isEngineUrl, "Enter an HTTP or HTTPS address with %s once, after the website's name."),
+  keyword: z.string().trim().max(MAX_KEYWORD).regex(/^\S*$/, "A keyword can't contain spaces.").optional(),
+});
+// No limit on how many: the list is there to pick from. The request's size limit still applies.
+const search = z
+  .strictObject({
+    engine: z.string(),
+    custom: z
+      .array(engine)
+      .refine((custom) => isUnique(custom.map(({ id }) => id)), "Search-engine IDs must be unique.")
+      .refine((custom) => isUnique(custom.map(({ name }) => name)), "Search engines need different names.")
+      .refine((custom) => isUnique(custom.map(({ keyword }) => keyword)), "Search engines need different keywords."),
+    switcher: z.boolean(),
+    keywords: z.boolean(),
+    newTab: z.boolean(),
+  })
+  .refine((value) => allEngines(value).some(({ id }) => id === value.engine), "Choose a search engine from the list.");
+
+const background = z.strictObject({
+  url: z
+    .string()
+    .trim()
+    .max(2048)
+    .refine((value) => value === "" || parseQuickLinkUrl(value)?.protocol === "https:", "Enter an HTTPS image URL."),
+  imageId: z.uuid().nullable(),
+  fit: z.enum(BACKGROUND_FITS),
+  dim: z.number().int().min(0).max(MAX_BACKGROUND_DIM),
+});
+
+const color = z.string().regex(STYLE_COLOR, "Choose a colour like #1a2b3c.").nullable();
+const style = z.strictObject({
+  card: z.strictObject({
+    color,
+    opacity: z.number().int().min(0).max(100).multipleOf(OPACITY_STEP),
+    blur: z.boolean(),
+    border: z.boolean(),
+    borderColor: color,
+    radius: z.enum(CARD_RADII),
+  }),
+  text: z.strictObject({ font: z.enum(TEXT_FONTS), scale: z.enum(TEXT_SCALES), color }),
+  accent: color,
+  clock: z.strictObject({ font: z.enum(CLOCK_FONTS), weight: z.literal(CLOCK_WEIGHTS) }),
+  tiles: z.strictObject({ labels: z.boolean(), shape: z.enum(TILE_SHAPES) }),
+});
+
+export const xenStartConfigSchema = z.strictObject({
   revision: z.number().int().nonnegative(),
-  appearance: appearance.optional(),
-  layout: layout.optional(),
-  regionStyles: z
-    .strictObject({
-      top: middleRegion,
-      center: middleRegion,
-      bottom: middleRegion,
-      left: sideRegion,
-      right: sideRegion,
-    })
-    .optional(),
-  clockFormat: z.enum(CLOCK_FORMATS).optional(),
-  clockSize: z.enum(WIDGET_SIZES).optional(),
-  linkTileSize: z.enum(WIDGET_SIZES).optional(),
-  backgroundImageId: z.uuid().nullable().optional(),
-  backgroundFit: z.enum(BACKGROUND_FITS).optional(),
+  layout,
+  regionStyles: z.strictObject({
+    top: middleRegion,
+    center: middleRegion,
+    bottom: middleRegion,
+    left: sideRegion,
+    right: sideRegion,
+  }),
+  search,
+  links,
+  clock: z.strictObject({
+    format: z.enum(CLOCK_FORMATS),
+    size: z.enum(WIDGET_SIZES),
+    seconds: z.boolean(),
+    date: z.boolean(),
+  }),
+  background,
+  style,
 });

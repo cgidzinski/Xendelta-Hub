@@ -1,23 +1,23 @@
-import { useEffect, useState } from "react";
+import { useState } from "react";
 import { Alert, Box, Button, Card, Stack, Typography } from "@mui/material";
 import CheckIcon from "@mui/icons-material/Check";
 import { useQueryClient } from "@tanstack/react-query";
-import { addDays, startOfDay } from "date-fns";
 import { useSnackbar } from "notistack";
 import { Link } from "react-router-dom";
-import ListSkeleton from "../../../components/ui/ListSkeleton";
-import { useConfirm } from "../../../components/ui/ConfirmProvider";
-import type { ApiError } from "../../../config/api";
-import { feedKeys } from "../../../hooks/feed/keys";
-import { checklistProgress, dueText, routinesDueToday } from "../../../hooks/xenroutine/routineViews";
-import { useRoutineSocket } from "../../../hooks/xenroutine/useRoutineSocket";
+import ListSkeleton from "../../../../components/ui/ListSkeleton";
+import { useConfirm } from "../../../../components/ui/ConfirmProvider";
+import type { ApiError } from "../../../../config/api";
+import { useNow } from "../../../../hooks/useNow";
+import { feedKeys } from "../../../../hooks/feed/keys";
+import { checklistProgress, dueText, routinesDueToday } from "../../../../hooks/xenroutine/routineViews";
+import { useRoutineSocket } from "../../../../hooks/xenroutine/useRoutineSocket";
 import {
   useCompleteRoutine,
   useInvalidateRoutines,
   useRoutines,
   useUndoRoutineCompletion,
   type Routine,
-} from "../../../hooks/xenroutine/useRoutines";
+} from "../../../../hooks/xenroutine/useRoutines";
 
 const PREVIEW_COUNT = 5;
 const ROUTINE_PATH = "/internal/xenroutine/overview";
@@ -31,25 +31,9 @@ export default function TodayWidget() {
   const client = useQueryClient();
   const confirm = useConfirm();
   const { enqueueSnackbar, closeSnackbar } = useSnackbar();
-  const [now, setNow] = useState(() => new Date());
+  const now = useNow("day");
   const [expanded, setExpanded] = useState(false);
   const [activeId, setActiveId] = useState<string | null>(null);
-
-  useEffect(() => {
-    let timer: number;
-    const refreshDay = () => {
-      window.clearTimeout(timer);
-      const time = new Date();
-      setNow(time);
-      timer = window.setTimeout(refreshDay, startOfDay(addDays(time, 1)).getTime() - time.getTime());
-    };
-    refreshDay();
-    document.addEventListener("visibilitychange", refreshDay);
-    return () => {
-      window.clearTimeout(timer);
-      document.removeEventListener("visibilitychange", refreshDay);
-    };
-  }, []);
 
   const due = routinesDueToday(routines, now);
   const shown = expanded ? due : due.slice(0, PREVIEW_COUNT);

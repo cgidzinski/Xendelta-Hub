@@ -1,13 +1,14 @@
 import { useContext } from "react";
-import { Alert, Button } from "@mui/material";
+import { Alert, Box, Button } from "@mui/material";
 import type { HubSection } from "@shared/xenstart";
-import ListSkeleton from "../../../components/ui/ListSkeleton";
+import ListSkeleton from "../../../../components/ui/ListSkeleton";
+import { CARD_BLUR } from "../pageStyle";
 import { AttentionContext } from "./HubWidgetProvider";
-import { useUserProfile } from "../../../hooks/user/useUserProfile";
-import { resolvePinnedApps } from "../../../constants/apps";
-import ActivityFeed from "../Home/components/ActivityFeed";
-import AttentionStrip from "../Home/components/AttentionStrip";
-import QuickPanel from "../Home/components/QuickPanel";
+import { useUserProfile } from "../../../../hooks/user/useUserProfile";
+import { resolvePinnedApps } from "../../../../constants/apps";
+import ActivityFeed from "../../Home/components/ActivityFeed";
+import AttentionStrip from "../../Home/components/AttentionStrip";
+import QuickPanel from "../../Home/components/QuickPanel";
 
 function SectionError({ name, retry }: { name: string; retry: () => void }) {
   return (
@@ -23,13 +24,16 @@ function PinnedApps({ compact }: { compact: boolean }) {
   if (isLoading) return <ListSkeleton rows={1} columns={compact ? 2 : { xs: 3, md: 6 }} />;
   if (isError || !profile) return <SectionError name="pinned apps" retry={refetch} />;
   return (
-    <QuickPanel
-      pinnedApps={resolvePinnedApps(profile.pinnedApps)}
-      counts={attention?.data?.counts ?? {}}
-      totals={attention?.data?.totals}
-      compact={compact}
-      readOnly
-    />
+    // The tiles aren't Cards, so the page's style reaches their text and blur here.
+    <Box sx={{ "& .MuiButtonBase-root": { color: "text.primary", backdropFilter: CARD_BLUR } }}>
+      <QuickPanel
+        pinnedApps={resolvePinnedApps(profile.pinnedApps)}
+        counts={attention?.data?.counts ?? {}}
+        totals={attention?.data?.totals}
+        compact={compact}
+        readOnly
+      />
+    </Box>
   );
 }
 

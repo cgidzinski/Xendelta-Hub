@@ -1,45 +1,42 @@
-import { lazy, Suspense, useEffect, useRef, useState, type FormEvent } from "react";
-import { Alert, Box, Button, IconButton, InputAdornment, Popover, Stack, TextField } from "@mui/material";
+import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
+import { Alert, Box, Button, IconButton, ThemeProvider, useMediaQuery, useTheme } from "@mui/material";
 import HomeOutlinedIcon from "@mui/icons-material/HomeOutlined";
-import SearchIcon from "@mui/icons-material/Search";
-import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
+import TuneIcon from "@mui/icons-material/Tune";
+import { useSnackbar } from "notistack";
 import { Link, useLocation } from "react-router-dom";
+import { defaultXenStartConfig, type QuickLink, type WidgetRegion, type WidgetType } from "@shared/xenstart";
 import {
-  DEFAULT_APPEARANCE,
-  DEFAULT_BACKGROUND_FIT,
-  defaultXenStartConfig,
-  linksFromSlots,
-  moveQuickLink,
-  parseQuickLinkUrl,
-  quickLinkSlots,
-  searchUrl,
-  widgetLayout,
-  mergeRegionStyles,
-  WIDGET_REGIONS,
-  WIDGET_TYPES,
-  type QuickLink,
-  type RegionStyles,
-  type WidgetRegion,
-  type WidgetType,
-  type XenStartConfig,
-} from "@shared/xenstart";
+  addLink,
+  editLink,
+  moveLink,
+  placedWidgets,
+  placeWidget,
+  removeLink,
+  removeWidget,
+  restoreLink,
+  widgetRegion,
+} from "@shared/xenstartEdit";
 import ListSkeleton from "../../../components/ui/ListSkeleton";
-import { useConfirm } from "../../../components/ui/ConfirmProvider";
 import { useTitle } from "../../../hooks/useTitle";
-import { useXenStart } from "../../../hooks/xenstart/useXenStart";
-import { RADIUS } from "../../../theme";
+import { useXenStartEditor } from "../../../hooks/xenstart/useXenStartEditor";
 import { rememberRecentApp } from "../../../utils/recentApps";
-import { LinkDialog, SettingsDialog, type BackgroundDraft } from "./Dialogs";
-import QuickLinks, { quickLinkColumns } from "./QuickLinks";
-import { BackgroundImage, Clock } from "./Appearance";
+import BackgroundImage from "./BackgroundImage";
+import { WIDGETS } from "./labels";
+import LinkDialog from "./links/LinkDialog";
+import QuickLinks, { quickLinkColumns } from "./links/QuickLinks";
+import { pageSx, pageTheme } from "./pageStyle";
+import { PANEL_HEIGHT, PANEL_WIDTH } from "./regionLayout";
+import type { PanelTab } from "./settings/CustomizePanel";
+import Clock from "./widgets/Clock";
+import HubWidgetProvider from "./widgets/HubWidgetProvider";
+import SearchWidget from "./widgets/SearchWidget";
+import WidgetBoard from "./widgets/WidgetBoard";
 
-import HubWidgetProvider from "./HubWidgetProvider";
-import WidgetBoard, { widgetNames } from "./WidgetBoard";
-import WidgetControls from "./WidgetControls";
-import { WidgetPicker } from "./WidgetDialogs";
+const HubWidget = lazy(() => import("./widgets/HubWidget"));
+const TodayWidget = lazy(() => import("./widgets/TodayWidget"));
+// Most visits are to search or open a link, so what customizing needs is loaded when it is opened.
+const CustomizePanel = lazy(() => import("./settings/CustomizePanel"));
 
-const HubWidget = lazy(() => import("./HubSections"));
-const TodayWidget = lazy(() => import("./TodayWidget"));
 const iconSx = {
   bgcolor: "background.paper",
   border: "1px solid",
@@ -47,189 +44,77 @@ const iconSx = {
   width: 44,
   height: 44,
 } as const;
-const conflictMessage = "XenStart changed in another tab. Review your changes and save again.";
-type Dialog =
-  | { kind: "link"; link: QuickLink | null; slot: number; base: XenStartConfig }
-  | { kind: "settings"; base: XenStartConfig; regionStyles: RegionStyles; background: BackgroundDraft }
-  | { kind: "picker"; region: WidgetRegion; base: XenStartConfig };
+const defaults = defaultXenStartConfig();
 
 export default function XenStart() {
   useTitle("XenStart");
   const { pathname } = useLocation();
   useEffect(() => rememberRecentApp(pathname), [pathname]);
-  const { query, save, background } = useXenStart();
-  const confirm = useConfirm();
-  const config = query.data;
-  const appearance = config?.appearance ?? DEFAULT_APPEARANCE;
-  const layout = widgetLayout(config ?? defaultXenStartConfig());
-  const placed = WIDGET_REGIONS.flatMap((region) => layout[region]);
-  const available = WIDGET_TYPES.filter((widget) => !placed.includes(widget));
-  const [editing, setEditing] = useState(false);
-  const [pendingLinks, setPendingLinks] = useState<{ revision: number; links: QuickLink[] }>();
-  const [search, setSearch] = useState("");
-  const [anchor, setAnchor] = useState<HTMLElement | null>(null);
-  const settingsButton = useRef<HTMLButtonElement>(null);
-  const [dialog, setDialog] = useState<Dialog | null>(null);
-  const backgroundDraft = dialog?.kind === "settings" ? dialog.background : undefined;
-  const draftUrl = backgroundDraft?.backgroundUrl.trim();
-  const imageUrl =
-    draftUrl !== undefined && (!draftUrl || parseQuickLinkUrl(draftUrl)?.protocol === "https:")
-      ? draftUrl
-      : appearance.backgroundUrl;
-  const imageBlob = backgroundDraft?.file ?? (imageUrl || backgroundDraft?.clearUpload ? undefined : background);
-  const imageFit = backgroundDraft?.backgroundFit ?? config?.backgroundFit;
-  const imageKey =
-    imageBlob instanceof File
-      ? `${imageBlob.name}:${imageBlob.lastModified}:${imageBlob.size}`
-      : imageBlob
-        ? config?.backgroundImageId
-        : imageUrl;
-  const regionStyles =
-    dialog?.kind === "settings"
-      ? mergeRegionStyles(dialog.base.regionStyles ?? {}, dialog.regionStyles, config?.regionStyles ?? {})
-      : config?.regionStyles;
-  const [error, setError] = useState("");
-  const [retryAfterConflict, setRetryAfterConflict] = useState(false);
-  const saving = save.isPending;
+  const { query, config, edit, saving, image } = useXenStartEditor();
+  const { enqueueSnackbar, closeSnackbar } = useSnackbar();
+  const baseTheme = useTheme();
+  const phone = useMediaQuery(baseTheme.breakpoints.down("md"));
+  const [customizing, setCustomizing] = useState(false);
+  const [tab, setTab] = useState<PanelTab>("widgets");
+  const [selected, setSelected] = useState<WidgetType>();
+  const [linkDialog, setLinkDialog] = useState<{ link: QuickLink | null; slot: number } | null>(null);
+  const customizeButton = useRef<HTMLButtonElement>(null);
 
-  const openDialog = (next: Dialog) => {
-    setError("");
-    setRetryAfterConflict(false);
-    setDialog(next);
-  };
-  const closeDialog = () => {
-    if (saving) return;
-    setDialog(null);
-    setError("");
-    if (dialog?.kind === "settings") requestAnimationFrame(() => settingsButton.current?.focus());
-  };
+  const { layout, regionStyles, background, style, clock, links } = config ?? defaults;
+  const placed = placedWidgets(layout);
+  const hasImage = !!(image || background.url || background.imageId);
+  // Edits make new objects all the way down only where something changed, so this follows the style alone.
+  const theme = useMemo(() => pageTheme(baseTheme, style), [baseTheme, style]);
 
-  const update = async (
-    apply: (latest: XenStartConfig) => XenStartConfig,
-    base?: XenStartConfig,
-    focusId?: string,
-    background?: File,
-  ) => {
-    if (!config || saving) return;
-    setError("");
-    if (base && !retryAfterConflict && base.revision !== config.revision) {
-      setRetryAfterConflict(true);
-      setError(conflictMessage);
-      return;
-    }
-    try {
-      await save.mutateAsync({ config: apply(config), background });
-      setDialog(null);
-      if (dialog?.kind === "settings" || focusId) {
-        requestAnimationFrame(() => {
-          const target = focusId ? document.getElementById(focusId) : null;
-          if (target && !target.matches(":disabled")) target.focus();
-          else settingsButton.current?.focus();
-        });
-      }
-    } catch (error) {
-      setRetryAfterConflict(true);
-      setError(error instanceof Error ? error.message : "Couldn't save XenStart.");
-    }
-  };
+  const offerUndo = (message: string, undo: () => void) =>
+    enqueueSnackbar(message, {
+      action: (key) => (
+        <Button
+          color="inherit"
+          size="small"
+          onClick={() => {
+            closeSnackbar(key);
+            undo();
+          }}
+        >
+          Undo
+        </Button>
+      ),
+    });
 
-  const submitSearch = (event: FormEvent) => {
-    event.preventDefault();
-    const url = config && searchUrl(config.engine, search);
-    if (url) window.location.assign(url);
-  };
-
-  const move = (from: string, to: number) => {
-    if (pendingLinks) return;
-    void update((latest) => {
-      const links = moveQuickLink(latest.links, from, to, latest.appearance.rows * latest.appearance.columns);
-      if (!links) throw new Error("That quick-link spot is no longer available.");
-      setPendingLinks({ revision: latest.revision, links });
-      return { ...latest, links };
-    }).finally(() => setPendingLinks(undefined));
-  };
-
-  const removeWidget = async (widget: WidgetType, region: WidgetRegion) => {
-    if (
-      !(await confirm({
-        title: `Remove ${widgetNames[widget]}?`,
-        message: "You can add this widget back to any region.",
-        confirmLabel: "Remove from page",
-      }))
-    )
-      return;
-    await update(
-      (latest) => {
-        const current = widgetLayout(latest);
-        const placement = WIDGET_REGIONS.find((region) => current[region].includes(widget));
-        if (!placement) return latest;
-        return { ...latest, layout: { ...current, [placement]: current[placement].filter((item) => item !== widget) } };
-      },
-      undefined,
-      `xenstart-add-${region}`,
-    );
+  const takeOff = (widget: WidgetType) => {
+    const region = widgetRegion(layout, widget);
+    if (!region) return;
+    const index = layout[region].indexOf(widget);
+    edit((latest) => removeWidget(latest, widget));
+    setSelected((current) => (current === widget ? undefined : current));
+    offerUndo(`${WIDGETS[widget].name} removed`, () => edit((latest) => placeWidget(latest, widget, region, index)));
   };
 
   const renderWidget = (widget: WidgetType, region: WidgetRegion) => {
     const compact = region === "left" || region === "right";
-    if (widget === "today")
-      return (
-        <Suspense fallback={<ListSkeleton rows={2} height={48} />}>
-          <TodayWidget />
-        </Suspense>
-      );
-    if (widget === "clock") return <Clock format={config?.clockFormat} size={config?.clockSize} />;
-    if (widget === "search")
-      return (
-        <Box component="form" role="search" onSubmit={submitSearch} sx={{ maxWidth: 550, mx: "auto", width: "100%" }}>
-          <TextField
-            fullWidth
-            type="search"
-            placeholder={config ? `Search with ${config.engine}` : "Search the web"}
-            value={search}
-            onChange={(event) => setSearch(event.target.value)}
-            slotProps={{
-              input: {
-                sx: { bgcolor: "background.paper", borderRadius: RADIUS.pill, pl: 2 },
-                startAdornment: (
-                  <InputAdornment position="start" sx={{ mr: 1.25, color: "text.secondary" }}>
-                    <SearchIcon fontSize="small" aria-hidden />
-                  </InputAdornment>
-                ),
-              },
-              htmlInput: { "aria-label": "Web search", enterKeyHint: "search" },
-            }}
-          />
-        </Box>
-      );
+    if (widget === "clock") return <Clock clock={clock} style={style} />;
+    if (widget === "search") return <SearchWidget settings={config?.search} inactive={customizing} />;
     if (widget === "links")
       return (
         <Box component="section" aria-label="Quick links">
           {config ? (
             <QuickLinks
-              links={pendingLinks?.revision === config.revision ? pendingLinks.links : config.links}
-              rows={appearance.rows}
-              columns={appearance.columns}
-              size={config.linkTileSize}
+              links={links}
+              tiles={style.tiles}
               compact={compact}
-              editing={editing}
-              saving={saving}
-              onMove={move}
-              onEdit={(link, slot) => openDialog({ kind: "link", link, slot, base: config })}
+              editing={customizing}
+              onMove={(id, slot) => edit((latest) => moveLink(latest, id, slot))}
+              onEdit={(link, slot) => setLinkDialog({ link, slot })}
             />
           ) : (
-            <ListSkeleton
-              rows={appearance.rows * appearance.columns}
-              columns={quickLinkColumns(appearance.columns)}
-              height={78}
-              gap={1}
-            />
+            <ListSkeleton rows={links.rows} columns={quickLinkColumns(links.columns)} height={78} gap={1} />
           )}
         </Box>
       );
     return (
-      <Suspense fallback={null}>
-        <HubWidget widget={widget} compact={compact} />
+      <Suspense fallback={widget === "today" ? <ListSkeleton rows={2} height={48} /> : null}>
+        {widget === "today" ? <TodayWidget /> : <HubWidget widget={widget} compact={compact} />}
       </Suspense>
     );
   };
@@ -248,232 +133,110 @@ export default function XenStart() {
         pb: 6,
       }}
     >
-      {imageBlob || imageUrl ? <BackgroundImage key={imageKey} blob={imageBlob} url={imageUrl} fit={imageFit} /> : null}
-      <Box sx={{ display: "flex", justifyContent: "space-between", pt: { xs: 1.25, sm: 1.75 } }}>
-        <IconButton component={Link} to="/internal" aria-label="Open Hub Home" color="primary" sx={iconSx}>
-          <HomeOutlinedIcon fontSize="small" />
-        </IconButton>
-        <Stack direction="row" alignItems="center" spacing={1}>
-          {editing && (
-            <Button
-              variant="contained"
-              disabled={saving}
-              onClick={() => {
-                setEditing(false);
-                settingsButton.current?.focus();
-              }}
-              sx={{ minHeight: 44, borderRadius: RADIUS.pill, px: 2 }}
-            >
-              Done
-            </Button>
-          )}
+      {hasImage && <BackgroundImage url={background.url} blob={image} fit={background.fit} dim={background.dim} />}
+      <Box
+        sx={{
+          display: "flex",
+          flexDirection: "column",
+          flexGrow: 1,
+          // Nothing on the page should be behind the panel.
+          ...(customizing && { mr: { md: `${PANEL_WIDTH}px` }, mb: { xs: PANEL_HEIGHT, md: 0 } }),
+        }}
+      >
+        <Box sx={{ display: "flex", justifyContent: "space-between", pt: { xs: 1.25, sm: 1.75 } }}>
+          <IconButton component={Link} to="/internal" aria-label="Open Hub Home" color="primary" sx={iconSx}>
+            <HomeOutlinedIcon fontSize="small" />
+          </IconButton>
           <IconButton
-            ref={settingsButton}
-            onClick={(event) => setAnchor(event.currentTarget)}
-            aria-label="XenStart settings"
-            aria-expanded={Boolean(anchor)}
-            aria-controls={anchor ? "xenstart-options" : undefined}
+            ref={customizeButton}
+            onClick={() => setCustomizing(!customizing)}
+            disabled={!config}
+            aria-label="Customize XenStart"
+            aria-expanded={customizing}
+            aria-controls={customizing ? "xenstart-customize" : undefined}
             color="primary"
             sx={iconSx}
           >
-            <SettingsOutlinedIcon fontSize="small" />
+            <TuneIcon fontSize="small" />
           </IconButton>
-        </Stack>
-        <Popover
-          id="xenstart-options"
-          open={Boolean(anchor)}
-          anchorEl={anchor}
-          onClose={() => setAnchor(null)}
-          disableRestoreFocus={dialog?.kind === "settings"}
-          anchorOrigin={{ vertical: "bottom", horizontal: "right" }}
-          transformOrigin={{ vertical: "top", horizontal: "right" }}
-          slotProps={{
-            paper: { sx: { p: 0.75, mt: 0.75, minWidth: 180, border: "1px solid", borderColor: "divider" } },
-          }}
-        >
-          <Stack>
-            <Button
-              sx={{ justifyContent: "flex-start", px: 1 }}
-              disabled={!config || saving}
-              onClick={() => {
-                setEditing(!editing);
-                setAnchor(null);
-              }}
-            >
-              {editing ? "Exit edit mode" : "Enter edit mode"}
-            </Button>
-            <Button
-              sx={{ justifyContent: "flex-start", px: 1 }}
-              disabled={!config}
-              onClick={() => {
-                if (!config) return;
-                setAnchor(null);
-                openDialog({
-                  kind: "settings",
-                  base: config,
-                  regionStyles: config.regionStyles ?? {},
-                  background: {
-                    backgroundUrl: config.appearance.backgroundUrl,
-                    backgroundFit: config.backgroundFit ?? DEFAULT_BACKGROUND_FIT,
-                    clearUpload: false,
-                  },
-                });
-              }}
-            >
-              Settings
-            </Button>
-          </Stack>
-        </Popover>
-      </Box>
-      <Box sx={{ display: "flex", flexDirection: "column", flexGrow: 1, pt: { xs: 3.25, sm: 6 } }}>
-        {error && !dialog && (
-          <Alert severity="error" sx={{ maxWidth: 800, mx: "auto", mb: 2 }}>
-            {error}
-          </Alert>
-        )}
-        {query.isError && !config ? (
-          <Alert
-            severity="error"
-            sx={{ maxWidth: 800, mx: "auto" }}
-            action={<Button onClick={() => void query.refetch()}>Retry</Button>}
+        </Box>
+        <ThemeProvider theme={theme}>
+          <Box
+            sx={{
+              display: "flex",
+              flexDirection: "column",
+              flexGrow: 1,
+              pt: { xs: 3.25, sm: 6 },
+              ...pageSx(baseTheme, style, { image: hasImage, dim: background.dim }),
+            }}
           >
-            Couldn't load XenStart.
-          </Alert>
-        ) : (
-          <HubWidgetProvider enabled={placed.includes("pinned") || placed.includes("attention")}>
-            <WidgetBoard
-              layout={layout}
-              styles={regionStyles}
-              editing={editing}
-              saving={saving}
-              canAdd={available.length > 0}
-              onAdd={(region) => config && openDialog({ kind: "picker", region, base: config })}
-              onRemove={(widget, region) => void removeWidget(widget, region)}
-              renderControls={(widget) =>
-                config && (
-                  <WidgetControls
-                    widget={widget}
-                    config={config}
-                    saving={saving}
-                    update={(apply) => void update(apply)}
-                  />
-                )
-              }
-              renderWidget={renderWidget}
-            />
-          </HubWidgetProvider>
-        )}
+            {query.isError && !config ? (
+              <Alert
+                severity="error"
+                sx={{ maxWidth: 800, mx: "auto" }}
+                action={<Button onClick={() => void query.refetch()}>Retry</Button>}
+              >
+                Couldn't load XenStart.
+              </Alert>
+            ) : (
+              <HubWidgetProvider enabled={placed.includes("pinned") || placed.includes("attention")}>
+                <WidgetBoard
+                  layout={layout}
+                  styles={regionStyles}
+                  editing={customizing}
+                  selected={selected}
+                  onSelect={(widget) => {
+                    setSelected(widget);
+                    setTab("widgets");
+                  }}
+                  onMove={(widget, region, index) => edit((latest) => placeWidget(latest, widget, region, index))}
+                  onRemove={takeOff}
+                  renderWidget={renderWidget}
+                />
+              </HubWidgetProvider>
+            )}
+          </Box>
+        </ThemeProvider>
       </Box>
-      {dialog?.kind === "link" && (
+      {customizing && config && (
+        <Suspense fallback={null}>
+          <CustomizePanel
+            config={config}
+            edit={edit}
+            saving={saving}
+            hasImage={hasImage}
+            phone={phone}
+            tab={tab}
+            onTab={setTab}
+            selected={selected}
+            onSelect={setSelected}
+            onRemove={takeOff}
+            onClose={() => {
+              setCustomizing(false);
+              customizeButton.current?.focus();
+            }}
+          />
+        </Suspense>
+      )}
+      {linkDialog && (
         <LinkDialog
-          link={dialog.link}
-          onClose={closeDialog}
-          saving={saving}
-          error={error}
-          onSave={({ label, url, iconUrl }) =>
-            void update((latest) => {
-              if (!dialog.link) {
-                const slots = quickLinkSlots(latest.links);
-                if (dialog.slot >= latest.appearance.rows * latest.appearance.columns || slots[dialog.slot])
-                  throw new Error("That quick-link spot is no longer available.");
-                slots[dialog.slot] = { id: crypto.randomUUID(), label, url, iconUrl };
-                return { ...latest, links: linksFromSlots(slots) };
-              }
-              const original = dialog.link;
-              const { id } = original;
-              if (!latest.links.some((link) => link.id === id))
-                throw new Error("That link was removed in another tab.");
-              return {
-                ...latest,
-                links: latest.links.map((link) =>
-                  link.id === id
-                    ? {
-                        ...link,
-                        label: label === original.label ? link.label : label,
-                        url: url === original.url ? link.url : url,
-                        iconUrl: url === original.url ? link.iconUrl : iconUrl,
-                      }
-                    : link,
-                ),
-              };
-            }, dialog.base)
-          }
-          onRemove={() =>
-            void update(
-              (latest) => ({
-                ...latest,
-                links: linksFromSlots(quickLinkSlots(latest.links)).filter((link) => link.id !== dialog.link?.id),
-              }),
-              dialog.base,
-            )
-          }
-        />
-      )}
-      {dialog?.kind === "settings" && (
-        <SettingsDialog
-          background={dialog.background}
-          onBackgroundChange={(background) =>
-            setDialog((current) => (current?.kind === "settings" ? { ...current, background } : current))
-          }
-          backgroundPreview={
-            imageBlob || imageUrl ? (
-              <BackgroundImage key={imageKey} blob={imageBlob} url={imageUrl} fit={imageFit} preview />
-            ) : null
-          }
-          hasUpload={!!dialog.base.backgroundImageId}
-          regionStyles={dialog.regionStyles}
-          onRegionStylesChange={(styles) =>
-            setDialog((current) => (current?.kind === "settings" ? { ...current, regionStyles: styles } : current))
-          }
-          onClose={closeDialog}
-          saving={saving}
-          error={error}
-          onSave={() => {
-            const { backgroundUrl: value, backgroundFit, clearUpload, file } = dialog.background;
-            const backgroundUrl = value.trim();
-            void update(
-              (latest) => ({
-                ...latest,
-                regionStyles,
-                backgroundImageId: clearUpload ? null : latest.backgroundImageId,
-                backgroundFit:
-                  backgroundFit === (dialog.base.backgroundFit ?? DEFAULT_BACKGROUND_FIT)
-                    ? latest.backgroundFit
-                    : backgroundFit,
-                appearance: {
-                  ...latest.appearance,
-                  backgroundUrl:
-                    backgroundUrl === dialog.base.appearance.backgroundUrl
-                      ? latest.appearance.backgroundUrl
-                      : backgroundUrl,
-                },
-              }),
-              dialog.base,
-              undefined,
-              file,
+          link={linkDialog.link}
+          onClose={() => setLinkDialog(null)}
+          onSave={(bookmark) => {
+            const { link: original, slot } = linkDialog;
+            const id = original?.id ?? crypto.randomUUID();
+            edit((latest) =>
+              original ? editLink(latest, original, bookmark) : addLink(latest, { id, ...bookmark }, slot),
             );
+            setLinkDialog(null);
           }}
-        />
-      )}
-      {dialog?.kind === "picker" && (
-        <WidgetPicker
-          region={dialog.region}
-          available={available}
-          onClose={closeDialog}
-          saving={saving}
-          error={error}
-          onAdd={(widget) =>
-            void update(
-              (latest) => {
-                const current = widgetLayout(latest);
-                if (WIDGET_REGIONS.some((region) => current[region].includes(widget)))
-                  throw new Error("This widget is already on the page.");
-                return { ...latest, layout: { ...current, [dialog.region]: [...current[dialog.region], widget] } };
-              },
-              dialog.base,
-              `xenstart-remove-${widget}`,
-            )
-          }
+          onRemove={() => {
+            const { link, slot } = linkDialog;
+            if (!link) return;
+            edit((latest) => removeLink(latest, link.id));
+            setLinkDialog(null);
+            offerUndo(`${link.label} removed`, () => edit((latest) => restoreLink(latest, { ...link, slot })));
+          }}
         />
       )}
     </Box>

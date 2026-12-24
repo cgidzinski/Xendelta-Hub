@@ -23,16 +23,7 @@ const CHECKS: Record<string, (userId: string) => Promise<unknown>> = {
   xenkitchen: (id) => XenKitchenItem.exists({ created_by: id }),
   xennote: (id) => XenNote.exists({ owner_id: id }),
   xenforms: (id) => XenForm.exists({ "members.user_id": id }),
-  xenstart: (id) =>
-    XenStart.exists({
-      owner_id: id,
-      $or: [
-        { "links.0": { $exists: true } },
-        { "sections.0": { $exists: true } },
-        { layout: { $exists: true } },
-        { "backgroundImage.id": { $exists: true } },
-      ],
-    }),
+  xenstart: (id) => XenStart.exists({ owner_id: id }), // only there once they changed something
 };
 
 export const TRACKED_APPS = Object.keys(CHECKS);
