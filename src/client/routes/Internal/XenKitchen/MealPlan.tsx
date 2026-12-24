@@ -586,7 +586,7 @@ export default function MealPlan() {
           sx={{ height: 52, justifyContent: "flex-start", "& .MuiButton-endIcon": { ml: 0.5 } }}
         >
           <Box component="span" sx={{ flex: 1, textAlign: "left" }}>
-            Shopping list
+            {shopping.data && !shopping.data.started ? "Make a shopping list" : "Shopping list"}
             {total > 0 && (
               <Box component="span" sx={{ fontWeight: 400 }}>
                 {" "}

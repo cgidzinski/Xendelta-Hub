@@ -22,6 +22,17 @@ export const PLAN_SLOT_LABELS: Record<PlanSlot, string> = {
   dinner: "Dinner",
 };
 /** The longest a meal with no recipe ("Leftovers") can be. */
+/** "Tonight: Tomato pasta" for a day's meals, or null when there are none. Named for the time of day when they agree. */
+export function mealsLabel(meals: Array<{ title: string; slot?: string | null }>): string | null {
+  if (meals.length === 0) return null;
+  const slots = new Set(meals.map((m) => m.slot || ""));
+  const only = slots.size === 1 ? [...slots][0] : "";
+  const when =
+    only === "dinner" ? "Tonight" : only === "breakfast" ? "Breakfast" : only === "lunch" ? "Lunch" : "Today";
+  const names = meals.slice(0, 2).map((m) => m.title);
+  return `${when}: ${names.join(", ")}${meals.length > 2 ? ` +${meals.length - 2}` : ""}`;
+}
+
 export const PLAN_TEXT_MAX = 80;
 /** A meal plan: how long its name can be, and how many people can use one. */
 export const MEAL_PLAN_NAME_MAX = 60;

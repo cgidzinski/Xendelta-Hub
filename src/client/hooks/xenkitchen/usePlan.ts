@@ -42,6 +42,8 @@ export interface ShoppingListResult {
   to: string;
   /** Those days are over: time to start a new list. */
   passed: boolean;
+  /** False while this is only a preview of what a list would hold: nobody has made it yet. */
+  started: boolean;
   meals: number;
   lines: ShoppingLine[];
   /** Keys of the lines someone ticked as got. */
@@ -58,9 +60,20 @@ export interface ShoppingExtra {
   done: boolean;
 }
 
+/** One plan as the XenKitchen page shows it. */
+export interface PlanOverview {
+  _id: string;
+  name: string;
+  people: number;
+  today: Array<{ title: string; slot: PlanSlot; item_id: string | null }>;
+  /** Null unless a list was made and still has things to buy. */
+  shopping: { from: string; to: string; to_buy: number; total: number } | null;
+}
+
 const planKeys = {
   all: ["xenkitchen", "plan"] as const,
   list: () => [...planKeys.all, "plans"] as const,
+  overview: (today: string) => [...planKeys.all, "overview", today] as const,
   range: (planId: string, from: string, to: string) => [...planKeys.all, "meals", planId, from, to] as const,
   shopping: (planId: string) => [...planKeys.all, "shopping", planId] as const,
 };
@@ -145,6 +158,15 @@ export const useUpdatePlanEntry = () =>
 
 export const useRemovePlanEntry = () => usePlanMutation((id: string) => api.delete(`/api/xenkitchen/plan/${id}`));
 
+/** Every plan I am on, with today's meals and the shopping list that is under way, if any. `today` is my calendar day. */
+export const usePlansOverview = (today: string) =>
+  useQuery({
+    queryKey: planKeys.overview(today),
+    queryFn: async () =>
+      (await api.get<{ plans: PlanOverview[] }>("/api/xenkitchen/plans/overview", { params: { today } })).plans,
+    ...liveQuery,
+  });
+
 const base = (planId: string) => `/api/xenkitchen/plans/${planId}/shopping`;
 
 /**
@@ -165,6 +187,9 @@ export const useSetShoppingDays = () =>
   usePlanMutation((v: { planId: string; from: string; to: string; fresh?: boolean }) =>
     api.put(`${base(v.planId)}/days${v.fresh ? "?fresh=1" : ""}`, { from: v.from, to: v.to }),
   );
+
+/** Discard a plan's shopping list: its days, ticks and hand-added things. The meals stay planned. */
+export const useDiscardShoppingList = () => usePlanMutation((planId: string) => api.delete(base(planId)));
 
 type ListRef = { planId: string };
 const SHOPPING_CHANGE = ["xenkitchen", "shopping-change"];
