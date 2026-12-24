@@ -97,6 +97,17 @@ export default function XenNote() {
     else enqueueSnackbar("That note isn't available", { variant: "info" });
   };
   const { data: labels = [] } = useXenNoteLabels();
+  // A link to one note (from a notification, or from the app that made it) opens it, then drops out of the address so
+  // closing the note doesn't open it again.
+  const linkedNote = searchParams.get("note");
+  useEffect(() => {
+    if (!linkedNote || !everyNote) return;
+    openNoteById(linkedNote);
+    const next = new URLSearchParams(searchParams);
+    next.delete("note");
+    setSearchParams(next, { replace: true });
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [linkedNote, everyNote]);
 
   const notes = useMemo(() => allNotes && sortNotes(allNotes, sort), [allNotes, sort]);
   // What is ticked belongs to the view it was ticked in; a new view, search or filter starts again.

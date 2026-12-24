@@ -1,4 +1,5 @@
 import mongoose, { Schema, type InferSchemaType } from "mongoose";
+import { PLAN_SLOTS, PLAN_TEXT_MAX } from "../../shared/xenkitchen/shopping";
 
 // A recipe book is the unit of sharing: items and categories belong to a book, and people
 // are members of it. Everything in a shared book is shared with everyone in it.
@@ -144,11 +145,14 @@ const XenKitchenItem = mongoose.model("XenKitchenItem", itemSchema);
 // The meal plan: a recipe planned for a day, in a book (so everyone in the book shares one plan). `date` is a calendar day
 // as written on the plan ("2026-03-04"), not a moment, so it never shifts with anyone's time zone. `servings` is how many
 // the meal is for; null means "as the recipe is written". An entry whose recipe is deleted or moved out of the book is
-// dropped the next time the plan is read.
+// dropped the next time the plan is read. A meal with no recipe ("Leftovers") has `text` and no `item_id`; it is on the
+// plan but adds nothing to the shopping list. `slot` says when in the day, or "" for no particular time.
 const planSchema = new Schema({
   book_id: { type: Schema.Types.ObjectId, ref: "XenKitchenBook", required: true },
   date: { type: String, required: true, match: /^\d{4}-\d{2}-\d{2}$/ },
-  item_id: { type: Schema.Types.ObjectId, ref: "XenKitchenItem", required: true },
+  item_id: { type: Schema.Types.ObjectId, ref: "XenKitchenItem", default: null },
+  text: { type: String, default: "", maxlength: PLAN_TEXT_MAX },
+  slot: { type: String, enum: PLAN_SLOTS, default: "" },
   servings: { type: Number, min: 0.25, max: 1000, default: null },
   created_by: { type: String },
   created_at: { type: Date, default: Date.now },
@@ -159,4 +163,20 @@ planSchema.index({ item_id: 1 });
 export type XenKitchenPlanAttrs = InferSchemaType<typeof planSchema>;
 const XenKitchenPlan = mongoose.model("XenKitchenPlan", planSchema);
 
-export { XenKitchenBook, XenKitchenCategory, XenKitchenItem, XenKitchenPlan };
+// One person's shopping list for a week of a book's plan: what they said they already have, and the XenNote it was sent
+// to. `sent` is what was put in that note (which checklist item each line became, and its text then), so sending again
+// can add what is new without touching what was ticked, typed or removed by hand.
+const shoppingSchema = new Schema({
+  book_id: { type: Schema.Types.ObjectId, ref: "XenKitchenBook", required: true },
+  user_id: { type: String, required: true },
+  from: { type: String, required: true },
+  to: { type: String, required: true },
+  have: { type: [String], default: [] },
+  note_id: { type: String, default: null },
+  sent: { type: [{ _id: false, key: String, item_id: String, text: String }], default: [] },
+  updated_at: { type: Date, default: Date.now },
+});
+shoppingSchema.index({ book_id: 1, user_id: 1, from: 1, to: 1 }, { unique: true });
+const XenKitchenShopping = mongoose.model("XenKitchenShopping", shoppingSchema);
+
+export { XenKitchenBook, XenKitchenCategory, XenKitchenItem, XenKitchenPlan, XenKitchenShopping };
