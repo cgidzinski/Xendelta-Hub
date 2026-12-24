@@ -64,6 +64,7 @@ import ResponsiveDialog from "../../../components/ui/ResponsiveDialog";
 import { DAY, rangeLabel, shoppingPath, today, weekOf } from "./planDays";
 import { useMealPlan } from "./useMealPlan";
 import { useAuth } from "../../../contexts/AuthContext";
+import { useConfirm } from "../../../components/ui/ConfirmProvider";
 
 const plural = (n: number, one: string, many: string) => `${n} ${n === 1 ? one : many}`;
 
@@ -288,6 +289,7 @@ export default function MealPlan() {
   const { enqueueSnackbar } = useSnackbar();
   const navigate = useNavigate();
   const { user } = useAuth();
+  const confirm = useConfirm();
   const { plans, plan, isLoading: plansLoading, weekStart, days, from, to, label, set } = useMealPlan();
   const now = today();
 
@@ -343,11 +345,25 @@ export default function MealPlan() {
     }
   };
 
-  const leavePlan = () =>
+  // Leaving is asked about first: for the last person on a plan it deletes the plan and its meals.
+  const leavePlan = async () => {
+    const last = plan.members.length === 1;
+    const sure = await confirm({
+      title: last ? `Delete “${plan.name}”?` : `Leave “${plan.name}”?`,
+      message: last
+        ? "You are the only person on this plan, so its meals and shopping list are deleted too. This can't be undone."
+        : "You will no longer see its meals or shopping list. The others keep the plan, and can add you back.",
+      confirmLabel: last ? "Delete plan" : "Leave plan",
+    });
+    if (!sure) return;
     leave.mutate(
       { planId: plan._id, userId: user.id },
-      { onSuccess: () => enqueueSnackbar(`You left “${plan.name}”`), onError: failed("Couldn't leave the plan") },
+      {
+        onSuccess: () => enqueueSnackbar(last ? `Deleted “${plan.name}”` : `You left “${plan.name}”`),
+        onError: failed(last ? "Couldn't delete the plan" : "Couldn't leave the plan"),
+      },
     );
+  };
 
   const thisWeek = isSameDay(weekStart, weekOf(now));
   const list = shopping.data;
@@ -476,7 +492,7 @@ export default function MealPlan() {
         <MenuItem
           onClick={() => {
             setOptions(null);
-            leavePlan();
+            void leavePlan();
           }}
         >
           <ListItemIcon>
