@@ -3,79 +3,88 @@ import { Button, IconButton, List, ListItem, ListItemText } from "@mui/material"
 import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
-import { allEngines, type SearchEngine, type SearchSettings } from "@shared/xenstartSearch";
-import { removeEngine, saveEngine } from "@shared/xenstartEdit";
+import type { WidgetOf } from "@shared/xenstart";
+import { findEngine, SEARCH_ENGINES, type SearchEngine } from "@shared/xenstartSearch";
+import { editWidget, findWidget, removeEngine, saveEngine } from "@shared/xenstartEdit";
 import type { EditXenStart } from "../../../../hooks/xenstart/useXenStartEditor";
 import EngineDialog from "./EngineDialog";
-import { SelectField, SwitchField } from "./fields";
+import { Group, SelectField, SwitchField } from "./fields";
 
-export default function SearchOptions({ search, edit }: { search: SearchSettings; edit: EditXenStart }) {
+interface Props {
+  search: WidgetOf<"search">;
+  /** The person's own engines, which every search box can use. */
+  engines: SearchEngine[];
+  edit: EditXenStart;
+}
+
+export default function SearchOptions({ search, engines, edit }: Props) {
   const [dialog, setDialog] = useState<{ engine: SearchEngine | null } | null>(null);
-  const engines = allEngines(search);
-  const set = (patch: Partial<SearchSettings>) =>
-    edit((config) => ({ ...config, search: { ...config.search, ...patch } }));
+  const choices = [...engines, ...SEARCH_ENGINES];
 
   return (
     <>
       <SelectField
-        label="Default search engine"
-        value={search.engine}
-        options={engines.map(({ id }) => id)}
-        labels={Object.fromEntries(engines.map(({ id, name }) => [id, name]))}
-        onChange={(engine) => set({ engine })}
+        label="Search engine"
+        value={findEngine(engines, search.engine).id}
+        options={choices.map(({ id }) => id)}
+        labels={Object.fromEntries(choices.map(({ id, name }) => [id, name]))}
+        onChange={(engine) => edit((config) => editWidget(config, search, { engine }))}
       />
       <SwitchField
-        label="Pick an engine in the search box"
-        checked={search.switcher}
-        onChange={(switcher) => set({ switcher })}
+        label="Open results in a new tab"
+        checked={search.newTab}
+        onChange={(newTab) => edit((config) => editWidget(config, search, { newTab }))}
       />
-      <SwitchField
-        label="Keywords, like “w cats” for Wikipedia"
-        checked={search.keywords}
-        onChange={(keywords) => set({ keywords })}
-      />
-      <SwitchField label="Open results in a new tab" checked={search.newTab} onChange={(newTab) => set({ newTab })} />
-      {search.custom.length > 0 && (
-        <List dense disablePadding aria-label="Your search engines">
-          {search.custom.map((engine) => (
-            <ListItem
-              key={engine.id}
-              disableGutters
-              sx={{ pr: 10 }}
-              secondaryAction={
-                <>
-                  <IconButton size="small" aria-label={`Edit ${engine.name}`} onClick={() => setDialog({ engine })}>
-                    <EditOutlinedIcon fontSize="small" />
-                  </IconButton>
-                  <IconButton
-                    size="small"
-                    aria-label={`Remove ${engine.name}`}
-                    onClick={() => edit((config) => removeEngine(config, engine.id))}
-                  >
-                    <DeleteOutlineIcon fontSize="small" />
-                  </IconButton>
-                </>
-              }
-            >
-              <ListItemText
-                primary={engine.name}
-                secondary={engine.keyword ? `Keyword: ${engine.keyword}` : engine.url}
-                slotProps={{ primary: { noWrap: true }, secondary: { noWrap: true } }}
-              />
-            </ListItem>
-          ))}
-        </List>
-      )}
-      <Button startIcon={<AddIcon />} onClick={() => setDialog({ engine: null })} sx={{ alignSelf: "flex-start" }}>
-        Add search engine
-      </Button>
+      <Group title="Your search engines">
+        {engines.length > 0 && (
+          <List dense disablePadding aria-label="Your search engines">
+            {engines.map((engine) => (
+              <ListItem
+                key={engine.id}
+                disableGutters
+                sx={{ pr: 10 }}
+                secondaryAction={
+                  <>
+                    <IconButton size="small" aria-label={`Edit ${engine.name}`} onClick={() => setDialog({ engine })}>
+                      <EditOutlinedIcon fontSize="small" />
+                    </IconButton>
+                    <IconButton
+                      size="small"
+                      aria-label={`Remove ${engine.name}`}
+                      onClick={() => edit((config) => removeEngine(config, engine.id))}
+                    >
+                      <DeleteOutlineIcon fontSize="small" />
+                    </IconButton>
+                  </>
+                }
+              >
+                <ListItemText
+                  primary={engine.name}
+                  secondary={engine.url}
+                  slotProps={{ primary: { noWrap: true }, secondary: { noWrap: true } }}
+                />
+              </ListItem>
+            ))}
+          </List>
+        )}
+        <Button startIcon={<AddIcon />} onClick={() => setDialog({ engine: null })} sx={{ alignSelf: "flex-start" }}>
+          Add search engine
+        </Button>
+      </Group>
       {dialog && (
         <EngineDialog
           engine={dialog.engine}
-          others={search.custom.filter(({ id }) => id !== dialog.engine?.id)}
+          others={engines.filter(({ id }) => id !== dialog.engine?.id)}
           onClose={() => setDialog(null)}
           onSave={(engine) => {
-            edit((config) => saveEngine(config, engine));
+            const added = !dialog.engine;
+            edit((config) => {
+              const saved = saveEngine(config, engine);
+              // One added from a search box is for that box, if it is still there.
+              return added && findWidget(saved.layout, search.id)
+                ? editWidget(saved, search, { engine: engine.id })
+                : saved;
+            });
             setDialog(null);
           }}
         />

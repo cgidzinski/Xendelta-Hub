@@ -7,6 +7,7 @@ import { usePinnedApps } from "../../../../hooks/user/usePinnedApps";
 import AppTile from "./AppTile";
 
 interface QuickPanelProps {
+  title?: string;
   pinnedApps: string[];
   /** Per sub-app: how many things are waiting (from the attention API). */
   counts: Record<string, number>;
@@ -28,6 +29,7 @@ const gridSx = {
  * pinned ones. There is no limit on how many are pinned. With none pinned the app shows its default two.
  */
 export default function QuickPanel({
+  title = "Pinned apps",
   pinnedApps,
   counts,
   totals = {},
@@ -43,7 +45,7 @@ export default function QuickPanel({
   return (
     <Box>
       <Box sx={{ display: "flex", alignItems: "center", justifyContent: "space-between", mb: 0.5 }}>
-        <SectionLabel>Pinned apps</SectionLabel>
+        <SectionLabel>{title}</SectionLabel>
         {!readOnly && (
           <Button size="small" onClick={() => setEditing((v) => !v)}>
             {editing ? "Done" : "Edit"}

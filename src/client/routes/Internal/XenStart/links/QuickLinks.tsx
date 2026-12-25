@@ -1,89 +1,101 @@
 import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Box, Button, ButtonBase, Typography } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
-import DragIndicatorIcon from "@mui/icons-material/DragIndicator";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import LinkIcon from "@mui/icons-material/Link";
-import {
-  fallbackIconUrl,
-  parseQuickLinkUrl,
-  quickLinkSlots,
-  type QuickLink,
-  type WidgetSize,
-  type XenStartConfig,
-} from "@shared/xenstart";
-import type { XenStartStyle } from "@shared/xenstartStyle";
+import { fallbackIconUrl, parseQuickLinkUrl, type QuickLink, type TileSize, type WidgetOf } from "@shared/xenstart";
 import EmptyState from "../../../../components/ui/EmptyState";
+import { RADIUS } from "../../../../theme";
 import { CARD_BLUR, tileRadii } from "../pageStyle";
 import { ghostSx, useDrag } from "../useDrag";
+import WidgetTitle from "../widgets/WidgetTitle";
 import LinkIconImage from "./LinkIconImage";
 
-export function quickLinkColumns(columns: number) {
-  return { xs: Math.min(columns, 3), sm: Math.min(columns, 4), md: columns };
-}
+/** A place among this group's links, or another group. */
+type Target = { index: number } | { group: string };
 
 interface Props {
-  links: XenStartConfig["links"];
-  tiles: XenStartStyle["tiles"];
-  compact?: boolean;
+  group: WidgetOf<"links">;
+  /** Its links can be changed: the group is selected in edit mode. */
   editing: boolean;
-  onEdit: (link: QuickLink | null, slot: number) => void;
-  onMove: (id: string, slot: number) => void;
+  /** The link whose settings are open. */
+  selected?: string;
+  onAdd: () => void;
+  onEdit: (link: QuickLink, byKeyboard: boolean) => void;
+  onMove: (id: string, groupId: string, index?: number) => void;
+  /** The other group a link is being dragged over. */
+  onReceiver: (groupId?: string) => void;
 }
 
-const tileWidths: Record<WidgetSize, number> = { small: 64, medium: 88, large: 120 };
-const iconWidths: Record<WidgetSize, number> = { small: 24, medium: 30, large: 38 };
+const tileWidths: Record<TileSize, number> = { small: 68, medium: 88, large: 120 };
+const iconWidths: Record<TileSize, number> = { small: 24, medium: 30, large: 38 };
+const GAP = 8;
 
-export default function QuickLinks({ links, tiles, compact, editing, onEdit, onMove }: Props) {
-  const { rows, columns, tileSize: size } = links;
-  const slots = quickLinkSlots(links.items).slice(0, rows * columns);
-  // Outside Customize, gaps between links keep their place but nothing is drawn after the last one.
-  const visible = editing ? slots : slots.slice(0, slots.findLastIndex(Boolean) + 1);
+export default function QuickLinks({ group, editing, selected, onAdd, onEdit, onMove, onReceiver }: Props) {
+  const { items, columns, tileSize, labels, shape } = group;
   const grid = useRef<HTMLDivElement>(null);
   const [announcement, setAnnouncement] = useState("");
-  const move = (id: string, slot: number) => {
-    onMove(id, slot);
-    setAnnouncement(`Moved to spot ${slot + 1} of ${slots.length}.`);
-  };
-  const { drag, handleProps, isClick } = useDrag<number>({
-    targetAt: (x, y) => {
-      const tile = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-link-slot]");
-      return tile && grid.current?.contains(tile) ? Number(tile.dataset.linkSlot) : undefined;
+  const { drag, handleProps, ghost } = useDrag<Target>({
+    targetAt: (x, y, dragged) => {
+      const under = document.elementFromPoint(x, y);
+      const tile = under?.closest<HTMLElement>("[data-link]");
+      const other = under?.closest<HTMLElement>("[data-links]")?.dataset.widget;
+      let target: Target | undefined;
+      if (tile && grid.current?.contains(tile)) {
+        const index = items.findIndex(({ id }) => id === tile.dataset.link);
+        if (index < 0) target = { index: items.length };
+        else if (items[index].id !== dragged) target = { index };
+      } else if (other && other !== group.id) target = { group: other };
+      onReceiver(target && "group" in target ? target.group : undefined);
+      return target;
     },
-    onDrop: (id, slot) => slots[slot]?.id !== id && move(id, slot),
+    onDrop: (id, target) => {
+      onReceiver(undefined);
+      if ("group" in target) onMove(id, target.group);
+      else onMove(id, group.id, target.index);
+    },
   });
-  const moveByKey = (event: KeyboardEvent, id: string, slot: number) => {
+  const moveByKey = (event: KeyboardEvent, id: string, index: number) => {
     if (!grid.current) return;
     const perRow = getComputedStyle(grid.current).gridTemplateColumns.split(" ").length;
     const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -perRow, ArrowDown: perRow }[event.key];
     if (!step) return;
     event.preventDefault();
-    if (slots.length > slot + step && slot + step >= 0) move(id, slot + step);
+    if (index + step < 0 || index + step >= items.length) return;
+    onMove(id, group.id, index + step);
+    setAnnouncement(`Moved to place ${index + step + 1} of ${items.length}.`);
   };
 
-  if (!visible.length)
+  if (!items.length && !editing)
     return (
-      <EmptyState
-        icon={<LinkIcon />}
-        title="No quick links yet"
-        description="Keep the sites you open most one click away."
-        action={
-          <Button variant="contained" startIcon={<AddIcon />} onClick={() => onEdit(null, 0)}>
-            Add your first link
-          </Button>
-        }
-        sx={{ py: 3 }}
-      />
+      <>
+        <WidgetTitle title={group.title} />
+        <EmptyState
+          icon={<LinkIcon />}
+          title="No quick links yet"
+          description="Keep the sites you open most one click away."
+          action={
+            <Button variant="contained" startIcon={<AddIcon />} onClick={onAdd}>
+              Add your first link
+            </Button>
+          }
+          sx={{ py: 3 }}
+        />
+      </>
     );
 
-  const borderRadius = tileRadii[tiles.shape];
+  const width = tileWidths[tileSize];
+  const borderRadius = tileRadii[shape];
   const faceSx = {
     width: "100%",
     height: "100%",
     display: "flex",
     flexDirection: "column",
+    alignItems: "center",
+    justifyContent: "center",
     gap: 0.65,
     // A circle is narrower where the label is.
-    px: tiles.shape === "circle" ? 1.5 : 0.75,
+    px: shape === "circle" ? 1.5 : 0.75,
     overflow: "hidden",
     borderRadius,
     color: "inherit",
@@ -98,8 +110,11 @@ export default function QuickLinks({ links, tiles, compact, editing, onEdit, onM
     border: "1px solid",
     borderColor: "divider",
     borderRadius,
+    bgcolor: "background.paper",
+    color: "text.primary",
+    backdropFilter: CARD_BLUR,
   } as const;
-  const cardSx = { ...tileSx, bgcolor: "background.paper", color: "text.primary", backdropFilter: CARD_BLUR } as const;
+  const markedSx = { outline: "2px solid", outlineColor: "primary.main" } as const;
 
   const face = (link: QuickLink): ReactNode => {
     const icon =
@@ -107,8 +122,8 @@ export default function QuickLinks({ links, tiles, compact, editing, onEdit, onM
       (parseQuickLinkUrl(link.url) ? fallbackIconUrl(link.url) : undefined);
     return (
       <>
-        <LinkIconImage key={icon} url={icon} size={iconWidths[size]} />
-        {tiles.labels && (
+        <LinkIconImage key={icon} url={icon} size={iconWidths[tileSize]} />
+        {labels && (
           <Typography variant="caption" sx={{ maxWidth: "100%" }} noWrap>
             {link.label}
           </Typography>
@@ -116,111 +131,88 @@ export default function QuickLinks({ links, tiles, compact, editing, onEdit, onM
       </>
     );
   };
-  const dragged = drag && slots.find((link) => link?.id === drag.id);
+  const over = drag?.target && "index" in drag.target ? drag.target.index : undefined;
 
   return (
     <>
+      <WidgetTitle title={group.title} />
       <Box
         ref={grid}
         sx={{
           display: "grid",
           justifyContent: "center",
-          gridTemplateColumns: Object.fromEntries(
-            Object.entries(quickLinkColumns(columns)).map(([breakpoint, count]) => [
-              breakpoint,
-              `repeat(${compact ? Math.min(count, 2) : count}, minmax(0, ${tileWidths[size]}px))`,
-            ]),
-          ),
-          gap: 1,
+          gridTemplateColumns: `repeat(auto-fit, ${width}px)`,
+          gap: `${GAP}px`,
+          maxWidth: columns * (width + GAP) - GAP,
+          mx: "auto",
         }}
       >
-        {visible.map((link, slot) => {
-          const over = drag?.target === slot;
-          if (!link)
-            return editing ? (
+        {items.map((link, index) => (
+          <Box
+            key={link.id}
+            data-link={link.id}
+            sx={{
+              ...tileSx,
+              ...((over === index || (editing && selected === link.id)) && markedSx),
+              ...(drag?.id === link.id && { opacity: 0.4 }),
+              ...(editing && { pointerEvents: "auto" }),
+            }}
+          >
+            {editing ? (
               <ButtonBase
-                key={slot}
-                data-link-slot={slot}
-                aria-label={`Add link to spot ${slot + 1}`}
-                onClick={() => onEdit(null, slot)}
-                sx={{
-                  ...faceSx,
-                  ...tileSx,
-                  height: "auto",
-                  borderStyle: "dashed",
-                  borderColor: over ? "primary.main" : "currentColor",
-                  bgcolor: over ? "action.selected" : undefined,
-                }}
+                {...handleProps(link.id, { touch: true, copy: (handle) => handle.parentElement })}
+                disableRipple
+                onClick={(event) => onEdit(link, event.detail === 0)}
+                onKeyDown={(event) => moveByKey(event, link.id, index)}
+                aria-label={`Edit ${link.label}`}
+                aria-description="Use the arrow keys to move this link."
+                sx={{ ...faceSx, touchAction: "none", userSelect: "none" }}
               >
-                <AddIcon fontSize="small" />
-              </ButtonBase>
-            ) : (
-              <Box key={slot} aria-hidden="true" />
-            );
-          return (
-            <Box
-              key={link.id}
-              data-link-slot={slot}
-              sx={{
-                ...cardSx,
-                ...(over && { borderColor: "primary.main" }),
-                ...(dragged === link && { opacity: 0.4 }),
-              }}
-            >
-              {editing ? (
-                <ButtonBase
-                  {...handleProps(link.id)}
-                  sx={{
-                    ...faceSx,
-                    touchAction: "none",
-                    userSelect: "none",
-                    cursor: "grab",
-                    "&:active": { cursor: "grabbing" },
-                  }}
-                  disableRipple
-                  onClick={(event) => isClick(event) && onEdit(link, slot)}
-                  onKeyDown={(event) => moveByKey(event, link.id, slot)}
-                  aria-label={`Edit ${link.label}`}
-                  aria-description="Use the arrow keys to move this link."
-                >
-                  {face(link)}
-                </ButtonBase>
-              ) : (
-                <ButtonBase component="a" href={link.url} sx={faceSx} title={link.label} aria-label={link.label}>
-                  {face(link)}
-                </ButtonBase>
-              )}
-              {editing && (
+                {face(link)}
                 <Box
                   component="span"
-                  aria-hidden="true"
                   sx={{
+                    position: "absolute",
+                    top: 4,
+                    right: 4,
                     display: "grid",
                     placeItems: "center",
-                    position: "absolute",
-                    top: 0,
-                    right: 0,
-                    width: 28,
-                    height: 24,
-                    color: "text.secondary",
-                    pointerEvents: "none",
+                    width: 20,
+                    height: 20,
+                    borderRadius: RADIUS.sm,
+                    bgcolor: "primary.main",
+                    color: "primary.contrastText",
                   }}
                 >
-                  <DragIndicatorIcon fontSize="small" />
+                  <EditOutlinedIcon sx={{ fontSize: 14 }} />
                 </Box>
-              )}
-            </Box>
-          );
-        })}
+              </ButtonBase>
+            ) : (
+              <ButtonBase component="a" href={link.url} sx={faceSx} title={link.label} aria-label={link.label}>
+                {face(link)}
+              </ButtonBase>
+            )}
+          </Box>
+        ))}
+        {editing && (
+          <Box
+            data-link="add"
+            sx={{
+              ...tileSx,
+              borderStyle: "dashed",
+              borderColor: "text.secondary",
+              pointerEvents: "auto",
+              ...(over === items.length && markedSx),
+            }}
+          >
+            <ButtonBase onClick={onAdd} sx={faceSx}>
+              <AddIcon fontSize="small" />
+              <Typography variant="caption">Add link</Typography>
+            </ButtonBase>
+          </Box>
+        )}
       </Box>
-      {dragged && (
-        <Box
-          aria-hidden="true"
-          sx={{ ...cardSx, ...ghostSx(drag), width: tileWidths[size], borderColor: "primary.main" }}
-        >
-          <Box sx={{ ...faceSx, alignItems: "center", justifyContent: "center" }}>{face(dragged)}</Box>
-        </Box>
-      )}
+      {drag && <Box ref={ghost} aria-hidden="true" sx={{ ...ghostSx, ...markedSx, borderRadius }} />}
       {editing && (
         <Box
           role="status"

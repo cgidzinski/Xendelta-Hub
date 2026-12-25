@@ -3,35 +3,24 @@ import type { XenStartConfig } from "@shared/xenstart";
 import {
   applyPreset,
   CARD_RADII,
-  CLOCK_FONTS,
-  CLOCK_WEIGHTS,
   isDefaultStyle,
   OPACITY_STEP,
   STYLE_PRESETS,
   TEXT_FONTS,
   TEXT_SCALES,
-  TILE_SHAPES,
   type XenStartStyle,
 } from "@shared/xenstartStyle";
 import type { EditXenStart } from "../../../../hooks/xenstart/useXenStartEditor";
 import { flatten, toHex } from "../../../../theme/contrast";
 import { fixReadability, readability } from "../pageStyle";
+import { fontLabels } from "../labels";
 import { ColorField, Group, SelectField, SliderField, SwitchField } from "./fields";
 
-const fontLabels = {
-  roboto: "Roboto",
-  system: "This device's font",
-  serif: "Serif",
-  mono: "Monospace",
-  inherit: "Same as the text",
-};
 const scaleLabels = { small: "Small", default: "Default", large: "Large", xl: "Extra large" };
 const radiusLabels = { sm: "Slightly rounded", md: "Small", lg: "Medium", xl: "Large", pill: "Very round" };
-const weightLabels = { 300: "Light", 400: "Regular", 500: "Medium", 700: "Bold" };
-const shapeLabels = { rounded: "Like the cards", square: "Square", circle: "Circle" };
 const presetLabels = { default: "Default", glass: "Glass", minimal: "Minimal" };
 
-type Groups = "card" | "text" | "clock" | "tiles";
+type Groups = "card" | "text";
 
 interface Props {
   config: XenStartConfig;
@@ -39,11 +28,12 @@ interface Props {
   edit: EditXenStart;
 }
 
+/** How the cards and text look, on every widget. */
 export default function StyleSettings({ config, hasImage, edit }: Props) {
   const theme = useTheme();
   const { palette } = theme;
   const { style, background } = config;
-  const { card, text, clock, tiles } = style;
+  const { card, text } = style;
   const ground = { image: hasImage, dim: background.dim };
 
   const setStyle = (change: (style: XenStartStyle) => XenStartStyle, key?: string) =>
@@ -140,7 +130,7 @@ export default function StyleSettings({ config, hasImage, edit }: Props) {
           onChange={(radius) => set("card", { radius })}
         />
       </Group>
-      <Group title="Text">
+      <Group title="Text and accent">
         <SelectField
           label="Font"
           value={text.font}
@@ -168,38 +158,12 @@ export default function StyleSettings({ config, hasImage, edit }: Props) {
           onChange={(accent) => setStyle((latest) => ({ ...latest, accent }), "style-accent")}
         />
       </Group>
-      <Group title="Clock">
-        <SelectField
-          label="Clock font"
-          value={clock.font}
-          options={CLOCK_FONTS}
-          labels={fontLabels}
-          onChange={(font) => set("clock", { font })}
-        />
-        <SelectField
-          label="Clock weight"
-          value={clock.weight}
-          options={CLOCK_WEIGHTS}
-          labels={weightLabels}
-          onChange={(weight) => set("clock", { weight })}
-        />
-      </Group>
-      <Group title="Link tiles">
-        <SelectField
-          label="Shape"
-          value={tiles.shape}
-          options={TILE_SHAPES}
-          labels={shapeLabels}
-          onChange={(shape) => set("tiles", { shape })}
-        />
-        <SwitchField label="Show titles" checked={tiles.labels} onChange={(labels) => set("tiles", { labels })} />
-      </Group>
       <Button
         disabled={isDefault}
         onClick={() => setStyle((latest) => applyPreset(latest, "default"))}
         sx={{ alignSelf: "flex-start" }}
       >
-        Reset style
+        Reset cards and text
       </Button>
     </Stack>
   );

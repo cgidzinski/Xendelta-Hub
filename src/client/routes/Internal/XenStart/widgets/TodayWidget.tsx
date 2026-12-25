@@ -22,7 +22,7 @@ import {
 const PREVIEW_COUNT = 5;
 const ROUTINE_PATH = "/internal/xenroutine/overview";
 
-export default function TodayWidget() {
+export default function TodayWidget({ title }: { title: string }) {
   useRoutineSocket();
   const { routines, isLoading, isError, refetch } = useRoutines();
   const { mutateAsync: complete } = useCompleteRoutine();
@@ -81,10 +81,10 @@ export default function TodayWidget() {
   };
 
   return (
-    <Card component="section" aria-label="Today" variant="outlined" sx={{ p: 1.5, minWidth: 0 }}>
+    <Card component="section" aria-label={title || "Today"} variant="outlined" sx={{ p: 1.5, minWidth: 0 }}>
       <Stack direction="row" alignItems="center" justifyContent="space-between" flexWrap="wrap" gap={0.5}>
         <Typography component="h2" variant="subtitle1">
-          Today
+          {title || "Today"}
         </Typography>
         <Button size="small" component={Link} to={ROUTINE_PATH}>
           Open XenRoutine

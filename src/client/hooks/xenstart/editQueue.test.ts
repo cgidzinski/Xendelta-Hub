@@ -1,9 +1,12 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
-import { defaultXenStartConfig, type XenStartConfig } from "@shared/xenstart";
-import { addLink, moveLink, placeWidget } from "@shared/xenstartEdit";
+import { defaultXenStartConfig, newWidget, type XenStartConfig } from "@shared/xenstart";
+import { addLink, addWidget, moveLink, placedWidgets, removeWidget } from "@shared/xenstartEdit";
 import { EditQueue, withEdits } from "./editQueue";
 
 const link = (id: string) => ({ id, label: id, url: `https://${id}.example.com` });
+/** The links of the group a page starts with. */
+const linkIds = ({ layout }: XenStartConfig) =>
+  placedWidgets(layout).flatMap((widget) => (widget.type === "links" ? widget.items.map(({ id }) => id) : []));
 const dim = (value: number) => (config: XenStartConfig) => ({
   ...config,
   background: { ...config.background, dim: value },
@@ -42,17 +45,17 @@ afterEach(() => void vi.useRealTimers());
 describe("XenStart's edit queue", () => {
   it("shows a change at once and saves quick ones together a moment later", async () => {
     const { queue, save, shown, server } = setup();
-    queue.push((config) => addLink(config, link("a"), 0));
-    queue.push((config) => placeWidget(config, "clock", "top"));
-    expect(shown().links.items).toHaveLength(1);
+    queue.push((config) => addLink(config, "links", link("a")));
+    queue.push((config) => addWidget(config, newWidget("clock", "clock"), "top"));
+    expect(linkIds(shown())).toEqual(["a"]);
     expect(save).not.toHaveBeenCalled();
     await vi.runAllTimersAsync();
     expect(save).toHaveBeenCalledTimes(1);
     expect(server()).toMatchObject({
       revision: 1,
-      layout: { top: ["clock"] },
-      links: { items: [{ id: "a", slot: 0 }] },
+      layout: { top: [{ type: "clock" }] },
     });
+    expect(linkIds(server())).toEqual(["a"]);
     expect(shown()).toEqual(server());
   });
 
@@ -76,21 +79,21 @@ describe("XenStart's edit queue", () => {
 
   it("applies a change on top of what another tab saved", async () => {
     const { queue, errors, server, otherTab } = setup();
-    otherTab((config) => addLink(config, link("theirs"), 0));
-    queue.push((config) => addLink(config, link("mine"), 1));
+    otherTab((config) => addLink(config, "links", link("theirs")));
+    queue.push((config) => addLink(config, "links", link("mine")));
     await queue.flush();
     expect(errors).toEqual([]);
-    expect(server().links.items.map(({ id }) => id)).toEqual(["theirs", "mine"]);
+    expect(linkIds(server())).toEqual(["theirs", "mine"]);
   });
 
   it("drops only the change that no longer fits, and says why", async () => {
     const { queue, errors, server, shown, otherTab } = setup();
-    otherTab((config) => addLink(config, link("theirs"), 0));
-    queue.push((config) => addLink(config, link("mine"), 0));
+    otherTab((config) => removeWidget(config, "links"));
+    queue.push((config) => addLink(config, "links", link("mine")));
     queue.push(dim(5));
     await queue.flush();
-    expect(errors).toEqual(["That quick-link spot is no longer available."]);
-    expect(server()).toMatchObject({ background: { dim: 5 }, links: { items: [{ id: "theirs" }] } });
+    expect(errors).toEqual(["That widget was removed in another tab."]);
+    expect(server().background.dim).toBe(5);
     expect(shown()).toEqual(server());
   });
 
@@ -124,10 +127,10 @@ describe("XenStart's edit queue", () => {
 
   it("doesn't apply a move twice once the saved page is the one shown", async () => {
     const { queue, shown } = setup();
-    queue.push((config) => addLink(config, link("a"), 0));
-    queue.push((config) => addLink(config, link("b"), 1));
-    queue.push((config) => moveLink(config, "a", 1));
+    queue.push((config) => addLink(config, "links", link("a")));
+    queue.push((config) => addLink(config, "links", link("b")));
+    queue.push((config) => moveLink(config, "a", "links", 1));
     await queue.flush();
-    expect(shown().links.items.map(({ id }) => id)).toEqual(["b", "a"]);
+    expect(linkIds(shown())).toEqual(["b", "a"]);
   });
 });

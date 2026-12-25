@@ -1,20 +1,39 @@
-import { lazy, Suspense, useEffect, useMemo, useRef, useState } from "react";
-import { Alert, Box, Button, IconButton, ThemeProvider, useMediaQuery, useTheme } from "@mui/material";
+import { lazy, Suspense, useCallback, useEffect, useMemo, useRef, useState } from "react";
+import {
+  Alert,
+  Box,
+  Button,
+  IconButton,
+  Stack,
+  ThemeProvider,
+  Typography,
+  useMediaQuery,
+  useTheme,
+} from "@mui/material";
+import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import HomeOutlinedIcon from "@mui/icons-material/HomeOutlined";
-import TuneIcon from "@mui/icons-material/Tune";
 import { useSnackbar } from "notistack";
 import { Link, useLocation } from "react-router-dom";
-import { defaultXenStartConfig, type QuickLink, type WidgetRegion, type WidgetType } from "@shared/xenstart";
+import {
+  defaultXenStartConfig,
+  newWidget,
+  type QuickLink,
+  type Widget,
+  type WidgetRegion,
+  type WidgetType,
+} from "@shared/xenstart";
+import { findEngine } from "@shared/xenstartSearch";
 import {
   addLink,
-  editLink,
+  addWidget,
+  editWidget,
+  endOf,
+  findWidget,
   moveLink,
+  moveWidget,
   placedWidgets,
-  placeWidget,
   removeLink,
   removeWidget,
-  restoreLink,
-  widgetRegion,
 } from "@shared/xenstartEdit";
 import ListSkeleton from "../../../components/ui/ListSkeleton";
 import { useTitle } from "../../../hooks/useTitle";
@@ -22,20 +41,21 @@ import { useXenStartEditor } from "../../../hooks/xenstart/useXenStartEditor";
 import { rememberRecentApp } from "../../../utils/recentApps";
 import BackgroundImage from "./BackgroundImage";
 import { WIDGETS } from "./labels";
-import LinkDialog from "./links/LinkDialog";
-import QuickLinks, { quickLinkColumns } from "./links/QuickLinks";
+import QuickLinks from "./links/QuickLinks";
 import { pageSx, pageTheme } from "./pageStyle";
-import { PANEL_HEIGHT, PANEL_WIDTH } from "./regionLayout";
-import type { PanelTab } from "./settings/CustomizePanel";
+import type { Selection } from "./selection";
+import type { SidebarTab } from "./settings/EditSidebar";
+import { SHEET_HEIGHT, SIDEBAR_WIDTH } from "./sidebarSize";
 import Clock from "./widgets/Clock";
 import HubWidgetProvider from "./widgets/HubWidgetProvider";
 import SearchWidget from "./widgets/SearchWidget";
+import { useWidgetDrag, type Place } from "./widgets/useWidgetDrag";
 import WidgetBoard from "./widgets/WidgetBoard";
 
 const HubWidget = lazy(() => import("./widgets/HubWidget"));
 const TodayWidget = lazy(() => import("./widgets/TodayWidget"));
-// Most visits are to search or open a link, so what customizing needs is loaded when it is opened.
-const CustomizePanel = lazy(() => import("./settings/CustomizePanel"));
+// Most visits are to search or open a link, so what editing needs is loaded when it starts.
+const EditSidebar = lazy(() => import("./settings/EditSidebar"));
 
 const iconSx = {
   bgcolor: "background.paper",
@@ -54,17 +74,69 @@ export default function XenStart() {
   const { enqueueSnackbar, closeSnackbar } = useSnackbar();
   const baseTheme = useTheme();
   const phone = useMediaQuery(baseTheme.breakpoints.down("md"));
-  const [customizing, setCustomizing] = useState(false);
-  const [tab, setTab] = useState<PanelTab>("widgets");
-  const [selected, setSelected] = useState<WidgetType>();
-  const [linkDialog, setLinkDialog] = useState<{ link: QuickLink | null; slot: number } | null>(null);
-  const customizeButton = useRef<HTMLButtonElement>(null);
+  const [editing, setEditing] = useState(false);
+  const [tab, setTab] = useState<SidebarTab>("widgets");
+  const [selection, setSelection] = useState<Selection>();
+  const [takeFocus, setTakeFocus] = useState(false);
+  const [added, setAdded] = useState<string>();
+  const [receiving, setReceiving] = useState<string>();
+  // Done and the pencil take each other's place, and the keyboard goes along.
+  const editButton = useRef<HTMLButtonElement>(null);
+  const wasEditing = useRef(false);
+  useEffect(() => {
+    if (wasEditing.current && !editing) editButton.current?.focus();
+    wasEditing.current = editing;
+  }, [editing]);
+  // "Saved" is only news after something was changed.
+  const [changed, setChanged] = useState(false);
+  if (saving && !changed) setChanged(true);
 
-  const { layout, regionStyles, background, style, clock, links } = config ?? defaults;
+  const { layout, engines, spacing, background, style } = config ?? defaults;
   const placed = placedWidgets(layout);
+  const firstSearch = placed.find(({ type }) => type === "search")?.id;
   const hasImage = !!(image || background.url || background.imageId);
   // Edits make new objects all the way down only where something changed, so this follows the style alone.
   const theme = useMemo(() => pageTheme(baseTheme, style), [baseTheme, style]);
+
+  const select = (next?: Selection, byKeyboard = false) => {
+    setSelection(next);
+    setTakeFocus(byKeyboard);
+  };
+  /** Back to the tabs. The keyboard goes on from the widget whose settings were open. */
+  const deselect = useCallback(() => {
+    const widget = selection && document.querySelector<HTMLElement>(`[data-edit="${selection.id}"]`);
+    if (document.activeElement?.closest("aside")) widget?.focus({ preventScroll: true });
+    setSelection(undefined);
+  }, [selection]);
+  useEffect(() => {
+    if (!selection) return;
+    // Menus and dialogs keep their Escape to themselves.
+    const close = (event: KeyboardEvent) => event.key === "Escape" && !event.defaultPrevented && deselect();
+    document.addEventListener("keydown", close);
+    return () => document.removeEventListener("keydown", close);
+  }, [selection, deselect]);
+
+  const startEditing = (next?: Selection) => {
+    setEditing(true);
+    setAdded(undefined);
+    setChanged(false);
+    select(next);
+  };
+
+  const add = (type: WidgetType, place?: Place) => {
+    const widget = newWidget(type, crypto.randomUUID());
+    const { home } = WIDGETS[type];
+    edit((latest) =>
+      place
+        ? addWidget(latest, widget, place.region, place.index)
+        : addWidget(latest, widget, home, endOf(latest.layout, home)),
+    );
+    setAdded(widget.id);
+  };
+  const drag = useWidgetDrag({
+    onAdd: add,
+    onMove: (id, { region, index }) => edit((latest) => moveWidget(latest, id, region, index)),
+  });
 
   const offerUndo = (message: string, undo: () => void) =>
     enqueueSnackbar(message, {
@@ -81,43 +153,77 @@ export default function XenStart() {
         </Button>
       ),
     });
-
-  const takeOff = (widget: WidgetType) => {
-    const region = widgetRegion(layout, widget);
-    if (!region) return;
-    const index = layout[region].indexOf(widget);
-    edit((latest) => removeWidget(latest, widget));
-    setSelected((current) => (current === widget ? undefined : current));
-    offerUndo(`${WIDGETS[widget].name} removed`, () => edit((latest) => placeWidget(latest, widget, region, index)));
+  const takeOff = (id: string) => {
+    const found = findWidget(layout, id);
+    if (!found) return;
+    const { widget, region, index } = found;
+    edit((latest) => removeWidget(latest, id));
+    select();
+    offerUndo(`${WIDGETS[widget.type].name} removed`, () => edit((latest) => addWidget(latest, widget, region, index)));
+  };
+  const takeOffLink = (groupId: string, link: QuickLink) => {
+    const group = findWidget(layout, groupId)?.widget;
+    const index = group?.type === "links" ? group.items.findIndex(({ id }) => id === link.id) : undefined;
+    edit((latest) => removeLink(latest, link.id));
+    select({ id: groupId });
+    offerUndo(`${link.label} removed`, () => edit((latest) => addLink(latest, groupId, link, index)));
   };
 
-  const renderWidget = (widget: WidgetType, region: WidgetRegion) => {
+  const renderWidget = (widget: Widget, region: WidgetRegion) => {
     const compact = region === "left" || region === "right";
-    if (widget === "clock") return <Clock clock={clock} style={style} />;
-    if (widget === "search") return <SearchWidget settings={config?.search} inactive={customizing} />;
-    if (widget === "links")
-      return (
-        <Box component="section" aria-label="Quick links">
-          {config ? (
-            <QuickLinks
-              links={links}
-              tiles={style.tiles}
-              compact={compact}
-              editing={customizing}
-              onMove={(id, slot) => edit((latest) => moveLink(latest, id, slot))}
-              onEdit={(link, slot) => setLinkDialog({ link, slot })}
-            />
-          ) : (
-            <ListSkeleton rows={links.rows} columns={quickLinkColumns(links.columns)} height={78} gap={1} />
-          )}
-        </Box>
-      );
-    return (
-      <Suspense fallback={widget === "today" ? <ListSkeleton rows={2} height={48} /> : null}>
-        {widget === "today" ? <TodayWidget /> : <HubWidget widget={widget} compact={compact} />}
-      </Suspense>
-    );
+    switch (widget.type) {
+      case "spacer":
+        return null;
+      case "clock":
+        return <Clock clock={widget} text={style.text} />;
+      case "search":
+        return (
+          <SearchWidget
+            engine={config && findEngine(engines, widget.engine)}
+            newTab={widget.newTab}
+            first={widget.id === firstSearch}
+            inactive={editing}
+          />
+        );
+      case "links":
+        return (
+          <Box component="section" aria-label={widget.title || "Quick links"}>
+            {config ? (
+              <QuickLinks
+                group={widget}
+                // An empty group shows where its links go as soon as the page is edited.
+                editing={editing && (selection?.id === widget.id || !widget.items.length)}
+                selected={selection?.link}
+                onAdd={() => (editing ? select : startEditing)({ id: widget.id, addingLink: true })}
+                onEdit={(link, byKeyboard) => select({ id: widget.id, link: link.id }, byKeyboard)}
+                onMove={(id, groupId, index) => {
+                  edit((latest) => moveLink(latest, id, groupId, index));
+                  // Its settings would be looked for in the group it left.
+                  if (groupId !== widget.id && selection?.link === id) select({ id: widget.id });
+                }}
+                onReceiver={setReceiving}
+              />
+            ) : (
+              <ListSkeleton rows={6} columns={{ xs: 3, md: 6 }} height={88} gap={1} />
+            )}
+          </Box>
+        );
+      case "today":
+        return (
+          <Suspense fallback={<ListSkeleton rows={2} height={48} />}>
+            <TodayWidget title={widget.title} />
+          </Suspense>
+        );
+      default:
+        return (
+          <Suspense fallback={null}>
+            <HubWidget widget={widget} compact={compact} />
+          </Suspense>
+        );
+    }
   };
+
+  const selected = selection && findWidget(layout, selection.id)?.widget;
 
   return (
     <Box
@@ -129,44 +235,81 @@ export default function XenStart() {
         display: "flex",
         flexDirection: "column",
         minHeight: "100dvh",
-        px: { xs: 1.5, sm: 3 },
-        pb: 6,
       }}
     >
       {hasImage && <BackgroundImage url={background.url} blob={image} fit={background.fit} dim={background.dim} />}
       <Box
+        onClick={(event) => {
+          if (selection && !(event.target as HTMLElement).closest("[data-widget], button, a")) deselect();
+        }}
         sx={{
           display: "flex",
           flexDirection: "column",
           flexGrow: 1,
-          // Nothing on the page should be behind the panel.
-          ...(customizing && { mr: { md: `${PANEL_WIDTH}px` }, mb: { xs: PANEL_HEIGHT, md: 0 } }),
+          pb: 6,
+          // Nothing on the page should be behind the sidebar.
+          ...(editing && { mr: { md: `${SIDEBAR_WIDTH}px` }, mb: { xs: SHEET_HEIGHT, md: 0 } }),
         }}
       >
-        <Box sx={{ display: "flex", justifyContent: "space-between", pt: { xs: 1.25, sm: 1.75 } }}>
+        <Stack
+          direction="row"
+          alignItems="center"
+          justifyContent="space-between"
+          spacing={1.5}
+          sx={{
+            px: { xs: 1.5, sm: 3 },
+            pt: { xs: 1.25, sm: 1.75 },
+            // Done stays in reach on a page that scrolls.
+            ...(editing && { position: "sticky", top: 0, zIndex: 2, pb: 1, bgcolor: "background.default" }),
+          }}
+        >
           <IconButton component={Link} to="/internal" aria-label="Open Hub Home" color="primary" sx={iconSx}>
             <HomeOutlinedIcon fontSize="small" />
           </IconButton>
-          <IconButton
-            ref={customizeButton}
-            onClick={() => setCustomizing(!customizing)}
-            disabled={!config}
-            aria-label="Customize XenStart"
-            aria-expanded={customizing}
-            aria-controls={customizing ? "xenstart-customize" : undefined}
-            color="primary"
-            sx={iconSx}
-          >
-            <TuneIcon fontSize="small" />
-          </IconButton>
-        </Box>
+          {editing ? (
+            <>
+              <Box sx={{ textAlign: "center" }}>
+                <Typography variant="body2">
+                  {selected?.type === "links"
+                    ? "Click a link to change it, or drag it to move it."
+                    : "Click a widget to change it, or drag it to move it."}
+                </Typography>
+                <Typography role="status" variant="caption" color="text.secondary" component="p">
+                  {saving ? "Saving…" : changed ? "Saved" : "Changes save by themselves."}
+                </Typography>
+              </Box>
+              <Button
+                variant="contained"
+                onClick={() => {
+                  setEditing(false);
+                  setSelection(undefined);
+                }}
+                sx={{ height: 44 }}
+              >
+                Done
+              </Button>
+            </>
+          ) : (
+            <IconButton
+              ref={editButton}
+              onClick={() => startEditing()}
+              disabled={!config}
+              aria-label="Edit XenStart"
+              color="primary"
+              sx={iconSx}
+            >
+              <EditOutlinedIcon fontSize="small" />
+            </IconButton>
+          )}
+        </Stack>
         <ThemeProvider theme={theme}>
           <Box
             sx={{
               display: "flex",
               flexDirection: "column",
               flexGrow: 1,
-              pt: { xs: 3.25, sm: 6 },
+              pt: editing ? 1 : { xs: 3.25, sm: 4 },
+              px: { xs: 1.5, sm: 3, md: `${spacing.sides}px` },
               ...pageSx(baseTheme, style, { image: hasImage, dim: background.dim }),
             }}
           >
@@ -179,18 +322,19 @@ export default function XenStart() {
                 Couldn't load XenStart.
               </Alert>
             ) : (
-              <HubWidgetProvider enabled={placed.includes("pinned") || placed.includes("attention")}>
+              <HubWidgetProvider enabled={placed.some(({ type }) => type === "pinned" || type === "attention")}>
                 <WidgetBoard
                   layout={layout}
-                  styles={regionStyles}
-                  editing={customizing}
-                  selected={selected}
-                  onSelect={(widget) => {
-                    setSelected(widget);
-                    setTab("widgets");
-                  }}
-                  onMove={(widget, region, index) => edit((latest) => placeWidget(latest, widget, region, index))}
-                  onRemove={takeOff}
+                  spacing={spacing}
+                  editing={editing}
+                  selected={selected?.id}
+                  added={added}
+                  receiving={receiving}
+                  drag={drag}
+                  onSelect={(id, byKeyboard) => select({ id }, byKeyboard)}
+                  onResize={(spacer, height) =>
+                    edit((latest) => editWidget(latest, spacer, { height }), { key: `${spacer.id}-height` })
+                  }
                   renderWidget={renderWidget}
                 />
               </HubWidgetProvider>
@@ -198,46 +342,29 @@ export default function XenStart() {
           </Box>
         </ThemeProvider>
       </Box>
-      {customizing && config && (
+      {editing && config && (
         <Suspense fallback={null}>
-          <CustomizePanel
+          <EditSidebar
             config={config}
             edit={edit}
-            saving={saving}
             hasImage={hasImage}
             phone={phone}
             tab={tab}
             onTab={setTab}
-            selected={selected}
-            onSelect={setSelected}
-            onRemove={takeOff}
-            onClose={() => {
-              setCustomizing(false);
-              customizeButton.current?.focus();
+            selection={selection}
+            onSelect={(next) => (next ? select(next) : deselect())}
+            takeFocus={takeFocus}
+            handleProps={drag.handleProps}
+            onAdd={add}
+            onAddLink={(groupId, link) => {
+              const id = crypto.randomUUID();
+              edit((latest) => addLink(latest, groupId, { id, ...link }));
+              select({ id: groupId });
             }}
+            onRemove={takeOff}
+            onRemoveLink={takeOffLink}
           />
         </Suspense>
-      )}
-      {linkDialog && (
-        <LinkDialog
-          link={linkDialog.link}
-          onClose={() => setLinkDialog(null)}
-          onSave={(bookmark) => {
-            const { link: original, slot } = linkDialog;
-            const id = original?.id ?? crypto.randomUUID();
-            edit((latest) =>
-              original ? editLink(latest, original, bookmark) : addLink(latest, { id, ...bookmark }, slot),
-            );
-            setLinkDialog(null);
-          }}
-          onRemove={() => {
-            const { link, slot } = linkDialog;
-            if (!link) return;
-            edit((latest) => removeLink(latest, link.id));
-            setLinkDialog(null);
-            offerUndo(`${link.label} removed`, () => edit((latest) => restoreLink(latest, { ...link, slot })));
-          }}
-        />
       )}
     </Box>
   );

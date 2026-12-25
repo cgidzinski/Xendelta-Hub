@@ -6,46 +6,24 @@ export interface SearchEngine {
   name: string;
   /** Holds exactly one %s. */
   url: string;
-  /** Typed before a search ("w cats") to use this engine once. */
-  keyword?: string;
 }
 
-/** Built-in keywords avoid words people start a search with ("g force", "kg to lb"). */
 export const SEARCH_ENGINES: readonly SearchEngine[] = [
-  { id: "google", name: "Google", url: "https://www.google.com/search?q=%s", keyword: "gg" },
-  { id: "duckduckgo", name: "DuckDuckGo", url: "https://duckduckgo.com/?q=%s", keyword: "ddg" },
-  { id: "bing", name: "Bing", url: "https://www.bing.com/search?q=%s", keyword: "bng" },
-  { id: "brave", name: "Brave Search", url: "https://search.brave.com/search?q=%s", keyword: "brv" },
-  { id: "startpage", name: "Startpage", url: "https://www.startpage.com/do/search?q=%s", keyword: "stp" },
-  { id: "ecosia", name: "Ecosia", url: "https://www.ecosia.org/search?q=%s", keyword: "ecos" },
-  { id: "kagi", name: "Kagi", url: "https://kagi.com/search?q=%s", keyword: "kag" },
-  { id: "perplexity", name: "Perplexity", url: "https://www.perplexity.ai/search?q=%s", keyword: "pplx" },
-  { id: "wikipedia", name: "Wikipedia", url: "https://en.wikipedia.org/w/index.php?search=%s", keyword: "w" },
-  { id: "youtube", name: "YouTube", url: "https://www.youtube.com/results?search_query=%s", keyword: "yt" },
-  { id: "github", name: "GitHub", url: "https://github.com/search?q=%s", keyword: "gh" },
+  { id: "google", name: "Google", url: "https://www.google.com/search?q=%s" },
+  { id: "duckduckgo", name: "DuckDuckGo", url: "https://duckduckgo.com/?q=%s" },
+  { id: "bing", name: "Bing", url: "https://www.bing.com/search?q=%s" },
+  { id: "brave", name: "Brave Search", url: "https://search.brave.com/search?q=%s" },
+  { id: "startpage", name: "Startpage", url: "https://www.startpage.com/do/search?q=%s" },
+  { id: "ecosia", name: "Ecosia", url: "https://www.ecosia.org/search?q=%s" },
+  { id: "kagi", name: "Kagi", url: "https://kagi.com/search?q=%s" },
+  { id: "perplexity", name: "Perplexity", url: "https://www.perplexity.ai/search?q=%s" },
+  { id: "wikipedia", name: "Wikipedia", url: "https://en.wikipedia.org/w/index.php?search=%s" },
+  { id: "youtube", name: "YouTube", url: "https://www.youtube.com/results?search_query=%s" },
+  { id: "github", name: "GitHub", url: "https://github.com/search?q=%s" },
 ];
-
-export interface SearchSettings {
-  /** The id of the engine the search box starts on. */
-  engine: string;
-  custom: SearchEngine[];
-  /** Show the engine list inside the search box. */
-  switcher: boolean;
-  keywords: boolean;
-  newTab: boolean;
-}
-
-export const DEFAULT_SEARCH: SearchSettings = {
-  engine: "google",
-  custom: [],
-  switcher: true,
-  keywords: true,
-  newTab: false,
-};
 
 export const MAX_ENGINE_URL = 2048;
 export const MAX_ENGINE_NAME = 40;
-export const MAX_KEYWORD = 20;
 
 export function parseWebUrl(value: string): URL | null {
   if (!/^https?:\/\//i.test(value.trim())) return null;
@@ -57,11 +35,8 @@ export function parseWebUrl(value: string): URL | null {
   }
 }
 
-/** The person's own engines come first, so their keyword wins over a built-in one. */
-export const allEngines = (settings: Pick<SearchSettings, "custom">) => [...settings.custom, ...SEARCH_ENGINES];
-
-export const findEngine = (settings: Pick<SearchSettings, "custom">, id: string): SearchEngine =>
-  allEngines(settings).find((engine) => engine.id === id) ?? SEARCH_ENGINES[0];
+export const findEngine = (custom: readonly SearchEngine[], id: string): SearchEngine =>
+  [...SEARCH_ENGINES, ...custom].find((engine) => engine.id === id) ?? SEARCH_ENGINES[0];
 
 /** The address an engine opens for these words. A function replacement, so "$&" in a search stays as typed. */
 export const engineUrl = (engine: Pick<SearchEngine, "url">, words: string) =>
@@ -79,9 +54,6 @@ export function engineProblem(engine: SearchEngine, others: SearchEngine[]): str
   if (!engine.name.trim()) return "Give the search engine a name.";
   if (others.some((other) => same(other.name, engine.name))) return "You already have a search engine with this name.";
   if (!isEngineUrl(engine.url)) return "Enter an HTTP or HTTPS address with %s once, after the website's name.";
-  if (engine.keyword && /\s/.test(engine.keyword.trim())) return "A keyword can't contain spaces.";
-  if (engine.keyword && others.some((other) => same(other.keyword, engine.keyword)))
-    return "Another of your search engines uses this keyword.";
   return null;
 }
 
@@ -103,16 +75,8 @@ export function typedAddress(value: string): string | null {
   return parseWebUrl(`https://${text}`)?.href ?? null;
 }
 
-/** Where the search box goes: a typed address, the engine a keyword names, or else the chosen engine. */
-export function searchUrl(settings: SearchSettings, engineId: string, query: string): string | null {
+/** Where a search box goes: a typed address, or else its engine. */
+export function searchUrl(engine: SearchEngine, query: string): string | null {
   const words = query.trim();
-  if (!words) return null;
-  const address = typedAddress(words);
-  if (address) return address;
-  if (settings.keywords) {
-    const [, keyword, rest] = /^(\S+)\s+(.+)$/s.exec(words) ?? [];
-    const named = keyword && allEngines(settings).find((e) => e.keyword?.toLowerCase() === keyword.toLowerCase());
-    if (named) return engineUrl(named, rest);
-  }
-  return engineUrl(findEngine(settings, engineId), words);
+  return words ? (typedAddress(words) ?? engineUrl(engine, words)) : null;
 }

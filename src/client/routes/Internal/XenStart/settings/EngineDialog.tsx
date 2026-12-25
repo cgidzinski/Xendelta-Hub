@@ -6,25 +6,20 @@ import {
   isEngineUrl,
   MAX_ENGINE_NAME,
   MAX_ENGINE_URL,
-  MAX_KEYWORD,
   type SearchEngine,
 } from "@shared/xenstartSearch";
 import ResponsiveDialog from "../../../../components/ui/ResponsiveDialog";
 
 interface Props {
   engine: SearchEngine | null;
-  /** The person's other engines, which need different names and keywords. */
+  /** The person's other engines, which need different names. */
   others: SearchEngine[];
   onClose: () => void;
   onSave: (engine: SearchEngine) => void;
 }
 
 export default function EngineDialog({ engine, others, onClose, onSave }: Props) {
-  const [draft, setDraft] = useState({
-    name: engine?.name ?? "",
-    url: engine?.url ?? "",
-    keyword: engine?.keyword ?? "",
-  });
+  const [draft, setDraft] = useState({ name: engine?.name ?? "", url: engine?.url ?? "" });
   const [problem, setProblem] = useState<string | null>(null);
   const change = (patch: Partial<typeof draft>) => {
     setDraft({ ...draft, ...patch });
@@ -35,8 +30,6 @@ export default function EngineDialog({ engine, others, onClose, onSave }: Props)
   const submit = (event: FormEvent) => {
     event.preventDefault();
     const next: SearchEngine = { id: engine?.id ?? crypto.randomUUID(), name: draft.name.trim(), url };
-    const keyword = draft.keyword.trim();
-    if (keyword) next.keyword = keyword;
     const found = engineProblem(next, others);
     if (found) setProblem(found);
     else onSave(next);
@@ -75,13 +68,6 @@ export default function EngineDialog({ engine, others, onClose, onSave }: Props)
           onChange={(event) => change({ url: event.target.value })}
           helperText="Search for something on the site, copy the address, and put %s where your words are."
           slotProps={{ htmlInput: { inputMode: "url", maxLength: MAX_ENGINE_URL } }}
-        />
-        <TextField
-          label="Keyword (optional)"
-          value={draft.keyword}
-          onChange={(event) => change({ keyword: event.target.value })}
-          helperText={`Type ${draft.keyword.trim() || "it"} before a search to use this engine for it.`}
-          slotProps={{ htmlInput: { maxLength: MAX_KEYWORD, autoCapitalize: "none" } }}
         />
         {isEngineUrl(url) && (
           <Typography variant="body2" color="text.secondary" sx={{ overflowWrap: "anywhere" }}>

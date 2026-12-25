@@ -114,7 +114,7 @@ function EntryRow({ entry }: { entry: FeedEntry }) {
 }
 
 /** What happened in the person's shared spaces, grouped by day, with a filter per app and a "N new" pill. */
-export default function ActivityFeed({ showTips = true }: { showTips?: boolean }) {
+export default function ActivityFeed({ title = "Activity", showTips = true }: { title?: string; showTips?: boolean }) {
   const [app, setApp] = useState<string | undefined>();
   const feed = useFeed(app);
   const { count, reset } = useNewFeedCount();
@@ -140,9 +140,9 @@ export default function ActivityFeed({ showTips = true }: { showTips?: boolean }
   }
 
   return (
-    <Box component="section" aria-label="Activity">
+    <Box component="section" aria-label={title}>
       <Box sx={{ display: "flex", justifyContent: "space-between", alignItems: "baseline", mb: 1 }}>
-        <SectionLabel sx={{ mb: 0 }}>Activity</SectionLabel>
+        <SectionLabel sx={{ mb: 0 }}>{title}</SectionLabel>
         {muted > 0 && prefs && (
           <Button size="small" onClick={() => void savePrefs({ mutedApps: [], mutedSpaces: [] })}>
             Unmute all ({muted})

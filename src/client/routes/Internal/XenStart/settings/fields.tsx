@@ -1,9 +1,9 @@
-import { useId, type ReactNode } from "react";
+import { useId, useState, type ReactNode } from "react";
 import { Box, Button, FormControlLabel, MenuItem, Slider, Stack, Switch, TextField, Typography } from "@mui/material";
 import { sectionLabelSx } from "../../../../components/ui/surfaceStyles";
 import { RADIUS } from "../../../../theme";
 
-// The controls the Customize panel is built from. All of them apply as they change.
+// The controls the sidebar is built from. All of them apply as they change.
 
 export function Group({ title, children }: { title: string; children: ReactNode }) {
   return (
@@ -47,6 +47,45 @@ export function SelectField<T extends string | number>({
         </MenuItem>
       ))}
     </TextField>
+  );
+}
+
+/**
+ * A line of text that applies as it is typed. Saving trims it, so what is being typed is kept here until the field is left:
+ * otherwise the space before the next word would vanish.
+ */
+export function LiveTextField({
+  label,
+  value,
+  maxLength,
+  required = false,
+  placeholder,
+  onChange,
+}: {
+  label: string;
+  value: string;
+  maxLength: number;
+  /** Emptying it changes nothing: the last text comes back when the field is left. */
+  required?: boolean;
+  placeholder?: string;
+  onChange: (value: string) => void;
+}) {
+  const [draft, setDraft] = useState<string>();
+  return (
+    <TextField
+      fullWidth
+      size="small"
+      label={label}
+      placeholder={placeholder}
+      value={draft ?? value}
+      onChange={(event) => {
+        setDraft(event.target.value);
+        const next = event.target.value.trim();
+        if (next !== value && (next || !required)) onChange(next);
+      }}
+      onBlur={() => setDraft(undefined)}
+      slotProps={{ htmlInput: { maxLength } }}
+    />
   );
 }
 

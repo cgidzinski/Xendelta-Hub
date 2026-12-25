@@ -2,7 +2,16 @@ import { randomUUID } from "node:crypto";
 import type { Application } from "express";
 import type { z } from "zod";
 import { MongoServerError } from "mongodb";
-import { defaultXenStartConfig, XENSTART_CONFLICT, type XenStartConfig } from "@shared/xenstart";
+import {
+  defaultXenStartConfig,
+  newWidget,
+  WIDGET_REGIONS,
+  XENSTART_CONFLICT,
+  type Widget,
+  type WidgetLayout,
+  type WidgetRegion,
+  type XenStartConfig,
+} from "@shared/xenstart";
 import { authenticateToken } from "../../middleware/auth";
 import { XenStart } from "../../models/xenstart";
 import { realtime } from "../../realtime";
@@ -13,8 +22,10 @@ import { XENSTART_API } from "./shared";
 
 const conflict = () => new AppError(409, XENSTART_CONFLICT);
 
+type Saved<T extends Widget = Widget> = T extends Widget ? Pick<T, "id" | "type"> & Partial<T> : never;
 /** What a document holds: the config, with the uploaded image kept apart from the background's settings. */
-type Stored = Partial<Omit<XenStartConfig, "background">> & {
+type Stored = Partial<Omit<XenStartConfig, "layout" | "background">> & {
+  layout?: Partial<Record<WidgetRegion, Saved[]>>;
   background?: Partial<Omit<XenStartConfig["background"], "imageId">>;
   backgroundImage?: { id: string };
 };
@@ -23,21 +34,25 @@ const projection = { _id: 0, __v: 0, owner_id: 0, "backgroundImage.data": 0 };
 /** The saved settings, with the default for anything saved before it existed. */
 function configResponse({ backgroundImage, ...saved }: Stored): XenStartConfig {
   const defaults = defaultXenStartConfig();
+  const { layout } = saved;
   const style = { ...defaults.style, ...saved.style };
   return {
     revision: saved.revision ?? defaults.revision,
-    layout: { ...defaults.layout, ...saved.layout },
-    regionStyles: saved.regionStyles ?? {},
-    search: { ...defaults.search, ...saved.search },
-    links: { ...defaults.links, ...saved.links },
-    clock: { ...defaults.clock, ...saved.clock },
+    layout: layout
+      ? (Object.fromEntries(
+          WIDGET_REGIONS.map((region) => [
+            region,
+            (layout[region] ?? []).map((widget) => ({ ...newWidget(widget.type, widget.id), ...widget })),
+          ]),
+        ) as WidgetLayout)
+      : defaults.layout,
+    engines: saved.engines ?? defaults.engines,
+    spacing: { ...defaults.spacing, ...saved.spacing },
     background: { ...defaults.background, ...saved.background, imageId: backgroundImage?.id ?? null },
     style: {
       ...style,
       card: { ...defaults.style.card, ...style.card },
       text: { ...defaults.style.text, ...style.text },
-      clock: { ...defaults.style.clock, ...style.clock },
-      tiles: { ...defaults.style.tiles, ...style.tiles },
     },
   };
 }

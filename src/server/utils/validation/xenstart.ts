@@ -2,19 +2,22 @@ import { z } from "zod";
 import {
   BACKGROUND_FITS,
   CLOCK_FORMATS,
-  GRID_DIMENSION_LIMIT,
+  CLOCK_SIZE,
+  isTimeZone,
+  LINK_LIMIT,
   MAX_BACKGROUND_DIM,
-  MAX_REGION_PADDING,
+  MAX_LINK_COLUMNS,
+  MAX_TITLE,
+  PAGE_SIDES,
   parseQuickLinkUrl,
-  QUICK_LINK_LIMIT,
-  REGION_ALIGNMENTS,
-  REGION_HEIGHT_SHARES,
-  REGION_PADDING_STEP,
-  WIDGET_REGIONS,
-  WIDGET_SIZES,
-  WIDGET_TYPES,
+  SPACER_HEIGHT,
+  TILE_SIZES,
+  WIDGET_GAP,
+  WIDGET_LIMIT,
+  type WidgetType,
 } from "@shared/xenstart";
-import { allEngines, isEngineUrl, MAX_ENGINE_NAME, MAX_ENGINE_URL, MAX_KEYWORD } from "@shared/xenstartSearch";
+import { placedWidgets } from "@shared/xenstartEdit";
+import { isEngineUrl, MAX_ENGINE_NAME, MAX_ENGINE_URL, SEARCH_ENGINES } from "@shared/xenstartSearch";
 import {
   CARD_RADII,
   CLOCK_FONTS,
@@ -31,53 +34,57 @@ const quickLink = z.object({
   label: z.string().trim().min(1).max(80),
   url: z.string().trim().max(2048).refine(parseQuickLinkUrl, "Enter an HTTP or HTTPS website URL."),
   iconUrl: z.string().max(2048).refine(parseQuickLinkUrl).optional(),
-  slot: z
-    .number()
-    .int()
-    .min(0)
-    .max(QUICK_LINK_LIMIT - 1)
-    .optional(),
 });
 
 export const xenStartBookmarkSchema = z.object({ url: quickLink.shape.url });
 export const xenStartBackgroundParams = z.object({ imageId: z.uuid() });
 
-const region = z.array(z.enum(WIDGET_TYPES)).max(WIDGET_TYPES.length);
+const isUnique = (values: string[]) => new Set(values.map((value) => value.toLowerCase())).size === values.length;
+const stepped = ({ min, max, step }: { min: number; max: number; step: number }) =>
+  z.number().int().min(min).max(max).multipleOf(step);
+
+/** Its id is a UUID, or a word for the ones a page starts with ("search"). */
+const widgetOf = <T extends WidgetType, S extends z.ZodRawShape>(type: T, settings: S) =>
+  z.strictObject({ id: z.string().regex(/^[a-z0-9-]{1,40}$/), type: z.literal(type), ...settings });
+const title = z.string().trim().max(MAX_TITLE);
+
+const widget = z.discriminatedUnion("type", [
+  widgetOf("spacer", { height: stepped(SPACER_HEIGHT), fill: z.boolean() }),
+  widgetOf("clock", {
+    title,
+    timeZone: z.string().max(64).refine(isTimeZone, "Choose a time zone from the list.").nullable(),
+    format: z.enum(CLOCK_FORMATS),
+    seconds: z.boolean(),
+    date: z.boolean(),
+    size: stepped(CLOCK_SIZE),
+    font: z.enum(CLOCK_FONTS),
+    weight: z.literal(CLOCK_WEIGHTS),
+  }),
+  widgetOf("search", { engine: z.string(), newTab: z.boolean() }),
+  widgetOf("links", {
+    title,
+    items: z.array(quickLink).max(LINK_LIMIT),
+    columns: z.number().int().min(1).max(MAX_LINK_COLUMNS),
+    tileSize: z.enum(TILE_SIZES),
+    labels: z.boolean(),
+    shape: z.enum(TILE_SHAPES),
+  }),
+  widgetOf("today", { title }),
+  widgetOf("pinned", { title }),
+  widgetOf("attention", { title }),
+  widgetOf("activity", { title }),
+]);
+const region = z.array(widget).max(WIDGET_LIMIT);
 const layout = z
   .strictObject({ top: region, center: region, left: region, right: region, bottom: region })
-  .refine((regions) => {
-    const widgets = WIDGET_REGIONS.flatMap((key) => regions[key]);
-    return new Set(widgets).size === widgets.length;
-  }, "Each widget can only be placed once.");
-
-const regionPresentation = {
-  alignment: z.enum(REGION_ALIGNMENTS).optional(),
-  paddingTop: z.number().int().min(0).max(MAX_REGION_PADDING).multipleOf(REGION_PADDING_STEP).optional(),
-};
-const middleRegion = z
-  .strictObject({
-    ...regionPresentation,
-    height: z.literal(REGION_HEIGHT_SHARES).nullable().optional(),
-  })
-  .optional();
-const sideRegion = z.strictObject(regionPresentation).optional();
-
-const isUnique = (values: Array<string | undefined>) => {
-  const named = values.filter((value) => !!value).map((value) => value!.toLowerCase());
-  return new Set(named).size === named.length;
-};
-
-const gridDimension = z.number().int().min(1).max(GRID_DIMENSION_LIMIT);
-const links = z.strictObject({
-  items: z
-    .array(quickLink)
-    .max(QUICK_LINK_LIMIT)
-    .refine((items) => isUnique(items.map((link) => link.id)), "Quick-link IDs must be unique.")
-    .refine((items) => isUnique(items.map((link) => link.slot?.toString())), "Quick-link slots must be unique."),
-  rows: gridDimension,
-  columns: gridDimension,
-  tileSize: z.enum(WIDGET_SIZES),
-});
+  .refine((regions) => placedWidgets(regions).length <= WIDGET_LIMIT, `A page can have up to ${WIDGET_LIMIT} widgets.`)
+  .refine((regions) => isUnique(placedWidgets(regions).map(({ id }) => id)), "Widget IDs must be unique.")
+  .refine(
+    // Across the page, not only in one group: links are moved from group to group by their id.
+    (regions) =>
+      isUnique(placedWidgets(regions).flatMap((w) => (w.type === "links" ? w.items.map(({ id }) => id) : []))),
+    "Quick-link IDs must be unique.",
+  );
 
 const engine = z.object({
   id: z.uuid(),
@@ -87,22 +94,12 @@ const engine = z.object({
     .trim()
     .max(MAX_ENGINE_URL)
     .refine(isEngineUrl, "Enter an HTTP or HTTPS address with %s once, after the website's name."),
-  keyword: z.string().trim().max(MAX_KEYWORD).regex(/^\S*$/, "A keyword can't contain spaces.").optional(),
 });
 // No limit on how many: the list is there to pick from. The request's size limit still applies.
-const search = z
-  .strictObject({
-    engine: z.string(),
-    custom: z
-      .array(engine)
-      .refine((custom) => isUnique(custom.map(({ id }) => id)), "Search-engine IDs must be unique.")
-      .refine((custom) => isUnique(custom.map(({ name }) => name)), "Search engines need different names.")
-      .refine((custom) => isUnique(custom.map(({ keyword }) => keyword)), "Search engines need different keywords."),
-    switcher: z.boolean(),
-    keywords: z.boolean(),
-    newTab: z.boolean(),
-  })
-  .refine((value) => allEngines(value).some(({ id }) => id === value.engine), "Choose a search engine from the list.");
+const engines = z
+  .array(engine)
+  .refine((custom) => isUnique(custom.map(({ id }) => id)), "Search-engine IDs must be unique.")
+  .refine((custom) => isUnique(custom.map(({ name }) => name)), "Search engines need different names.");
 
 const background = z.strictObject({
   url: z
@@ -127,28 +124,18 @@ const style = z.strictObject({
   }),
   text: z.strictObject({ font: z.enum(TEXT_FONTS), scale: z.enum(TEXT_SCALES), color }),
   accent: color,
-  clock: z.strictObject({ font: z.enum(CLOCK_FONTS), weight: z.literal(CLOCK_WEIGHTS) }),
-  tiles: z.strictObject({ labels: z.boolean(), shape: z.enum(TILE_SHAPES) }),
 });
 
-export const xenStartConfigSchema = z.strictObject({
-  revision: z.number().int().nonnegative(),
-  layout,
-  regionStyles: z.strictObject({
-    top: middleRegion,
-    center: middleRegion,
-    bottom: middleRegion,
-    left: sideRegion,
-    right: sideRegion,
-  }),
-  search,
-  links,
-  clock: z.strictObject({
-    format: z.enum(CLOCK_FORMATS),
-    size: z.enum(WIDGET_SIZES),
-    seconds: z.boolean(),
-    date: z.boolean(),
-  }),
-  background,
-  style,
-});
+export const xenStartConfigSchema = z
+  .strictObject({
+    revision: z.number().int().nonnegative(),
+    layout,
+    engines,
+    spacing: z.strictObject({ gap: stepped(WIDGET_GAP), sides: stepped(PAGE_SIDES) }),
+    background,
+    style,
+  })
+  .refine((config) => {
+    const known = new Set([...SEARCH_ENGINES, ...config.engines].map(({ id }) => id));
+    return placedWidgets(config.layout).every((w) => w.type !== "search" || known.has(w.engine));
+  }, "Choose a search engine from the list.");

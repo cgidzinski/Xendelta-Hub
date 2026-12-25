@@ -1,22 +1,11 @@
 import { describe, expect, it } from "vitest";
-import {
-  allEngines,
-  DEFAULT_SEARCH,
-  engineProblem,
-  isEngineUrl,
-  SEARCH_ENGINES,
-  searchUrl,
-  type SearchEngine,
-  type SearchSettings,
-} from "./xenstartSearch";
+import { engineProblem, findEngine, isEngineUrl, SEARCH_ENGINES, searchUrl, type SearchEngine } from "./xenstartSearch";
 
-const docs: SearchEngine = { id: "docs", name: "Docs", url: "https://docs.example.com/find/%s?lang=en", keyword: "d" };
-const settings: SearchSettings = { ...DEFAULT_SEARCH, custom: [docs] };
-const search = (query: string, engine = "google", change: Partial<SearchSettings> = {}) =>
-  searchUrl({ ...settings, ...change }, engine, query);
+const docs: SearchEngine = { id: "docs", name: "Docs", url: "https://docs.example.com/find/%s?lang=en" };
+const search = (query: string, engine = "google") => searchUrl(findEngine([docs], engine), query);
 
 describe("search engines", () => {
-  it("every built-in one is valid, with its own id, name and keyword", () => {
+  it("every built-in one is valid, with its own id and name", () => {
     SEARCH_ENGINES.forEach((engine, i) => {
       expect(engineProblem(engine, SEARCH_ENGINES.toSpliced(i, 1)), engine.name).toBeNull();
     });
@@ -36,24 +25,6 @@ describe("search engines", () => {
   it("falls back to Google when the engine was removed, and ignores a blank search", () => {
     expect(search("cats", "gone")).toBe("https://www.google.com/search?q=cats");
     expect(search("   ")).toBeNull();
-  });
-});
-
-describe("keywords", () => {
-  it("send one search to another engine", () => {
-    expect(search("w cats and dogs")).toBe("https://en.wikipedia.org/w/index.php?search=cats%20and%20dogs");
-    expect(search("GH react")).toBe("https://github.com/search?q=react");
-    expect(search("d setup")).toContain("docs.example.com");
-  });
-
-  it("a person's own engine wins a keyword from a built-in one", () => {
-    expect(search("w cats", "google", { custom: [{ ...docs, keyword: "w" }] })).toContain("docs.example.com");
-  });
-
-  it("are plain words on their own, in the middle, or when turned off", () => {
-    expect(search("w")).toBe("https://www.google.com/search?q=w");
-    expect(search("cats w dogs")).toContain("google.com");
-    expect(search("w cats", "google", { keywords: false })).toBe("https://www.google.com/search?q=w%20cats");
   });
 });
 
@@ -96,13 +67,9 @@ describe("adding an engine", () => {
     ["example.com/?q=%s", false],
   ])("%s: %s", (url, valid) => expect(isEngineUrl(url)).toBe(valid));
 
-  it("needs a name and keyword of its own", () => {
-    const engine = { ...docs, id: "new", name: "New", keyword: "n" };
+  it("needs a name of its own", () => {
+    const engine = { ...docs, id: "new", name: "New" };
     expect(engineProblem(engine, [docs])).toBeNull();
     expect(engineProblem({ ...engine, name: " docs " }, [docs])).toMatch(/name/);
-    expect(engineProblem({ ...engine, keyword: "D" }, [docs])).toMatch(/keyword/);
-    expect(engineProblem({ ...engine, keyword: "a b" }, [docs])).toMatch(/spaces/);
-    expect(engineProblem({ ...engine, keyword: undefined }, [{ ...docs, keyword: undefined }])).toBeNull();
-    expect(allEngines({ custom: [docs] })[0]).toBe(docs);
   });
 });

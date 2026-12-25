@@ -12,6 +12,7 @@ export const OPACITY_STEP = 5;
 export type CardRadius = (typeof CARD_RADII)[number];
 export type TextFont = (typeof TEXT_FONTS)[number];
 export type ClockFont = (typeof CLOCK_FONTS)[number];
+export type ClockWeight = (typeof CLOCK_WEIGHTS)[number];
 export type TextScale = (typeof TEXT_SCALES)[number];
 export type TileShape = (typeof TILE_SHAPES)[number];
 
@@ -31,17 +32,12 @@ export interface XenStartStyle {
   };
   text: { font: TextFont; scale: TextScale; color: StyleColor };
   accent: StyleColor;
-  clock: { font: ClockFont; weight: (typeof CLOCK_WEIGHTS)[number] };
-  /** A "rounded" tile takes the cards' corner radius. */
-  tiles: { labels: boolean; shape: TileShape };
 }
 
 export const DEFAULT_STYLE: XenStartStyle = {
   card: { color: null, opacity: 100, blur: false, border: true, borderColor: null, radius: "lg" },
   text: { font: "roboto", scale: "default", color: null },
   accent: null,
-  clock: { font: "inherit", weight: 500 },
-  tiles: { labels: true, shape: "rounded" },
 };
 
 export const STYLE_PRESETS = ["default", "glass", "minimal"] as const;

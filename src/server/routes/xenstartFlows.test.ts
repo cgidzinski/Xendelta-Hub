@@ -3,7 +3,16 @@ import { afterAll, beforeAll, describe, expect, it, vi } from "vitest";
 import mongoose from "mongoose";
 import request from "supertest";
 import sharp from "sharp";
-import { defaultXenStartConfig, QUICK_LINK_LIMIT, type QuickLink, type XenStartConfig } from "@shared/xenstart";
+import {
+  defaultXenStartConfig,
+  LINK_LIMIT,
+  newWidget,
+  WIDGET_LIMIT,
+  type QuickLink,
+  type Widget,
+  type WidgetRegion,
+  type XenStartConfig,
+} from "@shared/xenstart";
 import { createUser, startTestApp, type TestApp } from "../testing/testApp";
 
 const { fetchPublic } = vi.hoisted(() => ({ fetchPublic: vi.fn() }));
@@ -22,10 +31,12 @@ afterAll(async () => {
 
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
 const link = (label: string, url = "https://example.com") => ({ id: randomUUID(), label, url });
-const withLinks = (config: XenStartConfig, items: QuickLink[]): XenStartConfig => ({
+const place = (config: XenStartConfig, regions: Partial<Record<WidgetRegion, Widget[]>>): XenStartConfig => ({
   ...config,
-  links: { ...config.links, items },
+  layout: { ...config.layout, ...regions },
 });
+const withLinks = (config: XenStartConfig, items: QuickLink[]) =>
+  place(config, { center: [newWidget("links", "links", { items })] });
 const get = (token: string) => request(t.app).get(path).set(auth(token));
 const save = (token: string, config: XenStartConfig) => request(t.app).put(path).set(auth(token)).send(config);
 
@@ -48,50 +59,72 @@ describe("XenStart", () => {
 
   it("keeps every setting as it was saved", async () => {
     const { token } = await createUser();
-    const engine = { id: uuid, name: "Docs", url: "https://docs.example.com/?q=%s", keyword: "d" };
+    const engine = { id: uuid, name: "Docs", url: "https://docs.example.com/?q=%s" };
     const config: XenStartConfig = {
       revision: 0,
-      layout: { top: ["clock"], center: ["links"], left: ["today", "pinned"], right: ["search"], bottom: ["activity"] },
-      regionStyles: {
-        top: { alignment: "center", height: 2 },
-        bottom: { height: null, alignment: "start", paddingTop: 48 },
-        right: { paddingTop: 16 },
-      },
-      search: { engine: uuid, custom: [engine], switcher: false, keywords: false, newTab: true },
-      links: {
-        items: [
-          { ...link("First"), slot: 0, iconUrl: "https://example.com/icon.png" },
-          { ...link("Last"), slot: 8 },
+      layout: {
+        // Two of a type, each with its own settings.
+        top: [
+          newWidget("clock", randomUUID()),
+          newWidget("clock", randomUUID(), {
+            title: "Tokyo",
+            timeZone: "Asia/Tokyo",
+            format: "24-hour",
+            seconds: true,
+            date: false,
+            size: 120,
+            font: "mono",
+            weight: 300,
+          }),
         ],
-        rows: 3,
-        columns: 5,
-        tileSize: "small",
+        center: [
+          newWidget("spacer", randomUUID(), { height: 80 }),
+          newWidget("links", randomUUID(), {
+            title: "Work",
+            items: [{ ...link("First"), iconUrl: "https://example.com/icon.png" }, link("Last")],
+            columns: 3,
+            tileSize: "large",
+            labels: false,
+            shape: "circle",
+          }),
+          newWidget("links", randomUUID()),
+        ],
+        left: [newWidget("today", randomUUID(), { title: "Chores" }), newWidget("pinned", randomUUID())],
+        right: [
+          newWidget("search", randomUUID(), { engine: uuid, newTab: true }),
+          newWidget("search", randomUUID(), { engine: "kagi" }),
+          newWidget("spacer", randomUUID(), { fill: true }),
+        ],
+        bottom: [newWidget("activity", randomUUID())],
       },
-      clock: { format: "24-hour", size: "large", seconds: false, date: true },
+      engines: [engine],
+      spacing: { gap: 0, sides: 120 },
       background: { url: "https://example.com/photo.jpg", imageId: null, fit: "contain", dim: 20 },
       style: {
         card: { color: "#102030", opacity: 45, blur: true, border: false, borderColor: "#ffffff", radius: "pill" },
         text: { font: "serif", scale: "xl", color: "#fafafa" },
         accent: "#ff8800",
-        clock: { font: "mono", weight: 300 },
-        tiles: { labels: false, shape: "circle" },
       },
     };
     const expected = { ...config, revision: 1 };
     expect((await save(token, config).expect(200)).body.data).toEqual(expected);
     expect((await get(token).expect(200)).body.data).toEqual(expected);
-    // Back to the defaults, which clears what has no value again (colors, regions, lists).
+    // Back to the defaults, which clears what has no value again (colors, time zones, lists).
     await save(token, { ...defaultXenStartConfig(), revision: 1 }).expect(200);
     expect((await get(token).expect(200)).body.data).toEqual({ ...defaultXenStartConfig(), revision: 2 });
   });
 
   it("fills in what a page saved before a setting existed doesn't have", async () => {
     const { token, user } = await createUser();
-    await save(token, defaultXenStartConfig()).expect(200);
+    const page = place(defaultXenStartConfig(), { top: [newWidget("clock", "clock")] });
+    await save(token, page).expect(200);
     await mongoose.connection
       .collection("xenstarts")
-      .updateOne({ owner_id: String(user._id) }, { $unset: { style: "", clock: "", "search.keywords": "" } });
-    expect((await get(token).expect(200)).body.data).toEqual({ ...defaultXenStartConfig(), revision: 1 });
+      .updateOne(
+        { owner_id: String(user._id) },
+        { $unset: { style: "", "spacing.gap": "", "layout.top.0.weight": "" } },
+      );
+    expect((await get(token).expect(200)).body.data).toEqual({ ...page, revision: 1 });
   });
 
   it("requires authentication and refuses invalid settings", async () => {
@@ -100,43 +133,54 @@ describe("XenStart", () => {
     await request(t.app).get(path).expect(401);
     await request(t.app).put(path).send(initial).expect(401);
     const a = link("A");
-    const engine = { id: uuid, name: "Docs", url: "https://docs.example.com/?q=%s", keyword: "d" };
-    const engines = (...custom: object[]) => ({ ...initial, search: { ...initial.search, custom } });
-    const other = { ...engine, id: randomUUID(), name: "Other", keyword: "o" };
+    const engine = { id: uuid, name: "Docs", url: "https://docs.example.com/?q=%s" };
+    const engines = (...custom: object[]) => ({ ...initial, engines: custom });
+    const other = { ...engine, id: randomUUID(), name: "Other" };
     const { card, text } = initial.style;
+    /** The page with this one widget, whose settings may be anything. */
+    const only = (widget: object) => place(initial, { center: [widget as Widget] });
+    const links = newWidget("links", "links");
+    const clock = newWidget("clock", "clock");
+    const spacer = newWidget("spacer", "spacer");
     const invalid = {
       "a script link": withLinks(initial, [link("A", "javascript:alert(1)")]),
       "a link without a protocol": withLinks(initial, [link("A", "example.com")]),
       "a link with credentials": withLinks(initial, [link("A", "https://user:password@example.com")]),
       "a blank title": withLinks(initial, [link(" ")]),
       "a repeated link": withLinks(initial, [a, a]),
-      "a shared slot": withLinks(initial, [
-        { ...a, slot: 0 },
-        { ...link("B"), slot: 0 },
-      ]),
-      "a slot off the grid": withLinks(initial, [{ ...a, slot: QUICK_LINK_LIMIT }]),
+      "a link in two groups": place(initial, {
+        center: [
+          { ...links, items: [a] },
+          { ...links, id: "two", items: [a] },
+        ],
+      }),
       "too many links": withLinks(
         initial,
-        Array.from({ length: QUICK_LINK_LIMIT + 1 }, () => link("A")),
+        Array.from({ length: LINK_LIMIT + 1 }, () => link("A")),
       ),
-      "too many columns": { ...initial, links: { ...initial.links, columns: 7 } },
-      "no rows": { ...initial, links: { ...initial.links, rows: 0 } },
-      "an unknown engine": { ...initial, search: { ...initial.search, engine: "altavista" } },
-      "a removed engine": { ...initial, search: { ...initial.search, engine: uuid } },
+      "too many columns": only({ ...links, columns: 9 }),
+      "no columns": only({ ...links, columns: 0 }),
+      "an unknown engine": only(newWidget("search", "search", { engine: "altavista" })),
+      "a removed engine": only(newWidget("search", "search", { engine: uuid })),
       "an engine without %s": engines({ ...engine, url: "https://docs.example.com/" }),
       "an engine with two %s": engines({ ...engine, url: "https://docs.example.com/%s?q=%s" }),
       "an engine with %s as its host": engines({ ...engine, url: "https://%s/" }),
       "a script engine": engines({ ...engine, url: "javascript:alert('%s')" }),
       "an engine with credentials": engines({ ...engine, url: "https://a:b@docs.example.com/?q=%s" }),
       "a repeated engine name": engines(engine, { ...other, name: "DOCS" }),
-      "a repeated keyword": engines(engine, { ...other, keyword: "D" }),
-      "a keyword with a space": engines({ ...engine, keyword: "d d" }),
-      "an unknown time format": { ...initial, clock: { ...initial.clock, format: "other" } },
-      "a widget placed twice": { ...initial, layout: { ...initial.layout, bottom: ["search"] } },
-      "an unknown widget": { ...initial, layout: { ...initial.layout, bottom: ["weather"] } },
-      "a height at the side": { ...initial, regionStyles: { right: { height: 2 } } },
-      "an odd padding": { ...initial, regionStyles: { bottom: { paddingTop: 7 } } },
-      "an unknown height": { ...initial, regionStyles: { top: { height: 5 } } },
+      "an unknown time format": only({ ...clock, format: "other" }),
+      "an unknown time zone": only({ ...clock, timeZone: "Middle/Earth" }),
+      "a huge clock": only({ ...clock, size: 1000 }),
+      "a long title": only({ ...clock, title: "x".repeat(41) }),
+      "another type's setting": only({ ...clock, columns: 3 }),
+      "a widget without its settings": only({ id: "clock", type: "clock" }),
+      "two widgets with one id": place(initial, { top: [clock], bottom: [clock] }),
+      "too many widgets": place(initial, {
+        left: Array.from({ length: WIDGET_LIMIT }, () => newWidget("today", randomUUID())),
+      }),
+      "an unknown widget": only({ id: "weather", type: "weather" }),
+      "an odd spacer": only({ ...spacer, height: 7 }),
+      "a huge gap": { ...initial, spacing: { ...initial.spacing, gap: 400 } },
       "a plain HTTP background": { ...initial, background: { ...initial.background, url: "http://example.com/a.jpg" } },
       "an unknown fit": { ...initial, background: { ...initial.background, fit: "invalid" } },
       "too much dimming": { ...initial, background: { ...initial.background, dim: 100 } },
@@ -160,16 +204,20 @@ describe("XenStart", () => {
       name: `Engine ${i}`,
       url: `https://example.com/${i}?q=%s`,
     }));
-    await save(token, { ...initial, search: { ...initial.search, custom } }).expect(200);
-    expect((await get(token).expect(200)).body.data.search.custom).toEqual(custom);
+    await save(token, { ...initial, engines: custom }).expect(200);
+    expect((await get(token).expect(200)).body.data.engines).toEqual(custom);
   });
 
   it("allows only one write per revision, including concurrent first saves", async () => {
     const { token } = await createUser();
-    const { search, ...first } = defaultXenStartConfig();
     for (const revision of [0, 1]) {
       const results = await Promise.all(
-        ["bing", "duckduckgo"].map((engine) => save(token, { ...first, revision, search: { ...search, engine } })),
+        ["bing", "duckduckgo"].map((engine) =>
+          save(token, {
+            ...place(defaultXenStartConfig(), { center: [newWidget("search", "search", { engine })] }),
+            revision,
+          }),
+        ),
       );
       expect(results.map((response) => response.status).sort()).toEqual([200, 409]);
       const winner = results.find((response) => response.status === 200);
