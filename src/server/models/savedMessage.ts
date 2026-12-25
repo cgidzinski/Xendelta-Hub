@@ -9,7 +9,7 @@ const savedMessageSchema = new Schema(
     // Where it was said, so the list can keep to chats the person can still read, and clean up with the chat.
     conversationId: { type: String, required: true },
   },
-  { timestamps: { createdAt: "savedAt", updatedAt: false } },
+  { timestamps: { createdAt: "savedAt" as const, updatedAt: false } },
 );
 
 // Saving twice is one save; and "my saved list, newest first".

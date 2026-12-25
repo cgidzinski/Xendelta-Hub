@@ -6,10 +6,11 @@ import { XenNotePage, XenNotePageBody, XenNoteSection } from "../../models/xenNo
 import { emptyDoc } from "../../../shared/xennote/pageSchema";
 import { fileMapFor } from "./pages";
 import { serializePublicNote } from "./shared";
+import type { Id } from "../../utils/objectId";
 
 const visible = { archived: { $ne: true } };
 
-async function publicPage(page: { _id: unknown; title: string; files: unknown[]; updated_at?: Date | null }) {
+async function publicPage(page: { _id: Id; title: string; files: unknown[]; updated_at?: Date | null }) {
   const [body, files] = await Promise.all([
     XenNotePageBody.findOne({ page_id: page._id }, "doc").lean(),
     fileMapFor(page.files),

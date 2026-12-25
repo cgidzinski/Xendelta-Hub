@@ -104,9 +104,8 @@ noteSchema.index({ "reminders.at": 1 });
 // Deleting a note moves it to the Trash for 30 days (utils/softDelete.ts).
 noteSchema.plugin(softDeletePlugin);
 
-noteSchema.pre("save", function (next) {
+noteSchema.pre("save", function () {
   this.updated_at = new Date();
-  next();
 });
 
 // A note's earlier content, kept so a change can be looked at and undone (utils/xenNoteVersions.ts). One row is how the

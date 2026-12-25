@@ -1,4 +1,5 @@
 import { XenNote, XenNoteVersion } from "../models/xenNote";
+import type { Id } from "./objectId";
 
 // A note's version history. Before an edit changes what a note says (its title, text, checklist or link), the content it
 // had is kept. Editing autosaves as you type, so a version is only kept when the newest one is older than
@@ -15,7 +16,7 @@ type Content = Pick<NoteDoc, "type" | "title" | "body"> & {
 };
 
 /** What a note says right now, as plain data (checklist ids and ticks are not part of the wording). */
-export function contentOf(note: NoteDoc | Content): Content {
+export function contentOf(note: NoteDoc | Content) {
   return {
     type: note.type,
     title: note.title,
@@ -35,7 +36,7 @@ export function contentChanged(a: NoteDoc | Content, b: NoteDoc | Content): bool
  * to stand in for it. `force` skips that wait (restoring a version keeps what it replaced). Then trims to MAX_VERSIONS.
  */
 export async function keepVersion(
-  noteId: unknown,
+  noteId: Id,
   before: Content,
   at: Date,
   by: string | null,
@@ -55,6 +56,6 @@ export async function keepVersion(
 }
 
 /** Remove the history of notes that are gone for good. */
-export async function removeVersionsOf(noteIds: unknown[]): Promise<void> {
+export async function removeVersionsOf(noteIds: Id[]): Promise<void> {
   if (noteIds.length > 0) await XenNoteVersion.deleteMany({ note_id: { $in: noteIds } });
 }

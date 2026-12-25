@@ -14,11 +14,12 @@ import { orderFor } from "../../utils/xenNoteOrder";
 import { trashSection } from "../../utils/xenNotePages";
 import { loadNotebook } from "./shared";
 import { loadSection, markNotebookChanged, notifyTree, serializeSection, treeEntry } from "./pageAccess";
+import type { Id } from "../../utils/objectId";
 
 // Sections: the tabs of a notebook. A notebook's tree (its sections and the pages in them, without bodies) is one
 // request. Sections follow the notebook's roles: anyone in it reads, editors and owners change.
 
-const siblingsOf = async (notebookId: unknown, except?: unknown) => {
+const siblingsOf = async (notebookId: Id, except?: Id) => {
   const rows = await XenNoteSection.find({ notebook_id: notebookId }, "order").lean();
   return rows.filter((r) => String(r._id) !== String(except)).map((r) => ({ id: String(r._id), order: r.order }));
 };

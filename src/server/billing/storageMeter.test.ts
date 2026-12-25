@@ -34,7 +34,7 @@ const GB = 1_000_000_000;
 const file = (
   key: string,
   size: number,
-  payer: { type: string; id?: string },
+  payer: { type: "user" | "community" | "house"; id?: string },
   createdAt = new Date("2026-11-01T00:00:00Z"),
 ) =>
   FileRecord.create({

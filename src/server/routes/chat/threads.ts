@@ -5,12 +5,13 @@ import { loadChatContext, loadPeople, serializeMessage, serializeMessages } from
 import { AppError, callerId } from "../../utils/http";
 import { validateParams, chatConversationParamSchema, chatMessageParamSchema } from "../../utils/validation";
 import { CHAT_THREAD_PAGE } from "@shared/chat";
+import type { Id } from "../../utils/objectId";
 
 const ok = (res: Response, data: unknown) => res.json({ status: true, message: "", data });
 const THREADS_LISTED = 50;
 
 /** The message a thread hangs off, in this chat. */
-async function loadRoot(chatId: unknown, seq: string) {
+async function loadRoot(chatId: Id, seq: string) {
   const root = await Message.findOne({ conversationId: chatId, seq: Number(seq) }).exec();
   if (!root || root.kind !== "text" || root.deletedAt || typeof root.threadRoot === "number") {
     throw new AppError(404, "Thread not found");

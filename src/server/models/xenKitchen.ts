@@ -128,9 +128,8 @@ itemSchema.index({ book_id: 1, updated_at: -1 });
 itemSchema.index({ book_id: 1, category_id: 1 });
 itemSchema.index({ "share.token": 1 }, { unique: true, sparse: true });
 
-itemSchema.pre("save", function (next) {
+itemSchema.pre("save", function () {
   this.updated_at = new Date();
-  next();
 });
 
 export type XenKitchenBookAttrs = InferSchemaType<typeof bookSchema>;

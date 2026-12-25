@@ -6,6 +6,7 @@ import { filesOfPage, writePageBody } from "../../utils/xenNotePages";
 import { SocketManager } from "../../infrastructure/SocketManager";
 import { loadPage, markNotebookChanged, notebookAudience } from "./pageAccess";
 import { fileMapFor } from "./pages";
+import type { Id } from "../../utils/objectId";
 
 export function registerPageHistoryRoutes(app: any) {
   app.get(
@@ -21,7 +22,7 @@ export function registerPageHistoryRoutes(app: any) {
     },
   );
 
-  const getVersion = async (pageId: unknown, versionId: string) => {
+  const getVersion = async (pageId: Id, versionId: string) => {
     const version = await XenNotePageVersion.findOne({ _id: versionId, page_id: pageId }).lean();
     if (!version) throw new AppError(404, "Version not found");
     return version;

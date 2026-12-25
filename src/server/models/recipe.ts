@@ -52,9 +52,8 @@ recipeSchema.index({ dateUpdated: -1 });
 recipeSchema.index({ "steps.paints.name": 1 });
 
 // Update dateUpdated before saving
-recipeSchema.pre("save", function (next) {
+recipeSchema.pre("save", function () {
   this.dateUpdated = new Date();
-  next();
 });
 
 export type RecipeAttrs = InferSchemaType<typeof recipeSchema>;
