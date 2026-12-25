@@ -34,7 +34,13 @@ export const TILE_SIZES = ["small", "medium", "large"] as const;
 export type TileSize = (typeof TILE_SIZES)[number];
 export const MAX_LINK_COLUMNS = 8;
 export const MAX_LINK_ROWS = 12;
-export const SPACER_HEIGHT = { min: 8, max: 400, step: 4 } as const;
+/** What a spacer's height is in. "%" is of the window's height. */
+export const SPACER_UNITS = ["px", "%"] as const;
+export type SpacerUnit = (typeof SPACER_UNITS)[number];
+/** A height is a whole number. `step` is for dragging: any height in between can be typed. */
+export const SPACER_HEIGHT = { px: { min: 1, max: 2000, step: 4 }, "%": { min: 1, max: 100, step: 1 } } as const;
+export const isSpacerHeight = (height: number, unit: SpacerUnit) =>
+  Number.isInteger(height) && height >= SPACER_HEIGHT[unit].min && height <= SPACER_HEIGHT[unit].max;
 export const WIDGET_GAP = { min: 0, max: 48, step: 4 } as const;
 export const PAGE_SIDES = { min: 0, max: 240, step: 8 } as const;
 
@@ -55,7 +61,7 @@ interface Titled {
 /** The settings each type of widget has. Every widget keeps its own, so a page can have several of one type. */
 interface WidgetSettings {
   /** `fill` takes the height left in its area, where the area has any (see fillsArea). */
-  spacer: { height: number; fill: boolean };
+  spacer: { height: number; unit: SpacerUnit; fill: boolean };
   /** `timeZone` is null for the device's own. `size` is in px, and shrinks to fit a narrow area. */
   clock: Titled & {
     timeZone: string | null;
@@ -92,7 +98,7 @@ export type Widget = WidgetOf<WidgetType>;
 export type WidgetLayout = Record<WidgetRegion, Widget[]>;
 
 const NEW_WIDGET: WidgetSettings = {
-  spacer: { height: 40, fill: false },
+  spacer: { height: 40, unit: "px", fill: false },
   clock: {
     title: "",
     timeZone: null,

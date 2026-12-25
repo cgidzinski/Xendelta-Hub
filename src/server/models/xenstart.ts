@@ -1,5 +1,12 @@
 import mongoose, { Schema, type SchemaDefinition } from "mongoose";
-import { BACKGROUND_FITS, CLOCK_FORMATS, TILE_SIZES, WIDGET_REGIONS, WIDGET_TYPES } from "@shared/xenstart";
+import {
+  BACKGROUND_FITS,
+  CLOCK_FORMATS,
+  SPACER_UNITS,
+  TILE_SIZES,
+  WIDGET_REGIONS,
+  WIDGET_TYPES,
+} from "@shared/xenstart";
 import { CARD_RADII, CLOCK_FONTS, CLOCK_WEIGHTS, TEXT_FONTS, TEXT_SCALES, TILE_SHAPES } from "@shared/xenstartStyle";
 
 // The fields mirror XenStartConfig (shared/xenstart.ts); xenStartConfigSchema validates every write. A setting a document
@@ -21,6 +28,7 @@ const widgetSchema = new Schema(
     title: String,
     // Spacer
     height: Number,
+    unit: { type: String, enum: SPACER_UNITS },
     fill: Boolean,
     // Clock
     timeZone: String,

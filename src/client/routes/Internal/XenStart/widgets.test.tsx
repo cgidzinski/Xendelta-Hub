@@ -25,17 +25,19 @@ describe("quick links", () => {
         customizing={editing}
         onAdd={() => {}}
         onEdit={() => {}}
+        onDelete={() => {}}
         onMove={() => {}}
         onReceiver={() => {}}
       />,
     );
 
-  it("keeps a link in its box, with every other box there to fill", () => {
+  it("keeps a link in its box, with every other box there too", () => {
     const boxes = (html: string) => [...html.matchAll(/data-link="(\w+)"/g)].map(([, link]) => link).join(" ");
     for (const editing of [false, true]) {
       const html = quickLinks({ columns: 4, rows: 2 }, editing);
       expect(boxes(html)).toBe("empty empty docs empty empty empty empty empty");
-      expect(html).toContain('aria-label="Add link in row 2, column 1"');
+      // Only in edit mode is there something to click in an empty one.
+      expect(html.includes('aria-label="Add link in row 2, column 1"')).toBe(editing);
     }
   });
 
@@ -103,6 +105,7 @@ describe("the page", () => {
         editing={false}
         drag={{ drag: null, handleProps: () => ({ onPointerDown: () => {} }), ghost: () => {} }}
         onSelect={() => {}}
+        onDelete={() => {}}
         onResize={() => {}}
         renderWidget={({ id }) => `<${id}>`}
         {...props}

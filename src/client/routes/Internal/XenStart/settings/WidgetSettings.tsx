@@ -84,7 +84,7 @@ export default function WidgetSettings({ id, config, edit, onSelect, onRemove }:
           Duplicate
         </Button>
         <Button color="error" startIcon={<DeleteOutlineIcon />} onClick={onRemove}>
-          Remove from page
+          Delete
         </Button>
       </Stack>
     </Stack>

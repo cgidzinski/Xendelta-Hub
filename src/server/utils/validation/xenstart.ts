@@ -11,7 +11,8 @@ import {
   MAX_TITLE,
   PAGE_SIDES,
   parseQuickLinkUrl,
-  SPACER_HEIGHT,
+  isSpacerHeight,
+  SPACER_UNITS,
   TILE_SIZES,
   WIDGET_GAP,
   WIDGET_LIMIT,
@@ -56,7 +57,10 @@ const widgetOf = <T extends WidgetType, S extends z.ZodRawShape>(type: T, settin
 const title = z.string().trim().max(MAX_TITLE);
 
 const widget = z.discriminatedUnion("type", [
-  widgetOf("spacer", { height: stepped(SPACER_HEIGHT), fill: z.boolean() }),
+  widgetOf("spacer", { height: z.number(), unit: z.enum(SPACER_UNITS), fill: z.boolean() }).refine(
+    ({ height, unit }) => isSpacerHeight(height, unit),
+    "Choose a height that fits the page.",
+  ),
   widgetOf("clock", {
     title,
     timeZone: z.string().max(64).refine(isTimeZone, "Choose a time zone from the list.").nullable(),

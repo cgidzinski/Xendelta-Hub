@@ -44,6 +44,7 @@ import BackgroundImage from "./BackgroundImage";
 import { WIDGETS } from "./labels";
 import QuickLinks from "./links/QuickLinks";
 import { pageSx, pageTheme } from "./pageStyle";
+import { useConfirm } from "../../../components/ui/ConfirmProvider";
 import type { Selection } from "./selection";
 import type { SidebarTab } from "./settings/EditSidebar";
 import { SHEET_HEIGHT, SIDEBAR_WIDTH } from "./sidebarSize";
@@ -73,6 +74,7 @@ export default function XenStart() {
   useEffect(() => rememberRecentApp(pathname), [pathname]);
   const { query, config, edit, saving, image } = useXenStartEditor();
   const { enqueueSnackbar, closeSnackbar } = useSnackbar();
+  const confirm = useConfirm();
   const baseTheme = useTheme();
   const phone = useMediaQuery(baseTheme.breakpoints.down("md"));
   const [editing, setEditing] = useState(false);
@@ -117,11 +119,11 @@ export default function XenStart() {
     return () => document.removeEventListener("keydown", close);
   }, [selection, deselect]);
 
-  const startEditing = (next?: Selection) => {
+  const startEditing = () => {
     setEditing(true);
     setAdded(undefined);
     setChanged(false);
-    select(next);
+    select();
   };
 
   const add = (type: WidgetType, place?: Place) => {
@@ -154,18 +156,26 @@ export default function XenStart() {
         </Button>
       ),
     });
-  const takeOff = (id: string) => {
+  const takeOff = async (id: string) => {
     const found = findWidget(layout, id);
     if (!found) return;
     const { widget, region, index } = found;
+    const { name } = WIDGETS[widget.type];
+    const links = widget.type === "links" ? widget.items.length : 0;
+    const message = links
+      ? `This deletes the widget and the ${links === 1 ? "link" : `${links} links`} in it.`
+      : "This deletes the widget and its settings.";
+    if (!(await confirm({ title: `Delete ${name}?`, message }))) return;
     edit((latest) => removeWidget(latest, id));
-    select();
-    offerUndo(`${WIDGETS[widget.type].name} removed`, () => edit((latest) => addWidget(latest, widget, region, index)));
+    if (selection?.id === id) select();
+    offerUndo(`${name} deleted`, () => edit((latest) => addWidget(latest, widget, region, index)));
   };
-  const takeOffLink = (groupId: string, link: QuickLink) => {
+  const takeOffLink = async (groupId: string, link: QuickLink) => {
+    if (!(await confirm({ title: `Delete ${link.label}?`, message: "This deletes the link. Its box stays empty." })))
+      return;
     edit((latest) => removeLink(latest, link.id));
     select({ id: groupId });
-    offerUndo(`${link.label} removed`, () => edit((latest) => addLink(latest, groupId, link, link.slot)));
+    offerUndo(`${link.label} deleted`, () => edit((latest) => addLink(latest, groupId, link, link.slot)));
   };
 
   const renderWidget = (widget: Widget, region: WidgetRegion) => {
@@ -194,8 +204,9 @@ export default function XenStart() {
                 customizing={editing}
                 adding={selection?.id === widget.id ? selection.addingLink : undefined}
                 selected={selection?.link}
-                onAdd={(slot) => (editing ? select : startEditing)({ id: widget.id, addingLink: slot })}
+                onAdd={(slot) => select({ id: widget.id, addingLink: slot })}
                 onEdit={(link, byKeyboard) => select({ id: widget.id, link: link.id }, byKeyboard)}
+                onDelete={(link) => void takeOffLink(widget.id, link)}
                 onMove={(id, groupId, slot) => {
                   edit((latest) => moveLink(latest, id, groupId, slot));
                   // Its settings would be looked for in the group it left.
@@ -292,7 +303,7 @@ export default function XenStart() {
           ) : (
             <IconButton
               ref={editButton}
-              onClick={() => startEditing()}
+              onClick={startEditing}
               disabled={!config}
               aria-label="Edit XenStart"
               color="primary"
@@ -331,7 +342,8 @@ export default function XenStart() {
                   added={added}
                   receiving={receiving}
                   drag={drag}
-                  onSelect={(id, byKeyboard) => select({ id }, byKeyboard)}
+                  onSelect={(id, byKeyboard, emptySlot) => select({ id, addingLink: emptySlot }, byKeyboard)}
+                  onDelete={(id) => void takeOff(id)}
                   onResize={(spacer, height) =>
                     edit((latest) => editWidget(latest, spacer, { height }), { key: `${spacer.id}-height` })
                   }
@@ -365,8 +377,8 @@ export default function XenStart() {
               const empty = group?.type === "links" ? emptySlots(group).filter((other) => other !== slot) : [];
               select({ id: groupId, addingLink: empty.find((other) => other > (slot ?? 0)) ?? empty[0] });
             }}
-            onRemove={takeOff}
-            onRemoveLink={takeOffLink}
+            onRemove={(id) => void takeOff(id)}
+            onRemoveLink={(groupId, link) => void takeOffLink(groupId, link)}
           />
         </Suspense>
       )}

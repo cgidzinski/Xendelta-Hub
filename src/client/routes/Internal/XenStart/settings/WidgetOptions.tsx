@@ -1,5 +1,5 @@
 import { useMemo } from "react";
-import { Autocomplete, TextField, Typography } from "@mui/material";
+import { Autocomplete, Stack, TextField, ToggleButton, ToggleButtonGroup, Typography } from "@mui/material";
 import {
   canFill,
   CLOCK_FORMATS,
@@ -9,7 +9,9 @@ import {
   MAX_LINK_ROWS,
   MAX_TITLE,
   SPACER_HEIGHT,
+  SPACER_UNITS,
   TILE_SIZES,
+  type SpacerUnit,
   type Widget,
   type WidgetOf,
   type WidgetRegion,
@@ -19,7 +21,7 @@ import { editWidget, resizeLinks } from "@shared/xenstartEdit";
 import { CLOCK_FONTS, CLOCK_WEIGHTS, TILE_SHAPES } from "@shared/xenstartStyle";
 import type { EditXenStart } from "../../../../hooks/xenstart/useXenStartEditor";
 import { fontLabels, regionNames } from "../labels";
-import { LiveTextField, SelectField, SliderField, StepperField, SwitchField } from "./fields";
+import { LiveTextField, NumberField, SelectField, SliderField, StepperField, SwitchField } from "./fields";
 import SearchOptions from "./SearchOptions";
 
 const formatLabels = { locale: "Same as this device", "12-hour": "12-hour", "24-hour": "24-hour" };
@@ -33,6 +35,13 @@ const setter =
   (patch: Partial<Omit<T, "id" | "type">>) =>
     edit((config) => editWidget(config, widget, patch), { key: `${widget.id}-${Object.keys(patch).join()}` });
 
+/** About the same height in the other unit, in this window. */
+function converted({ height }: WidgetOf<"spacer">, unit: SpacerUnit) {
+  const { min, max } = SPACER_HEIGHT[unit];
+  const percent = window.innerHeight / 100;
+  return Math.min(max, Math.max(min, Math.round(unit === "%" ? height / percent : height * percent)));
+}
+
 function SpacerOptions({
   spacer,
   region,
@@ -44,6 +53,7 @@ function SpacerOptions({
 }) {
   const set = setter(spacer, edit);
   const fills = canFill(region);
+  const limits = SPACER_HEIGHT[spacer.unit];
   return (
     <>
       {fills ? (
@@ -55,13 +65,29 @@ function SpacerOptions({
         </Typography>
       )}
       {!(fills && spacer.fill) && (
-        <SliderField
-          label="Height"
-          unit="px"
-          value={spacer.height}
-          {...SPACER_HEIGHT}
-          onChange={(height) => set({ height })}
-        />
+        <Stack direction="row" spacing={1} alignItems="flex-start">
+          <NumberField
+            label="Height"
+            value={spacer.height}
+            min={limits.min}
+            max={limits.max}
+            helperText={spacer.unit === "%" ? "Percent of the window's height" : undefined}
+            onChange={(height) => set({ height })}
+          />
+          <ToggleButtonGroup
+            exclusive
+            size="small"
+            aria-label="Unit"
+            value={spacer.unit}
+            onChange={(_, unit: SpacerUnit | null) => unit && set({ unit, height: converted(spacer, unit) })}
+          >
+            {SPACER_UNITS.map((unit) => (
+              <ToggleButton key={unit} value={unit} sx={{ width: 44, height: 40, textTransform: "none" }}>
+                {unit}
+              </ToggleButton>
+            ))}
+          </ToggleButtonGroup>
+        </Stack>
       )}
     </>
   );

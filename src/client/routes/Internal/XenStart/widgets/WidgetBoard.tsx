@@ -1,5 +1,6 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
 import { alpha, Box, ButtonBase, Stack, Typography } from "@mui/material";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import {
   fillsArea,
@@ -14,12 +15,28 @@ import {
 import { findWidget } from "@shared/xenstartEdit";
 import { RADIUS } from "../../../../theme";
 import { regionNames, WIDGETS, widgetLabel } from "../labels";
+import { tileAt } from "../links/tileAt";
 import { SHEET_HEIGHT } from "../sidebarSize";
 import { ghostSx } from "../useDrag";
 import { newType, type WidgetDrag } from "./useWidgetDrag";
 
 /** Lines and tints on the page itself, not on a card, so they are made from the page's own text color. */
 const ink = (percent: number) => `color-mix(in srgb, currentColor ${percent}%, transparent)`;
+
+/** The icons on a widget's top right corner. */
+const cornerSx = {
+  position: "absolute",
+  top: -12,
+  display: "grid",
+  placeItems: "center",
+  width: 26,
+  height: 26,
+  border: "1px solid",
+  borderColor: "text.secondary",
+  borderRadius: RADIUS.md,
+  bgcolor: "background.default",
+  color: "text.primary",
+} as const;
 
 interface Props {
   layout: WidgetLayout;
@@ -32,7 +49,9 @@ interface Props {
   /** The id of the group a link is being dragged onto. */
   receiving?: string;
   drag: WidgetDrag;
-  onSelect: (id: string, byKeyboard: boolean) => void;
+  /** `emptySlot` is the empty box of a group of links that was clicked. */
+  onSelect: (id: string, byKeyboard: boolean, emptySlot?: number) => void;
+  onDelete: (id: string) => void;
   onResize: (spacer: WidgetOf<"spacer">, height: number) => void;
   renderWidget: (widget: Widget, region: WidgetRegion) => ReactNode;
 }
@@ -57,13 +76,18 @@ function DropSlot({ name }: { name: string }) {
   );
 }
 
-/** A spacer's bottom edge, to drag. The sidebar has a slider for the same. */
-function ResizeEdge({ height, onResize }: { height: number; onResize: (height: number) => void }) {
+/** "%" is of the window's height, without the browser's bars that come and go on a phone. */
+const cssHeight = ({ height, unit }: WidgetOf<"spacer">) => (unit === "%" ? `${height}svh` : height);
+
+/** A spacer's bottom edge, to drag. Its height can be typed in the sidebar too. */
+function ResizeEdge({ spacer, onResize }: { spacer: WidgetOf<"spacer">; onResize: (height: number) => void }) {
+  const { height, unit } = spacer;
   const [from, setFrom] = useState<{ y: number; height: number }>();
   const move = ({ clientY }: PointerEvent) => {
     if (!from) return;
-    const { min, max, step } = SPACER_HEIGHT;
-    const next = Math.round((from.height + clientY - from.y) / step) * step;
+    const { min, max, step } = SPACER_HEIGHT[unit];
+    const moved = (clientY - from.y) / (unit === "%" ? window.innerHeight / 100 : 1);
+    const next = Math.round((from.height + moved) / step) * step;
     onResize(Math.min(max, Math.max(min, next)));
   };
   const stop = () => setFrom(undefined);
@@ -105,6 +129,7 @@ export default function WidgetBoard({
   receiving,
   drag: { drag, handleProps, ghost },
   onSelect,
+  onDelete,
   onResize,
   renderWidget,
 }: Props) {
@@ -151,7 +176,7 @@ export default function WidgetBoard({
             backgroundImage: `repeating-linear-gradient(135deg, ${ink(12)} 0 1px, transparent 1px 8px)`,
             // Small ones are drawn a little taller, to be able to grab them.
             minHeight: 28,
-            ...(fills ? { flex: "1 1 0" } : { flexShrink: 0, height: widget.height }),
+            ...(fills ? { flex: "1 1 0" } : { flexShrink: 0, height: cssHeight(widget) }),
           }),
           "&:hover": { borderColor: "primary.main" },
           ...((active || receiving === id) && {
@@ -170,7 +195,11 @@ export default function WidgetBoard({
             variant="caption"
             sx={{ px: 1, borderRadius: RADIUS.sm, bgcolor: "background.default", color: "text.primary" }}
           >
-            {fills ? "Fills the space" : `${widget.height} px`}
+            {fills
+              ? "Fills the space"
+              : widget.unit === "%"
+                ? `${widget.height}% of the window`
+                : `${widget.height} px`}
           </Typography>
         ) : (
           <Box
@@ -189,7 +218,10 @@ export default function WidgetBoard({
           disableRipple
           aria-label={`Edit ${widgetLabel(widget)}`}
           aria-pressed={active}
-          onClick={(event) => onSelect(id, event.detail === 0)}
+          onClick={({ detail, clientX, clientY, currentTarget }) => {
+            const tile = detail > 0 ? tileAt(currentTarget.parentElement!, clientX, clientY) : undefined;
+            onSelect(id, detail === 0, tile?.link === "empty" ? tile.slot : undefined);
+          }}
           sx={{
             position: "absolute",
             inset: 0,
@@ -203,18 +235,8 @@ export default function WidgetBoard({
             <Box
               component="span"
               sx={{
-                position: "absolute",
-                top: -12,
-                right: -12,
-                display: "grid",
-                placeItems: "center",
-                width: 26,
-                height: 26,
-                border: "1px solid",
-                borderColor: "text.secondary",
-                borderRadius: RADIUS.md,
-                bgcolor: "background.default",
-                color: "text.primary",
+                ...cornerSx,
+                right: 18,
                 "[data-widget]:hover > button > &": {
                   bgcolor: "primary.main",
                   borderColor: "primary.main",
@@ -226,9 +248,24 @@ export default function WidgetBoard({
             </Box>
           )}
         </ButtonBase>
-        {active && spacer && !fills && (
-          <ResizeEdge height={widget.height} onResize={(height) => onResize(widget, height)} />
-        )}
+        <ButtonBase
+          data-delete={id}
+          aria-label={`Delete ${widgetLabel(widget)}`}
+          onClick={() => onDelete(id)}
+          sx={{
+            ...cornerSx,
+            right: -12,
+            zIndex: 1,
+            "&:hover, &.Mui-focusVisible": {
+              bgcolor: "error.main",
+              borderColor: "error.main",
+              color: "error.contrastText",
+            },
+          }}
+        >
+          <DeleteOutlineIcon sx={{ fontSize: 16 }} />
+        </ButtonBase>
+        {active && spacer && !fills && <ResizeEdge spacer={widget} onResize={(height) => onResize(widget, height)} />}
       </Box>
     );
   };
@@ -238,7 +275,7 @@ export default function WidgetBoard({
       <Box
         key={widget.id}
         aria-hidden="true"
-        sx={fillsArea(widget, region) ? { flex: "1 1 0" } : { flexShrink: 0, height: widget.height }}
+        sx={fillsArea(widget, region) ? { flex: "1 1 0" } : { flexShrink: 0, height: cssHeight(widget) }}
       />
     ) : (
       <Box key={widget.id} sx={{ minWidth: 0, "&:empty": { display: "none" } }}>
@@ -317,7 +354,7 @@ export default function WidgetBoard({
             borderRadius: RADIUS.lg,
             bgcolor: "background.default",
             boxShadow: 6,
-            "& [data-edit]": { display: "none" },
+            "& [data-edit], & [data-delete]": { display: "none" },
           }}
         >
           {newType(drag.id) && (

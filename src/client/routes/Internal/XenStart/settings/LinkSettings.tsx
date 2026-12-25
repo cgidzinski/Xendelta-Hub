@@ -158,7 +158,7 @@ export function EditLink({ link, edit, onRemove }: EditProps) {
         slotProps={{ htmlInput: addressInput }}
       />
       <Button color="error" startIcon={<DeleteOutlineIcon />} onClick={onRemove} sx={{ alignSelf: "flex-start" }}>
-        Remove link
+        Delete link
       </Button>
     </Stack>
   );

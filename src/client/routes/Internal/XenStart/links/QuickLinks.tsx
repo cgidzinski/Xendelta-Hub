@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
 import { Box, ButtonBase, Typography } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
+import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import {
   fallbackIconUrl,
@@ -15,6 +16,7 @@ import { CARD_BLUR, tileRadii } from "../pageStyle";
 import { ghostSx, useDrag } from "../useDrag";
 import WidgetTitle from "../widgets/WidgetTitle";
 import LinkIconImage from "./LinkIconImage";
+import { tileAt } from "./tileAt";
 
 /** A box in this group or another one. Without a slot, the first empty box of that group. */
 type Target = { group: string; slot?: number };
@@ -31,6 +33,7 @@ interface Props {
   selected?: string;
   onAdd: (slot: number) => void;
   onEdit: (link: QuickLink, byKeyboard: boolean) => void;
+  onDelete: (link: QuickLink) => void;
   onMove: (id: string, groupId: string, slot?: number) => void;
   /** The other group a link is being dragged over. */
   onReceiver: (groupId?: string) => void;
@@ -42,6 +45,17 @@ const GAP = 8;
 /** Any smaller and a link is hard to tap. */
 const MIN_TILE = 48;
 
+/** The icons on a link that is being edited: on its top edge, clear of the website's own icon. */
+const badgeSx = {
+  position: "absolute",
+  top: -8,
+  display: "grid",
+  placeItems: "center",
+  width: 20,
+  height: 20,
+  borderRadius: RADIUS.sm,
+} as const;
+
 export default function QuickLinks({
   group,
   editing,
@@ -50,6 +64,7 @@ export default function QuickLinks({
   selected,
   onAdd,
   onEdit,
+  onDelete,
   onMove,
   onReceiver,
 }: Props) {
@@ -59,14 +74,14 @@ export default function QuickLinks({
   const [announcement, setAnnouncement] = useState("");
   const { drag, handleProps, ghost } = useDrag<Target>({
     targetAt: (x, y, dragged) => {
-      const under = document.elementFromPoint(x, y);
-      const tile = under?.closest<HTMLElement>("[data-link]");
-      const over = under?.closest<HTMLElement>("[data-links]")?.dataset.widget;
+      const over = document.elementFromPoint(x, y)?.closest<HTMLElement>("[data-links]");
+      const id = over?.dataset.widget;
+      const tile = over && tileAt(over, x, y);
       const target: Target | undefined =
-        over && tile && tile.dataset.link !== dragged
-          ? { group: over, slot: Number(tile.dataset.slot) }
-          : over && over !== group.id
-            ? { group: over }
+        id && tile && tile.link !== dragged
+          ? { group: id, slot: tile.slot }
+          : id && id !== group.id
+            ? { group: id }
             : undefined;
       onReceiver(target?.group !== group.id ? target?.group : undefined);
       return target;
@@ -175,34 +190,38 @@ export default function QuickLinks({
               }}
             >
               {editing ? (
-                <ButtonBase
-                  {...handleProps(link.id, { touch: true, copy: (handle) => handle.parentElement })}
-                  disableRipple
-                  onClick={(event) => onEdit(link, event.detail === 0)}
-                  onKeyDown={(event) => moveByKey(event, link)}
-                  aria-label={`Edit ${link.label}`}
-                  aria-description="Use the arrow keys to move this link."
-                  sx={{ ...faceSx, touchAction: "none", userSelect: "none" }}
-                >
-                  {face(link)}
+                <>
+                  <ButtonBase
+                    {...handleProps(link.id, { touch: true, copy: (handle) => handle.parentElement })}
+                    disableRipple
+                    onClick={(event) => onEdit(link, event.detail === 0)}
+                    onKeyDown={(event) => moveByKey(event, link)}
+                    aria-label={`Edit ${link.label}`}
+                    aria-description="Use the arrow keys to move this link."
+                    sx={{ ...faceSx, touchAction: "none", userSelect: "none" }}
+                  >
+                    {face(link)}
+                  </ButtonBase>
                   <Box
                     component="span"
                     sx={{
-                      position: "absolute",
-                      top: 4,
-                      right: 4,
-                      display: "grid",
-                      placeItems: "center",
-                      width: 20,
-                      height: 20,
-                      borderRadius: RADIUS.sm,
+                      ...badgeSx,
+                      right: 24,
+                      pointerEvents: "none",
                       bgcolor: "primary.main",
                       color: "primary.contrastText",
                     }}
                   >
                     <EditOutlinedIcon sx={{ fontSize: 14 }} />
                   </Box>
-                </ButtonBase>
+                  <ButtonBase
+                    aria-label={`Delete ${link.label}`}
+                    onClick={() => onDelete(link)}
+                    sx={{ ...badgeSx, right: 2, bgcolor: "error.main", color: "error.contrastText" }}
+                  >
+                    <DeleteOutlineIcon sx={{ fontSize: 14 }} />
+                  </ButtonBase>
+                </>
               ) : (
                 <ButtonBase component="a" href={link.url} sx={faceSx} title={link.label} aria-label={link.label}>
                   {face(link)}
@@ -218,20 +237,15 @@ export default function QuickLinks({
                 ...tileSx,
                 borderColor: "transparent",
                 bgcolor: "action.selected",
-                pointerEvents: "auto",
+                ...(customizing && { pointerEvents: "auto" }),
                 ...((over === slot || adding === slot) && markedSx),
-                // While the page is only used, the boxes keep quiet.
-                ...(!customizing && items.length > 0 && { "&:not(:hover) svg": { opacity: 0 } }),
               }}
             >
-              <ButtonBase
-                onClick={() => onAdd(slot)}
-                tabIndex={customizing || !items.length ? 0 : -1}
-                aria-label={`Add link in ${boxName(slot)}`}
-                sx={faceSx}
-              >
-                <AddIcon fontSize="small" />
-              </ButtonBase>
+              {customizing && (
+                <ButtonBase onClick={() => onAdd(slot)} aria-label={`Add link in ${boxName(slot)}`} sx={faceSx}>
+                  <AddIcon fontSize="small" />
+                </ButtonBase>
+              )}
             </Box>
           );
         })}

@@ -87,7 +87,7 @@ describe("XenStart", () => {
           }),
         ],
         center: [
-          newWidget("spacer", randomUUID(), { height: 80 }),
+          newWidget("spacer", randomUUID(), { height: 33, unit: "%" }),
           newWidget("links", randomUUID(), {
             title: "Work",
             items: [{ ...link("First"), iconUrl: "https://example.com/icon.png" }, link("Last", 5)],
@@ -216,7 +216,8 @@ describe("XenStart", () => {
         left: Array.from({ length: WIDGET_LIMIT }, () => newWidget("today", randomUUID())),
       }),
       "an unknown widget": only({ id: "weather", type: "weather" }),
-      "an odd spacer": only({ ...spacer, height: 7 }),
+      "half a pixel": only({ ...spacer, height: 7.5 }),
+      "a spacer taller than the window": only({ ...spacer, height: 101, unit: "%" }),
       "a huge gap": { ...initial, spacing: { ...initial.spacing, gap: 400 } },
       "a plain HTTP background": { ...initial, background: { ...initial.background, url: "http://example.com/a.jpg" } },
       "an unknown fit": { ...initial, background: { ...initial.background, fit: "invalid" } },

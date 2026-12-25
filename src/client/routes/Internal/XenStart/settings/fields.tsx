@@ -164,6 +164,44 @@ export function SliderField({
   );
 }
 
+/** A whole number to type. Only one that is allowed is applied; the last one comes back when the field is left. */
+export function NumberField({
+  label,
+  value,
+  min,
+  max,
+  helperText,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min: number;
+  max: number;
+  helperText?: string;
+  onChange: (value: number) => void;
+}) {
+  const [draft, setDraft] = useState<string>();
+  const allowed = (text: string) => /^\d+$/.test(text) && Number(text) >= min && Number(text) <= max;
+  const wrong = draft !== undefined && !allowed(draft);
+  return (
+    <TextField
+      fullWidth
+      size="small"
+      type="number"
+      label={label}
+      value={draft ?? value}
+      error={wrong}
+      helperText={wrong ? `Enter a whole number from ${min} to ${max}.` : helperText}
+      onChange={(event) => {
+        setDraft(event.target.value);
+        if (allowed(event.target.value)) onChange(Number(event.target.value));
+      }}
+      onBlur={() => setDraft(undefined)}
+      slotProps={{ htmlInput: { min, max, step: 1 } }}
+    />
+  );
+}
+
 /** A small count, one at a time. */
 export function StepperField({
   label,

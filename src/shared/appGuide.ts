@@ -498,7 +498,7 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       "Choose how many columns and rows of links to have, how big the tiles are, and whether they are square, rounded, or round.",
       "Drag widgets anywhere on the page, and add several of the same kind, each with its own settings.",
       "Show clocks for different time zones, with their own title, size, font, time format, seconds, and date.",
-      "Put spacers between widgets for exactly as much room as you want, or let one fill the space that is left.",
+      "Put spacers between widgets, as tall as you want in pixels or as a percent of the window, or let one fill the space that is left.",
       "Place widgets for your pinned apps, items that need attention, or recent activity.",
       "See due and overdue routines and mark them done from the Today widget.",
       "Pick your own colors, see-through cards, borders, corners, fonts, and text size, or start from a ready-made style.",
