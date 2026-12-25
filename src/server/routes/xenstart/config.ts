@@ -86,7 +86,7 @@ export function registerXenStartConfigRoutes(app: Application) {
       if (revision === 0) {
         // Ensure the unique owner index is ready before concurrent first saves.
         await XenStart.init();
-        await XenStart.create({ owner_id, ...next });
+        await new XenStart().set({ owner_id, ...next }).save();
         data = configResponse(next);
       } else {
         const before = await XenStart.findOneAndUpdate(
