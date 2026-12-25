@@ -40,18 +40,43 @@ function linksInOrder(links: Doc[]): Doc[] {
   return spots.filter(Boolean).map(({ slot: _slot, ...link }) => link);
 }
 
+/**
+ * An earlier version of this change grouped the settings (`search`, `links`, `clock`, `background`) and ran on databases
+ * used to try it out. This puts them where the original shape had them, next to what only that version could hold.
+ */
+function ungrouped(doc: Doc): Doc {
+  if (!doc.search) return doc;
+  const { search, links, clock, background } = doc;
+  return {
+    ...doc,
+    links: links?.items,
+    engineId: search.engine,
+    newTab: search.newTab,
+    engines: (search.custom ?? []).map(({ id, name, url }: Doc) => ({ id, name, url })),
+    appearance: { columns: links?.columns, backgroundUrl: background?.url },
+    linkTileSize: links?.tileSize,
+    clockFormat: clock?.format,
+    clockSize: clock?.size,
+    seconds: clock?.seconds,
+    date: clock?.date,
+    backgroundFit: background?.fit,
+    dim: background?.dim,
+  };
+}
+
 /** There was one of each type, so its type can be its id. */
 function toWidget(type: string, doc: Doc): Doc {
   const base = { id: type, type };
-  if (type === "search") return { ...base, engine: ENGINE_IDS[doc.engine] ?? "google", newTab: false };
+  if (type === "search")
+    return { ...base, engine: doc.engineId ?? ENGINE_IDS[doc.engine] ?? "google", newTab: doc.newTab ?? false };
   if (type === "clock")
     return {
       ...base,
       title: "",
       timeZone: null,
       format: doc.clockFormat ?? "locale",
-      seconds: true,
-      date: false,
+      seconds: doc.seconds ?? true,
+      date: doc.date ?? false,
       size: CLOCK_SIZES[doc.clockSize] ?? CLOCK_SIZES.medium,
       font: "inherit",
       weight: 500,
@@ -105,7 +130,8 @@ function spacers(region: Region, styles: Partial<Record<Region, RegionStyle>>) {
 
 export async function up(connection: Connection): Promise<void> {
   const collection = connection.collection(COLLECTION);
-  for await (const doc of collection.find({ engines: { $exists: false } }, { projection })) {
+  for await (const found of collection.find({ engines: { $exists: false } }, { projection })) {
+    const doc = ungrouped(found);
     const appearance = doc.appearance ?? {};
     const sections: string[] = doc.sections ?? [];
     const names: Record<Region, string[]> = doc.layout ?? {
@@ -132,13 +158,15 @@ export async function up(connection: Connection): Promise<void> {
       {
         $set: {
           layout,
-          engines: [],
-          background: { url: appearance.backgroundUrl ?? "", fit: doc.backgroundFit ?? "cover", dim: 72 },
+          engines: doc.engines ?? [],
+          background: { url: appearance.backgroundUrl ?? "", fit: doc.backgroundFit ?? "cover", dim: doc.dim ?? 72 },
         },
         $inc: { revision: 1 },
         $unset: {
           links: "",
           engine: "",
+          search: "",
+          clock: "",
           sections: "",
           appearance: "",
           regionStyles: "",

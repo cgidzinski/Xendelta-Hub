@@ -114,6 +114,49 @@ describe("XenStart widgets migration", () => {
     await request(t.app).put("/api/xenstart").set("Authorization", `Bearer ${token}`).send(data).expect(200);
   });
 
+  it("converts a page an earlier version of this change had already grouped", async () => {
+    const { user, token } = await createUser();
+    const custom = { id: randomUUID(), name: "Docs", url: "https://docs.example.com/?q=%s" };
+    const style = { ...defaultXenStartConfig().style, accent: "#ff8800" };
+    await collection().insertOne({
+      owner_id: String(user._id),
+      revision: 8,
+      layout: { top: ["clock"], center: ["search"], left: ["links"], right: [], bottom: ["pinned"] },
+      regionStyles: {},
+      search: {
+        engine: custom.id,
+        custom: [{ ...custom, keyword: "d" }],
+        switcher: true,
+        keywords: true,
+        newTab: true,
+      },
+      links: { items: structuredClone(links), rows: 3, columns: 4, tileSize: "small" },
+      clock: { format: "24-hour", size: "large", seconds: false, date: true },
+      background: { url: "https://example.com/a.jpg", fit: "contain", dim: 30 },
+      style,
+    });
+    await migration.up(mongoose.connection);
+    const saved = (await collection().findOne({ owner_id: String(user._id) }))!;
+    for (const field of ["search", "links", "clock", "regionStyles"]) expect(saved).not.toHaveProperty(field);
+
+    const page = request(t.app).get("/api/xenstart").set("Authorization", `Bearer ${token}`);
+    const { data } = (await page.expect(200)).body as { data: XenStartConfig };
+    expect(data).toMatchObject({
+      revision: 9,
+      engines: [custom],
+      background: { url: "https://example.com/a.jpg", fit: "contain", dim: 30 },
+      style,
+    });
+    expect(data.layout.top).toEqual([
+      newWidget("clock", "clock", { format: "24-hour", size: 88, seconds: false, date: true }),
+    ]);
+    expect(data.layout.center[1]).toEqual(newWidget("search", "search", { engine: custom.id, newTab: true }));
+    expect(data.layout.left[0]).toMatchObject({ type: "links", columns: 4, tileSize: "small" });
+    expect(data.layout.left[0]).toHaveProperty("items.length", 4);
+    await request(t.app).put("/api/xenstart").set("Authorization", `Bearer ${token}`).send(data).expect(200);
+    await collection().deleteOne({ _id: saved._id });
+  });
+
   it("goes back to the old shape", async () => {
     await collection().updateOne(
       { owner_id: "oldest" },
