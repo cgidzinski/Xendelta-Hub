@@ -27,6 +27,7 @@ The buckets are laid out so they can be audited by folder: one folder per app, t
 | private | `xenbudget/<bookId>/` | item photos |
 | private | `xenroutine/<routineId>/` | "done" photos |
 | private | `xennote/<noteId>/` | note photos (per note: a note can move between notebooks) |
+| private | `xenstart/<userId>/` | the XenStart page's uploaded background (one per person) |
 | private | `xenkitchen/<itemId>/` | recipe photos (per recipe: a recipe can move between books) |
 | private | `xenkitchen-book/<bookId>/` | a recipe book's cover picture (one per book) |
 | private | `thumbs/<path>.webp` | the ~320 px WebP beside any private file that gets one (`utils/xendriveThumbs.ts`) |
@@ -108,6 +109,7 @@ can't store more (`assertCanStore`, a 402) but nothing is ever deleted and their
 | XenRoutine "done" photos | record, `ref` = routine id, on a history entry | private | 15 MB each (resized), 5 per "done" | the uploader |
 | XenKitchen photos | record, `ref` = item id | private | 15 MB each (resized), 10 per item | the uploader |
 | XenForms pictures (header, image blocks) | record, `ref` = form id | private | 15 MB each (resized), 50 per form | the form's owner, whoever added it |
+| XenStart background | record, `ref` = user id, one per page (`backgroundFile`) | private | 10 MB (resized), one per person | the person |
 | Custom emoji | `routes/emoji.ts` | public | resized | the community, or whoever added it to a group chat |
 | XenSplit group image | `mediaUtils.uploadXenSplitGroupImageFile` | public | resized, one per group | the house |
 | Avatars | `mediaUtils.uploadAvatarFile` | public | 5 MB, resized, one per person | the house |

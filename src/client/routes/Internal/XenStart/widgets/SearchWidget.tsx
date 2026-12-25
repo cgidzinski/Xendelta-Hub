@@ -1,0 +1,77 @@
+import { useEffect, useRef, useState, type FormEvent } from "react";
+import { Box, InputAdornment, TextField } from "@mui/material";
+import SearchIcon from "@mui/icons-material/Search";
+import { searchUrl, type SearchEngine } from "@shared/xenstartSearch";
+import { RADIUS } from "../../../../theme";
+import { CARD_BLUR } from "../pageStyle";
+
+const typing = (element: Element | null) =>
+  element instanceof HTMLElement && (element.isContentEditable || element.matches("input, textarea, select"));
+
+interface Props {
+  /** Undefined until the page has loaded. */
+  engine?: SearchEngine;
+  newTab: boolean;
+  /** The page's first search box: the one that is ready to type in, and that "/" jumps to. */
+  first: boolean;
+  /** Being edited, not used. */
+  inactive: boolean;
+}
+
+export default function SearchWidget({ engine, newTab, first, inactive }: Props) {
+  const [query, setQuery] = useState("");
+  const input = useRef<HTMLInputElement>(null);
+
+  useEffect(() => {
+    // On a phone, focusing would open the keyboard over the page.
+    if (first && !inactive && document.activeElement === document.body && window.matchMedia("(pointer: fine)").matches)
+      input.current?.focus();
+    // Only when the page opens: neither moving widgets nor leaving edit mode should take the focus.
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []);
+
+  useEffect(() => {
+    if (inactive || !first) return;
+    const focusSearch = (event: KeyboardEvent) => {
+      if (event.key !== "/" || event.ctrlKey || event.metaKey || event.altKey) return;
+      if (typing(document.activeElement) || document.querySelector('[role="dialog"], [role="menu"]')) return;
+      event.preventDefault();
+      input.current?.focus();
+    };
+    document.addEventListener("keydown", focusSearch);
+    return () => document.removeEventListener("keydown", focusSearch);
+  }, [first, inactive]);
+
+  const submit = (event: FormEvent) => {
+    event.preventDefault();
+    const url = engine && searchUrl(engine, query);
+    if (!url) return;
+    if (newTab) window.open(url, "_blank", "noopener");
+    else window.location.assign(url);
+  };
+  const label = engine ? `Search with ${engine.name}` : "Search the web";
+
+  return (
+    <Box component="form" role="search" onSubmit={submit} sx={{ maxWidth: 550, mx: "auto", width: "100%" }}>
+      <TextField
+        fullWidth
+        type="search"
+        placeholder={label}
+        value={query}
+        onChange={(event) => setQuery(event.target.value)}
+        slotProps={{
+          input: {
+            // The cards' own corners, whatever they are set to.
+            sx: { bgcolor: "background.paper", backdropFilter: CARD_BLUR, borderRadius: RADIUS.lg },
+            startAdornment: (
+              <InputAdornment position="start" sx={{ color: "text.secondary" }}>
+                <SearchIcon fontSize="small" aria-hidden />
+              </InputAdornment>
+            ),
+          },
+          htmlInput: { ref: input, "aria-label": label, enterKeyHint: "search" },
+        }}
+      />
+    </Box>
+  );
+}

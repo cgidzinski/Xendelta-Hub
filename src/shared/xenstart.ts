@@ -1,135 +1,153 @@
+import type { SearchEngine } from "./xenstartSearch";
+import { DEFAULT_STYLE, type ClockFont, type ClockWeight, type TileShape, type XenStartStyle } from "./xenstartStyle";
+
+export { parseWebUrl as parseQuickLinkUrl } from "./xenstartSearch";
+
 export const XENSTART_PATH = "/internal/xenstart";
-export const GRID_DIMENSION_LIMIT = 6;
-export const QUICK_LINK_LIMIT = GRID_DIMENSION_LIMIT ** 2;
-export const WIDGET_SIZES = ["small", "medium", "large"] as const;
-export type WidgetSize = (typeof WIDGET_SIZES)[number];
+/** Said when a save lost to another tab and could not be applied on top of it. */
+export const XENSTART_CONFLICT = "XenStart changed in another tab. Try again.";
+
 export const BACKGROUND_UPLOAD_LIMIT = 10 * 1024 * 1024;
 export const BACKGROUND_FITS = ["cover", "contain", "fill", "none"] as const;
 export type BackgroundFit = (typeof BACKGROUND_FITS)[number];
 export const DEFAULT_BACKGROUND_FIT: BackgroundFit = "cover";
+/** How much of the page colour covers the background image, in percent. */
+export const MAX_BACKGROUND_DIM = 90;
+export const DEFAULT_BACKGROUND_DIM = 72;
 
-export const DEFAULT_APPEARANCE = {
-  rows: 2,
-  columns: 6,
-  backgroundUrl: "",
-  showClock: false,
-};
-
-export type XenStartAppearance = typeof DEFAULT_APPEARANCE;
-export const SEARCH_ENGINES = ["Google", "DuckDuckGo", "Bing"] as const;
+/** In the order they stack on a phone. */
+export const WIDGET_REGIONS = ["top", "center", "left", "right", "bottom"] as const;
+export type WidgetRegion = (typeof WIDGET_REGIONS)[number];
 export const HUB_SECTIONS = ["pinned", "attention", "activity"] as const;
+export type HubSection = (typeof HUB_SECTIONS)[number];
+export const WIDGET_TYPES = ["spacer", "clock", "search", "links", "today", ...HUB_SECTIONS] as const;
+export type WidgetType = (typeof WIDGET_TYPES)[number];
+/** Far more than fits a page: they only keep one person's page from growing without end. */
+export const WIDGET_LIMIT = 60;
+export const LINK_LIMIT = 100;
+export const MAX_TITLE = 40;
 
 export const CLOCK_FORMATS = ["locale", "12-hour", "24-hour"] as const;
 export type ClockFormat = (typeof CLOCK_FORMATS)[number];
-
-export const WIDGET_REGIONS = ["top", "center", "left", "right", "bottom"] as const;
-export const WIDGET_TYPES = ["search", "links", "clock", "today", ...HUB_SECTIONS] as const;
-export type WidgetRegion = (typeof WIDGET_REGIONS)[number];
-export type WidgetType = (typeof WIDGET_TYPES)[number];
-export type WidgetLayout = Record<WidgetRegion, WidgetType[]>;
-
-export const CENTER_REGIONS = ["top", "center", "bottom"] as const;
-export const REGION_ALIGNMENTS = ["start", "center", "end"] as const;
-export const REGION_HEIGHT_SHARES = [1, 2, 3, 4] as const;
-export const REGION_PADDING_STEP = 8;
-export const MAX_REGION_PADDING = 160;
-
-export interface RegionStyle {
-  height?: (typeof REGION_HEIGHT_SHARES)[number] | null;
-  alignment?: (typeof REGION_ALIGNMENTS)[number];
-  paddingTop?: number;
-}
-
-export type RegionStyles = Partial<Record<WidgetRegion, RegionStyle>>;
-
-export function regionStyle(region: WidgetRegion, styles: RegionStyles = {}): Required<RegionStyle> {
-  return {
-    height: region === "top" || region === "bottom" ? 1 : null,
-    alignment: region === "bottom" ? "end" : "start",
-    paddingTop: 0,
-    ...styles[region],
-  };
-}
-
-export function withRegionStyle(styles: RegionStyles, region: WidgetRegion, style: RegionStyle): RegionStyles {
-  const defaults = regionStyle(region);
-  const overrides: RegionStyle = {};
-  if (style.height !== undefined && style.height !== defaults.height) overrides.height = style.height;
-  if (style.alignment !== undefined && style.alignment !== defaults.alignment) overrides.alignment = style.alignment;
-  if (style.paddingTop !== undefined && style.paddingTop !== defaults.paddingTop)
-    overrides.paddingTop = style.paddingTop;
-  const next = { ...styles };
-  if (Object.keys(overrides).length) next[region] = overrides;
-  else delete next[region];
-  return next;
-}
-
-export function mergeRegionStyles(base: RegionStyles, draft: RegionStyles, latest: RegionStyles): RegionStyles {
-  let next = latest;
-  for (const region of WIDGET_REGIONS) {
-    const original = regionStyle(region, base);
-    const edited = regionStyle(region, draft);
-    const current = regionStyle(region, latest);
-    next = withRegionStyle(next, region, {
-      height: edited.height === original.height ? current.height : edited.height,
-      alignment: edited.alignment === original.alignment ? current.alignment : edited.alignment,
-      paddingTop: edited.paddingTop === original.paddingTop ? current.paddingTop : edited.paddingTop,
-    });
-  }
-  return next;
-}
-
-export type SearchEngine = (typeof SEARCH_ENGINES)[number];
-export type HubSection = (typeof HUB_SECTIONS)[number];
+export const CLOCK_SIZE = { min: 24, max: 160, step: 4 } as const;
+export const TILE_SIZES = ["small", "medium", "large"] as const;
+export type TileSize = (typeof TILE_SIZES)[number];
+export const MAX_LINK_COLUMNS = 8;
+export const MAX_LINK_ROWS = 12;
+/** What a spacer's height is in. "%" is of the window's height. */
+export const SPACER_UNITS = ["px", "%"] as const;
+export type SpacerUnit = (typeof SPACER_UNITS)[number];
+/** A height is a whole number. `step` is for dragging: any height in between can be typed. */
+export const SPACER_HEIGHT = { px: { min: 1, max: 2000, step: 4 }, "%": { min: 1, max: 100, step: 1 } } as const;
+export const isSpacerHeight = (height: number, unit: SpacerUnit) =>
+  Number.isInteger(height) && height >= SPACER_HEIGHT[unit].min && height <= SPACER_HEIGHT[unit].max;
+export const WIDGET_GAP = { min: 0, max: 48, step: 4 } as const;
+export const PAGE_SIDES = { min: 0, max: 240, step: 8 } as const;
 
 export interface QuickLink {
   id: string;
   label: string;
   url: string;
   iconUrl?: string;
-  slot?: number;
+  /** The box it is in, counting along the rows of its group from 0. No other link in the group has the same. */
+  slot: number;
 }
 
-export function quickLinkSlots(links: QuickLink[]): (QuickLink | undefined)[] {
-  const slots = Array.from<QuickLink | undefined>({ length: QUICK_LINK_LIMIT });
-  for (const link of links) {
-    if (link.slot !== undefined) slots[link.slot] = link;
-  }
-  let index = 0;
-  for (const link of links) {
-    if (link.slot !== undefined) continue;
-    while (slots[index]) index++;
-    slots[index++] = link;
-  }
-  return slots;
+interface Titled {
+  /** Shown above the widget, or in place of its own name. Empty for none. */
+  title: string;
 }
 
-export function linksFromSlots(slots: (QuickLink | undefined)[]): QuickLink[] {
-  return slots.flatMap((link, slot) => (link ? [{ ...link, slot }] : []));
+/** The settings each type of widget has. Every widget keeps its own, so a page can have several of one type. */
+interface WidgetSettings {
+  /** `fill` takes the height left in its area, where the area has any (see fillsArea). */
+  spacer: { height: number; unit: SpacerUnit; fill: boolean };
+  /** `timeZone` is null for the device's own. `size` is in px, and shrinks to fit a narrow area. */
+  clock: Titled & {
+    timeZone: string | null;
+    format: ClockFormat;
+    seconds: boolean;
+    date: boolean;
+    size: number;
+    font: ClockFont;
+    weight: ClockWeight;
+  };
+  /** `engine` is the id of a built-in engine or one in the page's `engines`. */
+  search: { engine: string; newTab: boolean };
+  /**
+   * The grid is `columns` by `rows`: boxes that each hold one link or none. `labels` shows the links'
+   * titles. A "rounded" tile takes the cards' corners.
+   */
+  links: Titled & {
+    items: QuickLink[];
+    columns: number;
+    rows: number;
+    tileSize: TileSize;
+    labels: boolean;
+    shape: TileShape;
+  };
+  today: Titled;
+  pinned: Titled;
+  attention: Titled;
+  activity: Titled;
 }
 
-export function moveQuickLink(
-  links: QuickLink[],
+/** One widget on a page: WidgetOf<"clock"> for a type, Widget for any. */
+export type WidgetOf<T extends WidgetType> = { [K in T]: { id: string; type: K } & WidgetSettings[K] }[T];
+export type Widget = WidgetOf<WidgetType>;
+export type WidgetLayout = Record<WidgetRegion, Widget[]>;
+
+const NEW_WIDGET: WidgetSettings = {
+  spacer: { height: 40, unit: "px", fill: false },
+  clock: {
+    title: "",
+    timeZone: null,
+    format: "locale",
+    seconds: false,
+    date: true,
+    size: 64,
+    font: "inherit",
+    weight: 500,
+  },
+  search: { engine: "google", newTab: false },
+  links: { title: "", items: [], columns: 6, rows: 1, tileSize: "medium", labels: true, shape: "rounded" },
+  today: { title: "" },
+  pinned: { title: "" },
+  attention: { title: "" },
+  activity: { title: "" },
+};
+
+export const newWidget = <T extends WidgetType>(
+  type: T,
   id: string,
-  destination: number,
-  visibleSlots: number,
-): QuickLink[] | null {
-  const slots = quickLinkSlots(links);
-  const source = slots.findIndex((link) => link?.id === id);
-  if (source < 0 || source >= visibleSlots || destination < 0 || destination >= visibleSlots) return null;
-  if (source === destination) return links;
-  if (!slots[destination]) {
-    slots[destination] = slots[source];
-    slots[source] = undefined;
-  } else {
-    // Reorder the occupied tiles while leaving empty slots where the user put them.
-    const occupied = slots.flatMap((link, slot) => (link ? [slot] : []));
-    const sorted = occupied.map((slot) => slots[slot]);
-    sorted.splice(occupied.indexOf(destination), 0, ...sorted.splice(occupied.indexOf(source), 1));
-    occupied.forEach((slot, index) => (slots[slot] = sorted[index]));
-  }
-  return linksFromSlots(slots);
+  settings: Partial<WidgetSettings[T]> = {},
+): WidgetOf<T> => ({ id, type, ...structuredClone(NEW_WIDGET[type]), ...settings }) as WidgetOf<T>;
+
+/** The rows a group of links has: the ones it was given, or more when its links need them. */
+export const linkRows = ({ items, columns, rows }: Pick<WidgetOf<"links">, "items" | "columns" | "rows">) =>
+  Math.max(rows, ...items.map(({ slot }) => Math.floor(slot / columns) + 1));
+/** The boxes of a group that have no link. */
+export function emptySlots(group: Pick<WidgetOf<"links">, "items" | "columns" | "rows">): number[] {
+  const taken = new Set(group.items.map(({ slot }) => slot));
+  return Array.from({ length: linkRows(group) * group.columns }, (_, slot) => slot).filter((slot) => !taken.has(slot));
 }
+/** Every link in a box of its own: the one it has, or the first empty one if it has none or another link is there. */
+export function placeLinks<T extends { slot?: number }>(links: readonly T[]): (T & { slot: number })[] {
+  const taken = new Set<number>();
+  const keeps = links.map(({ slot }) => slot !== undefined && !taken.has(slot) && !!taken.add(slot));
+  let free = 0;
+  return links.map((link, i) => {
+    if (keeps[i]) return link as T & { slot: number };
+    while (taken.has(free)) free++;
+    taken.add(free);
+    return { ...link, slot: free };
+  });
+}
+
+/** Only these areas are taller than what is in them, so only there is there something to fill. */
+export const canFill = (region: WidgetRegion) => region !== "top" && region !== "bottom";
+export const fillsArea = (widget: Widget, region: WidgetRegion) =>
+  widget.type === "spacer" && widget.fill && canFill(region);
 
 export interface BookmarkMetadata {
   label: string;
@@ -137,60 +155,50 @@ export interface BookmarkMetadata {
 }
 
 export interface XenStartConfig {
-  links: QuickLink[];
-  engine: SearchEngine;
-  sections: HubSection[];
   revision: number;
-  appearance: XenStartAppearance;
-  layout?: WidgetLayout;
-  regionStyles?: RegionStyles;
-  clockFormat?: ClockFormat;
-  clockSize?: WidgetSize;
-  linkTileSize?: WidgetSize;
-  backgroundImageId?: string | null;
-  backgroundFit?: BackgroundFit;
+  layout: WidgetLayout;
+  /** The search engines the person added. Every search box can use them. */
+  engines: SearchEngine[];
+  /** In px: between widgets, and at the left and right of the page (on a computer). */
+  spacing: { gap: number; sides: number };
+  /** `imageId` is the uploaded image's file; `url` an image elsewhere. At most one is set. */
+  background: { url: string; imageId: string | null; fit: BackgroundFit; dim: number };
+  style: XenStartStyle;
 }
 
 export const defaultXenStartConfig = (): XenStartConfig => ({
-  links: [],
-  engine: "Google",
-  sections: [],
   revision: 0,
-  appearance: { ...DEFAULT_APPEARANCE },
+  layout: {
+    top: [],
+    // The search box and links in the middle of the page. The ids are fixed, so changing this page before it was ever
+    // saved finds the same widgets wherever it is opened.
+    center: [
+      newWidget("spacer", "space-above", { fill: true }),
+      newWidget("search", "search"),
+      newWidget("links", "links"),
+      newWidget("spacer", "space-below", { fill: true }),
+    ],
+    left: [],
+    right: [],
+    bottom: [],
+  },
+  engines: [],
+  spacing: { gap: 16, sides: 24 },
+  background: { url: "", imageId: null, fit: DEFAULT_BACKGROUND_FIT, dim: DEFAULT_BACKGROUND_DIM },
+  style: structuredClone(DEFAULT_STYLE),
 });
 
-export function widgetLayout(config: XenStartConfig): WidgetLayout {
-  return (
-    config.layout ?? {
-      top: [],
-      center: config.appearance.showClock ? ["clock", "search", "links"] : ["search", "links"],
-      left: [],
-      right: [],
-      bottom: HUB_SECTIONS.filter((widget) => config.sections.includes(widget)),
-    }
-  );
-}
+/** What a link is called until its page's title is known. */
+export const defaultLinkLabel = (url: URL) => url.hostname.replace(/^www\./i, "").slice(0, 80);
 
-export function parseQuickLinkUrl(value: string): URL | null {
-  if (!/^https?:\/\//i.test(value.trim())) return null;
+/** Where a site's icon usually is, for pages that don't name one. */
+export const fallbackIconUrl = (url: URL | string) => new URL("/favicon.ico", url).href;
+
+export function isTimeZone(value: string): boolean {
   try {
-    const url = new URL(value.trim());
-    return url.username || url.password ? null : url;
+    new Intl.DateTimeFormat("en", { timeZone: value });
+    return true;
   } catch {
-    return null;
+    return false;
   }
-}
-
-const SEARCH_URLS: Record<SearchEngine, string> = {
-  Google: "https://www.google.com/search",
-  DuckDuckGo: "https://duckduckgo.com/",
-  Bing: "https://www.bing.com/search",
-};
-
-export function searchUrl(engine: SearchEngine, query: string): string | null {
-  const value = query.trim();
-  if (!value) return null;
-  const url = new URL(SEARCH_URLS[engine]);
-  url.searchParams.set("q", value);
-  return url.href;
 }

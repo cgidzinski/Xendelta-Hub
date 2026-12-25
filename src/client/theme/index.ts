@@ -29,6 +29,10 @@ export const FONT_SANS = '"Roboto Variable", "Roboto", "Helvetica", "Arial", san
 export const FONT_MONO =
   'ui-monospace, SFMono-Regular, Menlo, Consolas, "Liberation Mono", "Roboto Mono", "Courier New", monospace';
 
+/** The other typefaces a person can pick for their XenStart page. Both come with the device: nothing is downloaded. */
+export const FONT_SYSTEM = 'system-ui, -apple-system, "Segoe UI", sans-serif';
+export const FONT_SERIF = 'Georgia, "Noto Serif", "Times New Roman", serif';
+
 /** Cyan used for the gem currency icon. */
 export const GEM_COLOR = "#26C6DA";
 
