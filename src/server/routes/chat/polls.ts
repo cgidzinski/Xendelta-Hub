@@ -17,10 +17,11 @@ import {
   pollVoteSchema,
 } from "../../utils/validation";
 import { isPollClosed } from "@shared/chat";
+import type { Id } from "../../utils/objectId";
 
 const ok = (res: Response, data: unknown) => res.json({ status: true, message: "", data });
 
-async function loadPoll(chatId: unknown, seq: string) {
+async function loadPoll(chatId: Id, seq: string) {
   const message = await Message.findOne({ conversationId: chatId, seq: Number(seq), kind: "poll" }).exec();
   if (!message || message.deletedAt || !message.poll?.options) throw new AppError(404, "Poll not found");
   return message;

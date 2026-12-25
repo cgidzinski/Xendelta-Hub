@@ -27,6 +27,7 @@ import {
   type ChatPerson,
   type ChatSystemEvent,
 } from "@shared/chat";
+import type { Id } from "../utils/objectId";
 
 const DEFAULT_AVATAR = "/avatars/default-avatar.png";
 
@@ -242,7 +243,7 @@ export interface NewMessage {
  * Store a message: take the next number, write it, update the conversation's last message and the sender's read
  * position, and show the chat again to anyone who had hidden it. Does not tell anyone; see `publishMessage`.
  */
-export async function appendMessage(chat: { _id: unknown }, input: NewMessage): Promise<MessageDocument> {
+export async function appendMessage(chat: { _id: Id }, input: NewMessage): Promise<MessageDocument> {
   const bumped = await Conversation.findByIdAndUpdate(
     chat._id,
     { $inc: { seq: 1 } },
@@ -446,7 +447,7 @@ registerDriveSource("chat", {
 // ---------- ending ----------
 
 /** A conversation ends when its last member leaves (or an admin clears everything). Attached files stay in XenDrive. */
-export async function deleteChat(conversationId: unknown): Promise<void> {
+export async function deleteChat(conversationId: Id): Promise<void> {
   await deleteEmojiOf({ conversationId: String(conversationId) });
   await Message.deleteMany({ conversationId }).exec();
   await SavedMessage.deleteMany({ conversationId: String(conversationId) }).exec();

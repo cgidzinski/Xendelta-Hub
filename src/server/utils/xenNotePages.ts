@@ -19,6 +19,7 @@ import { AppError } from "./http";
 import { removeAppFiles } from "./appFiles";
 import { trashCutoff } from "./softDelete";
 import { VERSION_GAP_MS } from "./xenNoteVersions";
+import type { Id } from "./objectId";
 
 export const XENNOTE_APP = "xennote";
 
@@ -87,7 +88,7 @@ export async function filesOfPage(pageId: string, fileIds: string[]): Promise<Se
 interface Before {
   doc: unknown;
   title: string;
-  files: unknown[];
+  files: Id[];
   at: Date;
   by: string | null;
 }
@@ -97,7 +98,7 @@ interface Before {
  * for it (typing autosaves, so without the wait a few minutes of writing would use every slot). `force` skips the wait:
  * a save over somebody else's newer one always keeps what it replaced. At most MAX_PAGE_VERSIONS are kept.
  */
-export async function keepPageVersion(pageId: unknown, before: Before, force = false): Promise<boolean> {
+export async function keepPageVersion(pageId: Id, before: Before, force = false): Promise<boolean> {
   if (!force) {
     const newest = await XenNotePageVersion.findOne({ page_id: pageId }, "captured_at")
       .sort({ captured_at: -1 })
@@ -121,7 +122,7 @@ export async function keepPageVersion(pageId: unknown, before: Before, force = f
 }
 
 /** Delete the files uploaded to these pages from storage and from their owners' files. */
-export async function removePageFiles(pageIds: unknown[]): Promise<void> {
+export async function removePageFiles(pageIds: Id[]): Promise<void> {
   if (pageIds.length === 0) return;
   const rows = await FileRecord.find(
     { "space.app": XENNOTE_APP, "space.ref": { $in: pageIds.map(String) } },
@@ -148,24 +149,24 @@ export async function deletePagesForever(filter: Record<string, unknown>): Promi
 }
 
 /** Remove everything a notebook holds (sections, pages, bodies, history, files), for when the notebook is deleted. */
-export async function deleteNotebookPages(notebookId: unknown): Promise<void> {
+export async function deleteNotebookPages(notebookId: Id): Promise<void> {
   await deletePagesForever({ notebook_id: notebookId });
   await XenNoteSection.deleteMany({ notebook_id: notebookId });
 }
 
 /** Put a page in the Trash. */
-export async function trashPage(pageId: unknown, uid: string, now = new Date()): Promise<void> {
+export async function trashPage(pageId: Id, uid: string, now = new Date()): Promise<void> {
   await XenNotePage.updateOne({ _id: pageId }, { $set: { deleted_at: now, deleted_by: uid } });
 }
 
 /** Bring a page back from the Trash. */
-export async function restorePage(pageId: unknown): Promise<void> {
+export async function restorePage(pageId: Id): Promise<void> {
   const clear = { $set: { deleted_at: null, deleted_by: null, deleted_with: null } };
   await XenNotePage.updateOne({ _id: pageId }, clear).setOptions({ includeDeleted: true });
 }
 
 /** Put a section in the Trash, and the pages in it that were not already there (they come back with it). */
-export async function trashSection(sectionId: unknown, uid: string, now = new Date()): Promise<void> {
+export async function trashSection(sectionId: Id, uid: string, now = new Date()): Promise<void> {
   await XenNotePage.updateMany(
     { section_id: sectionId },
     { $set: { deleted_at: now, deleted_by: uid, deleted_with: sectionId } },
@@ -174,14 +175,14 @@ export async function trashSection(sectionId: unknown, uid: string, now = new Da
 }
 
 /** Bring a section back with exactly the pages that went to the Trash with it. */
-export async function restoreSection(sectionId: unknown): Promise<void> {
+export async function restoreSection(sectionId: Id): Promise<void> {
   const clear = { $set: { deleted_at: null, deleted_by: null, deleted_with: null } };
   await XenNotePage.updateMany({ deleted_with: sectionId }, clear).setOptions({ includeDeleted: true });
   await XenNoteSection.updateOne({ _id: sectionId }, clear).setOptions({ includeDeleted: true });
 }
 
 /** Remove a section and everything in it for good. */
-export async function deleteSectionForever(sectionId: unknown): Promise<void> {
+export async function deleteSectionForever(sectionId: Id): Promise<void> {
   await deletePagesForever({ section_id: sectionId });
   await XenNoteSection.deleteOne({ _id: sectionId });
 }
@@ -288,7 +289,7 @@ export async function writePageBody(
         ),
       },
     ],
-    { upsert: true },
+    { upsert: true, updatePipeline: true },
   );
   return { rev: saved.rev, conflict };
 }

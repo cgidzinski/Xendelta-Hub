@@ -18,6 +18,7 @@ import { MAX_PAGES_PER_NOTEBOOK } from "../../../shared/xennote/pages";
 import { emptyDoc, ensureBlockIds } from "../../../shared/xennote/pageSchema";
 import { loadSection, markNotebookChanged, notifyTree, serializeSection, type PageDoc } from "./pageAccess";
 import { loadNotebook, type NotebookDoc } from "./shared";
+import type { Id } from "../../utils/objectId";
 
 const duplicate = (error: unknown) => (error as { code?: number }).code === 11000;
 
@@ -41,7 +42,7 @@ async function sectionFor(notebook: NotebookDoc, kind: "journal" | "templates", 
   }
 }
 
-async function templateIn(notebook: NotebookDoc, id: unknown) {
+async function templateIn(notebook: NotebookDoc, id: Id) {
   const section = await XenNoteSection.findOne({ notebook_id: notebook._id, kind: "templates" }, "_id");
   return section ? XenNotePage.findOne({ _id: id, notebook_id: notebook._id, section_id: section._id }) : null;
 }
@@ -80,7 +81,7 @@ async function initialise(page: PageDoc, uid: string, template: PageDoc | null, 
   }
 }
 
-async function reserve(notebook: NotebookDoc, sectionId: unknown, uid: string, title: string, date?: string) {
+async function reserve(notebook: NotebookDoc, sectionId: Id, uid: string, title: string, date?: string) {
   if ((await XenNotePage.countDocuments({ notebook_id: notebook._id })) >= MAX_PAGES_PER_NOTEBOOK) {
     throw new AppError(400, `A notebook can have up to ${MAX_PAGES_PER_NOTEBOOK} pages`);
   }

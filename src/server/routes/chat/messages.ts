@@ -50,6 +50,7 @@ import { claimSlowmodeTurn } from "../../chat/slowmode";
 import { assertNotTimedOut } from "../../chat/timeout";
 import { CustomEmojiModel } from "../../models/customEmoji";
 import { SavedMessage } from "../../models/savedMessage";
+import type { Id } from "../../utils/objectId";
 
 export function registerMessageRoutes(app: Application) {
   // Search the messages the caller can read: words, a sender, a kind of message, a date range.
@@ -386,7 +387,11 @@ export function registerMessageRoutes(app: Application) {
         throw new AppError(403, "You can't delete other people's messages here");
       }
       const input = bulkDeleteMessagesSchema.parse(req.body);
-      const deletable = { conversationId: context.chat._id, kind: { $in: ["text", "poll"] }, deletedAt: null };
+      const deletable = {
+        conversationId: context.chat._id,
+        kind: { $in: ["text" as const, "poll" as const] },
+        deletedAt: null,
+      };
       const messages =
         "seqs" in input
           ? await Message.find({ ...deletable, seq: { $in: input.seqs } }).exec()
@@ -477,7 +482,7 @@ export function registerMessageRoutes(app: Application) {
   );
 }
 
-async function loadMessage(conversationId: unknown, seq: string) {
+async function loadMessage(conversationId: Id, seq: string) {
   const message = await Message.findOne({ conversationId, seq: Number(seq) }).exec();
   if (!message) throw new AppError(404, "Message not found");
   return message;
@@ -511,7 +516,7 @@ async function announceUpdate(context: ChatContext, message: Awaited<ReturnType<
 }
 
 // The list shows the newest message's text, so changing that message changes the list too.
-async function refreshLastPreview(conversationId: unknown, seq: number, text: string) {
+async function refreshLastPreview(conversationId: Id, seq: number, text: string) {
   await Conversation.updateOne(
     { _id: conversationId, "lastMessage.seq": seq },
     { $set: { "lastMessage.preview": text } },

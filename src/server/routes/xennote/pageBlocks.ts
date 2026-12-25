@@ -15,9 +15,10 @@ import { visiblePagesFilter } from "../../utils/xenNotePageSearch";
 import { loadPage } from "./pageAccess";
 import { blockIdPattern, walkBlocks, type BlockPreview } from "../../../shared/xennote/blockReferences";
 import { deriveFromDoc } from "../../../shared/xennote/deriveFromDoc";
+import type { Id } from "../../utils/objectId";
 
 interface BlockPage {
-  _id: unknown;
+  _id: Id;
   title: string;
   files: unknown[];
 }

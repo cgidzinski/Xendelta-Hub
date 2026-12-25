@@ -41,7 +41,9 @@ const accountModel = (type: "user" | "community"): Model<any> => (type === "user
 const balanceField = (type: "user" | "community") => (type === "user" ? "gems" : "fund");
 
 function storedAccount(account: GemAccount) {
-  return account.type === "house" ? { type: "house" } : { type: account.type, id: new Types.ObjectId(account.id) };
+  return account.type === "house"
+    ? { type: "house" as const }
+    : { type: account.type, id: new Types.ObjectId(account.id) };
 }
 
 function accountOf(stored: { type?: string | null; id?: unknown } | null | undefined): GemAccount {
