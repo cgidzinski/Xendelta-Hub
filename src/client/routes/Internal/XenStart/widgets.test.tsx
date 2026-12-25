@@ -33,7 +33,7 @@ describe("quick links", () => {
 
   it("asks for the first link instead of showing nothing", () => {
     expect(quickLinks({ items: [] })).toContain("Add your first link");
-    expect(quickLinks({ items: [], spots: 4 }, true).match(/"Add link"/g)).toHaveLength(4);
+    expect(quickLinks({ items: [], columns: 4 }, true).match(/"Add link"/g)).toHaveLength(4);
   });
 
   it("are links until they are edited, when every blank spot can be filled", () => {
@@ -42,8 +42,8 @@ describe("quick links", () => {
     const editing = quickLinks({}, true);
     expect(editing).not.toContain("<a ");
     expect(editing).toContain('aria-label="Edit Docs"');
-    expect(quickLinks({ spots: 4 }, true).match(/"Add link"/g)).toHaveLength(3);
-    expect(quickLinks({ spots: 1 }, true)).not.toContain("Add link");
+    expect(quickLinks({ columns: 2, rows: 2 }, true).match(/"Add link"/g)).toHaveLength(3);
+    expect(quickLinks({ columns: 1 }, true)).not.toContain("Add link");
   });
 
   it("still names a link whose title is hidden", () => {

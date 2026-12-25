@@ -1,12 +1,12 @@
 import { useMemo } from "react";
-import { Autocomplete, Button, TextField, Typography } from "@mui/material";
-import AddIcon from "@mui/icons-material/Add";
+import { Autocomplete, TextField, Typography } from "@mui/material";
 import {
   canFill,
   CLOCK_FORMATS,
   CLOCK_SIZE,
+  linkRows,
   MAX_LINK_COLUMNS,
-  MAX_LINK_SPOTS,
+  MAX_LINK_ROWS,
   MAX_TITLE,
   SPACER_HEIGHT,
   TILE_SIZES,
@@ -19,10 +19,9 @@ import { editWidget } from "@shared/xenstartEdit";
 import { CLOCK_FONTS, CLOCK_WEIGHTS, TILE_SHAPES } from "@shared/xenstartStyle";
 import type { EditXenStart } from "../../../../hooks/xenstart/useXenStartEditor";
 import { fontLabels, regionNames } from "../labels";
-import { LiveTextField, SelectField, SliderField, SwitchField } from "./fields";
+import { LiveTextField, SelectField, SliderField, StepperField, SwitchField } from "./fields";
 import SearchOptions from "./SearchOptions";
 
-const columnCounts = Array.from({ length: MAX_LINK_COLUMNS }, (_, index) => index + 1);
 const formatLabels = { locale: "Same as this device", "12-hour": "12-hour", "24-hour": "24-hour" };
 const weightLabels = { 300: "Light", 400: "Regular", 500: "Medium", 700: "Bold" };
 const sizeLabels = { small: "Small", medium: "Medium", large: "Large" };
@@ -120,37 +119,26 @@ function ClockOptions({ clock, edit }: { clock: WidgetOf<"clock">; edit: EditXen
   );
 }
 
-function LinksOptions({
-  links,
-  edit,
-  onAddLink,
-}: {
-  links: WidgetOf<"links">;
-  edit: EditXenStart;
-  onAddLink: () => void;
-}) {
+function LinksOptions({ links, edit }: { links: WidgetOf<"links">; edit: EditXenStart }) {
   const set = setter(links, edit);
   return (
     <>
       <Typography variant="body2" color="text.secondary">
         Click a blank spot to add a link. Click a link to change it, or drag it to move it.
       </Typography>
-      <Button variant="outlined" startIcon={<AddIcon />} onClick={onAddLink} sx={{ alignSelf: "flex-start" }}>
-        Add link
-      </Button>
-      <SliderField
-        label="Spots"
-        value={Math.max(links.spots, links.items.length)}
-        min={1}
-        max={Math.max(MAX_LINK_SPOTS, links.items.length)}
-        step={1}
-        onChange={(spots) => set({ spots: Math.max(spots, links.items.length) })}
-      />
-      <SelectField
-        label="Links per row, at most"
+      <StepperField
+        label="Columns"
         value={links.columns}
-        options={columnCounts}
+        max={MAX_LINK_COLUMNS}
         onChange={(columns) => set({ columns })}
+      />
+      <StepperField
+        label="Rows"
+        value={linkRows(links)}
+        // Every link keeps its spot.
+        min={Math.max(Math.ceil(links.items.length / links.columns), 1)}
+        max={MAX_LINK_ROWS}
+        onChange={(rows) => set({ rows })}
       />
       <SelectField
         label="Tile size"
@@ -176,11 +164,10 @@ interface Props {
   region: WidgetRegion;
   config: XenStartConfig;
   edit: EditXenStart;
-  onAddLink: () => void;
 }
 
 /** The settings this type of widget has. */
-export default function WidgetOptions({ widget, region, config, edit, onAddLink }: Props) {
+export default function WidgetOptions({ widget, region, config, edit }: Props) {
   if (widget.type === "spacer") return <SpacerOptions spacer={widget} region={region} edit={edit} />;
   if (widget.type === "search") return <SearchOptions search={widget} engines={config.engines} edit={edit} />;
   return (
@@ -192,7 +179,7 @@ export default function WidgetOptions({ widget, region, config, edit, onAddLink 
         onChange={(title) => setter<Widget>(widget, edit)({ title })}
       />
       {widget.type === "clock" && <ClockOptions clock={widget} edit={edit} />}
-      {widget.type === "links" && <LinksOptions links={widget} edit={edit} onAddLink={onAddLink} />}
+      {widget.type === "links" && <LinksOptions links={widget} edit={edit} />}
     </>
   );
 }

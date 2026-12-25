@@ -35,8 +35,8 @@ const widgetSchema = new Schema(
     newTab: Boolean,
     // Quick links. Without the default, every other widget would get an empty list.
     items: { type: [linkSchema], default: undefined },
-    spots: Number,
     columns: Number,
+    rows: Number,
     tileSize: { type: String, enum: TILE_SIZES },
     labels: Boolean,
     shape: { type: String, enum: TILE_SHAPES },

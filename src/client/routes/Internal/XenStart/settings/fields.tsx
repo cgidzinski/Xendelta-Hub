@@ -1,5 +1,18 @@
 import { useId, useState, type ReactNode } from "react";
-import { Box, Button, FormControlLabel, MenuItem, Slider, Stack, Switch, TextField, Typography } from "@mui/material";
+import {
+  Box,
+  Button,
+  FormControlLabel,
+  IconButton,
+  MenuItem,
+  Slider,
+  Stack,
+  Switch,
+  TextField,
+  Typography,
+} from "@mui/material";
+import AddIcon from "@mui/icons-material/Add";
+import RemoveIcon from "@mui/icons-material/Remove";
 import { sectionLabelSx } from "../../../../components/ui/surfaceStyles";
 import { RADIUS } from "../../../../theme";
 
@@ -119,14 +132,14 @@ export function SliderField({
 }: {
   label: string;
   value: number;
-  unit?: "%" | "px";
+  unit: "%" | "px";
   min?: number;
   max: number;
   step: number;
   onChange: (value: number) => void;
 }) {
   const id = useId();
-  const text = unit === "%" ? `${value}%` : unit ? `${value} px` : `${value}`;
+  const text = unit === "%" ? `${value}%` : `${value} px`;
   return (
     <Box sx={{ px: 1 }}>
       <Stack direction="row" justifyContent="space-between" sx={{ mx: -1 }}>
@@ -148,6 +161,41 @@ export function SliderField({
         onChange={(_, next) => onChange(next as number)}
       />
     </Box>
+  );
+}
+
+/** A small count, one at a time. */
+export function StepperField({
+  label,
+  value,
+  min = 1,
+  max,
+  onChange,
+}: {
+  label: string;
+  value: number;
+  min?: number;
+  max: number;
+  onChange: (value: number) => void;
+}) {
+  const step = (by: 1 | -1) => (
+    <IconButton
+      aria-label={by < 0 ? `Fewer ${label.toLowerCase()}` : `More ${label.toLowerCase()}`}
+      disabled={by < 0 ? value <= min : value >= max}
+      onClick={() => onChange(value + by)}
+    >
+      {by < 0 ? <RemoveIcon fontSize="small" /> : <AddIcon fontSize="small" />}
+    </IconButton>
+  );
+  return (
+    <Stack role="group" aria-label={label} direction="row" alignItems="center">
+      <Typography sx={{ flex: 1 }}>{label}</Typography>
+      {step(-1)}
+      <Typography role="status" sx={{ minWidth: 28, textAlign: "center" }}>
+        {value}
+      </Typography>
+      {step(1)}
+    </Stack>
   );
 }
 

@@ -158,7 +158,6 @@ export default function EditSidebar({
               config={config}
               edit={edit}
               onSelect={(id) => onSelect({ id })}
-              onAddLink={() => onSelect({ id: widget.id, addingLink: true })}
               onRemove={() => onRemove(widget.id)}
             />
           </Details>

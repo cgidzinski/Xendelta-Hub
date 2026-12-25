@@ -16,12 +16,11 @@ interface Props {
   config: XenStartConfig;
   edit: EditXenStart;
   onSelect: (id: string) => void;
-  onAddLink: () => void;
   onRemove: () => void;
 }
 
 /** One widget: its own settings, then where it is on the page. */
-export default function WidgetSettings({ id, config, edit, onSelect, onAddLink, onRemove }: Props) {
+export default function WidgetSettings({ id, config, edit, onSelect, onRemove }: Props) {
   const found = findWidget(config.layout, id);
   if (!found) return null;
   const { widget, region } = found;
@@ -36,7 +35,7 @@ export default function WidgetSettings({ id, config, edit, onSelect, onAddLink, 
   return (
     <Stack spacing={3} divider={<Divider />}>
       <Stack spacing={2}>
-        <WidgetOptions widget={widget} region={region} config={config} edit={edit} onAddLink={onAddLink} />
+        <WidgetOptions widget={widget} region={region} config={config} edit={edit} />
       </Stack>
       <Group title="Position">
         <Stack direction="row" alignItems="center" spacing={0.5}>

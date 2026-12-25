@@ -92,8 +92,8 @@ function toWidget(type: string, doc: Doc): Doc {
       ...base,
       title: "",
       items: linksInOrder(doc.links ?? []),
-      spots: (doc.appearance?.rows ?? 2) * (doc.appearance?.columns ?? 6),
       columns: doc.appearance?.columns ?? 6,
+      rows: doc.appearance?.rows ?? 2,
       tileSize: doc.linkTileSize ?? "medium",
       labels: doc.labels ?? true,
       shape: doc.shape ?? "rounded",
@@ -216,7 +216,7 @@ export async function down(connection: Connection): Promise<void> {
           engine: Object.keys(ENGINE_IDS).find((name) => ENGINE_IDS[name] === search?.engine) ?? "Google",
           sections: HUB_SECTIONS.filter((widget) => first[widget]),
           appearance: {
-            rows: Math.min(Math.max(Math.ceil(Math.max(items.length, links?.spots ?? 0) / columns), 2), 6),
+            rows: Math.min(Math.max(Math.ceil(items.length / columns), links?.rows ?? 2, 2), 6),
             columns,
             backgroundUrl: doc.background?.url ?? "",
             showClock: !!clock,

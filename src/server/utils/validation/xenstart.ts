@@ -7,6 +7,7 @@ import {
   LINK_LIMIT,
   MAX_BACKGROUND_DIM,
   MAX_LINK_COLUMNS,
+  MAX_LINK_ROWS,
   MAX_TITLE,
   PAGE_SIDES,
   parseQuickLinkUrl,
@@ -65,8 +66,8 @@ const widget = z.discriminatedUnion("type", [
   widgetOf("links", {
     title,
     items: z.array(quickLink).max(LINK_LIMIT),
-    spots: z.number().int().min(1).max(LINK_LIMIT),
     columns: z.number().int().min(1).max(MAX_LINK_COLUMNS),
+    rows: z.number().int().min(1).max(MAX_LINK_ROWS),
     tileSize: z.enum(TILE_SIZES),
     labels: z.boolean(),
     shape: z.enum(TILE_SHAPES),

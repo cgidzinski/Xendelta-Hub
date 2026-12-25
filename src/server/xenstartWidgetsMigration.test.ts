@@ -110,7 +110,7 @@ describe("XenStart widgets migration", () => {
     expect(data.layout.center[1]).toEqual(newWidget("search", "search", { engine: "duckduckgo" }));
     const inOrder = [links[1], links[2], links[0], links[3]].map(({ slot: _slot, ...rest }) => rest);
     expect(data.layout.left[2]).toEqual(
-      newWidget("links", "links", { items: inOrder, spots: 12, columns: 4, tileSize: "small" }),
+      newWidget("links", "links", { items: inOrder, columns: 4, rows: 3, tileSize: "small" }),
     );
     // And it can be saved again as it is.
     await request(t.app).put("/api/xenstart").set("Authorization", `Bearer ${token}`).send(data).expect(200);
@@ -164,7 +164,7 @@ describe("XenStart widgets migration", () => {
     expect(data.layout.center[1]).toEqual(newWidget("search", "search", { engine: custom.id, newTab: true }));
     expect(data.layout.left[0]).toMatchObject({
       type: "links",
-      spots: 12,
+      rows: 3,
       labels: false,
       shape: "circle",
       columns: 4,

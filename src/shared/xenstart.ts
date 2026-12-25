@@ -33,8 +33,7 @@ export const CLOCK_SIZE = { min: 24, max: 160, step: 4 } as const;
 export const TILE_SIZES = ["small", "medium", "large"] as const;
 export type TileSize = (typeof TILE_SIZES)[number];
 export const MAX_LINK_COLUMNS = 8;
-/** The most the slider offers. A group holding more links than its spots has as many spots as links. */
-export const MAX_LINK_SPOTS = 36;
+export const MAX_LINK_ROWS = 12;
 export const SPACER_HEIGHT = { min: 8, max: 400, step: 4 } as const;
 export const WIDGET_GAP = { min: 0, max: 48, step: 4 } as const;
 export const PAGE_SIDES = { min: 0, max: 240, step: 8 } as const;
@@ -68,13 +67,13 @@ interface WidgetSettings {
   /** `engine` is the id of a built-in engine or one in the page's `engines`. */
   search: { engine: string; newTab: boolean };
   /**
-   * `spots` is how many tiles there are: the links, then blank ones to fill while editing. `labels` shows the links'
+   * The grid is `columns` by `rows`: the links, then blank spots to fill while editing. `labels` shows the links'
    * titles. A "rounded" tile takes the cards' corners.
    */
   links: Titled & {
     items: QuickLink[];
-    spots: number;
     columns: number;
+    rows: number;
     tileSize: TileSize;
     labels: boolean;
     shape: TileShape;
@@ -103,7 +102,7 @@ const NEW_WIDGET: WidgetSettings = {
     weight: 500,
   },
   search: { engine: "google", newTab: false },
-  links: { title: "", items: [], spots: 6, columns: 6, tileSize: "medium", labels: true, shape: "rounded" },
+  links: { title: "", items: [], columns: 6, rows: 1, tileSize: "medium", labels: true, shape: "rounded" },
   today: { title: "" },
   pinned: { title: "" },
   attention: { title: "" },
@@ -116,8 +115,11 @@ export const newWidget = <T extends WidgetType>(
   settings: Partial<WidgetSettings[T]> = {},
 ): WidgetOf<T> => ({ id, type, ...structuredClone(NEW_WIDGET[type]), ...settings }) as WidgetOf<T>;
 
-/** The spots of a group that are still blank. */
-export const blankSpots = ({ items, spots }: WidgetOf<"links">) => Math.max(spots - items.length, 0);
+/** The rows a group of links has: the ones it was given, or more when its links need them. */
+export const linkRows = ({ items, columns, rows }: WidgetOf<"links">) =>
+  Math.max(rows, Math.ceil(items.length / columns));
+/** The spots in a group's grid that are still blank. */
+export const blankSpots = (group: WidgetOf<"links">) => linkRows(group) * group.columns - group.items.length;
 
 /** Only these areas are taller than what is in them, so only there is there something to fill. */
 export const canFill = (region: WidgetRegion) => region !== "top" && region !== "bottom";

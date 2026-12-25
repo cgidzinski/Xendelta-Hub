@@ -41,6 +41,8 @@ interface Props {
 const tileWidths: Record<TileSize, number> = { small: 68, medium: 88, large: 120 };
 const iconWidths: Record<TileSize, number> = { small: 24, medium: 30, large: 38 };
 const GAP = 8;
+/** Any smaller and a link is hard to tap. */
+const MIN_TILE = 48;
 
 export default function QuickLinks({
   group,
@@ -106,6 +108,8 @@ export default function QuickLinks({
     );
 
   const width = tileWidths[tileSize];
+  // A row that isn't full is centered, unless its blank spots show.
+  const perRow = showBlanks ? columns : Math.min(columns, items.length);
   const borderRadius = tileRadii[shape];
   const faceSx = {
     width: "100%",
@@ -161,10 +165,10 @@ export default function QuickLinks({
         ref={grid}
         sx={{
           display: "grid",
-          justifyContent: "center",
-          gridTemplateColumns: `repeat(auto-fit, ${width}px)`,
+          // Tiles shrink before a row breaks up.
+          gridTemplateColumns: `repeat(auto-fill, minmax(max(${MIN_TILE}px, calc((100% - ${(perRow - 1) * GAP}px) / ${perRow} - 0.1px)), 1fr))`,
           gap: `${GAP}px`,
-          maxWidth: columns * (width + GAP) - GAP,
+          maxWidth: perRow * (width + GAP) - GAP,
           mx: "auto",
         }}
       >

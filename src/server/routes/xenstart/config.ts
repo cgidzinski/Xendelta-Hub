@@ -31,32 +31,35 @@ type Stored = Partial<Omit<XenStartConfig, "layout" | "background">> & {
 };
 const projection = { _id: 0, __v: 0, owner_id: 0 };
 
-/** The saved settings, with the default for anything saved before it existed. */
-function configResponse({ backgroundFile, ...saved }: Stored): XenStartConfig {
+/**
+ * The settings `defaults` has, as they were saved. Any other a document still holds is left out, since a save with it
+ * would be refused, and one it doesn't have yet gets its default.
+ */
+const known = <T extends object>(defaults: T, saved: Partial<T> = {}): T =>
+  Object.fromEntries(Object.entries(defaults).map(([key, value]) => [key, saved[key as keyof T] ?? value])) as T;
+
+/** The page as it was saved. */
+function configResponse({ backgroundFile, layout, style, ...saved }: Stored): XenStartConfig {
   const defaults = defaultXenStartConfig();
-  const { layout } = saved;
-  const { style } = saved;
   return {
     revision: saved.revision ?? defaults.revision,
     layout: layout
       ? (Object.fromEntries(
           WIDGET_REGIONS.map((region) => [
             region,
-            (layout[region] ?? []).map((widget) => ({ ...newWidget(widget.type, widget.id), ...widget })),
+            (layout[region] ?? []).map((widget) => known<Widget>(newWidget(widget.type, widget.id), widget)),
           ]),
         ) as WidgetLayout)
       : defaults.layout,
     engines: saved.engines ?? defaults.engines,
-    spacing: { ...defaults.spacing, ...saved.spacing },
+    spacing: known(defaults.spacing, saved.spacing),
     background: {
-      ...defaults.background,
-      ...saved.background,
+      ...known(defaults.background, saved.background),
       imageId: backgroundFile ? String(backgroundFile) : null,
     },
-    // Only the settings there are now: a save with any other is refused.
     style: {
-      card: { ...defaults.style.card, ...style?.card },
-      text: { ...defaults.style.text, ...style?.text },
+      card: known(defaults.style.card, style?.card),
+      text: known(defaults.style.text, style?.text),
       accent: style?.accent ?? defaults.style.accent,
     },
   };
