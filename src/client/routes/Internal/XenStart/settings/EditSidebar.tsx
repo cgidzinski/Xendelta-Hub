@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, useState, type ReactNode } from "react";
 import { Box, Drawer, IconButton, Stack, Tab, Tabs, Typography } from "@mui/material";
 import type { SvgIconComponent } from "@mui/icons-material";
 import ArrowBackIcon from "@mui/icons-material/ArrowBack";
@@ -106,6 +106,8 @@ export default function EditSidebar({
   const widget = selection && findWidget(config.layout, selection.id)?.widget;
   const links = widget?.type === "links" ? widget : undefined;
   const link = links?.items.find(({ id }) => id === selection?.link);
+  /** Every link gets a fresh form. */
+  const [linksAdded, setLinksAdded] = useState(0);
   const close = () => onSelect(undefined);
   const back = () => widget && onSelect({ id: widget.id });
 
@@ -131,7 +133,13 @@ export default function EditSidebar({
       {widget ? (
         links && selection.addingLink ? (
           <Details key="add-link" title="Add link" icon={LinkIcon} takeFocus={false} onBack={back} onClose={close}>
-            <AddLink onAdd={(added) => onAddLink(links.id, added)} />
+            <AddLink
+              key={linksAdded}
+              onAdd={(added) => {
+                onAddLink(links.id, added);
+                setLinksAdded(linksAdded + 1);
+              }}
+            />
           </Details>
         ) : links && link ? (
           <Details key={link.id} title="Edit link" icon={LinkIcon} takeFocus={takeFocus} onBack={back} onClose={close}>

@@ -495,7 +495,7 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       "Open search results in a separate tab, and keep XenStart where it is.",
       "Press / to jump to the search box.",
       "Add quick links from a website URL, in as many groups as you like, and drag them into order or to another group.",
-      "Choose how big link tiles are, how many fit in a row, and whether they are square, rounded, or round.",
+      "Choose how many spots there are for links, how many fit in a row, how big the tiles are, and whether they are square, rounded, or round.",
       "Drag widgets anywhere on the page, and add several of the same kind, each with its own settings.",
       "Show clocks for different time zones, with their own title, size, font, time format, seconds, and date.",
       "Put spacers between widgets for exactly as much room as you want, or let one fill the space that is left.",

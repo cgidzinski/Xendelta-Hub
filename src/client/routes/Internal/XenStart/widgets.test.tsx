@@ -22,6 +22,8 @@ describe("quick links", () => {
       <QuickLinks
         group={newWidget("links", "links", { items: [docs], ...group })}
         editing={editing}
+        showBlanks={editing}
+        adding={false}
         onAdd={() => {}}
         onEdit={() => {}}
         onMove={() => {}}
@@ -31,15 +33,17 @@ describe("quick links", () => {
 
   it("asks for the first link instead of showing nothing", () => {
     expect(quickLinks({ items: [] })).toContain("Add your first link");
+    expect(quickLinks({ items: [], spots: 4 }, true).match(/"Add link"/g)).toHaveLength(4);
   });
 
-  it("are links until they are edited, when there is a place to add one", () => {
+  it("are links until they are edited, when every blank spot can be filled", () => {
     expect(quickLinks()).toContain('href="https://docs.example.com"');
     expect(quickLinks()).not.toContain("Add link");
     const editing = quickLinks({}, true);
     expect(editing).not.toContain("<a ");
     expect(editing).toContain('aria-label="Edit Docs"');
-    expect(editing.match(/>Add link</g)).toHaveLength(1);
+    expect(quickLinks({ spots: 4 }, true).match(/"Add link"/g)).toHaveLength(3);
+    expect(quickLinks({ spots: 1 }, true)).not.toContain("Add link");
   });
 
   it("still names a link whose title is hidden", () => {

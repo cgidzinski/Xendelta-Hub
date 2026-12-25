@@ -47,13 +47,14 @@ function linksInOrder(links: Doc[]): Doc[] {
 function ungrouped(doc: Doc): Doc {
   if (!doc.search) return doc;
   const { search, links, clock, background } = doc;
+  const { clock: clockStyle, tiles, ...style } = doc.style ?? {};
   return {
     ...doc,
     links: links?.items,
     engineId: search.engine,
     newTab: search.newTab,
     engines: (search.custom ?? []).map(({ id, name, url }: Doc) => ({ id, name, url })),
-    appearance: { columns: links?.columns, backgroundUrl: background?.url },
+    appearance: { rows: links?.rows, columns: links?.columns, backgroundUrl: background?.url },
     linkTileSize: links?.tileSize,
     clockFormat: clock?.format,
     clockSize: clock?.size,
@@ -61,6 +62,11 @@ function ungrouped(doc: Doc): Doc {
     date: clock?.date,
     backgroundFit: background?.fit,
     dim: background?.dim,
+    ...(doc.style && { style }),
+    clockFont: clockStyle?.font,
+    clockWeight: clockStyle?.weight,
+    labels: tiles?.labels,
+    shape: tiles?.shape,
   };
 }
 
@@ -78,18 +84,19 @@ function toWidget(type: string, doc: Doc): Doc {
       seconds: doc.seconds ?? true,
       date: doc.date ?? false,
       size: CLOCK_SIZES[doc.clockSize] ?? CLOCK_SIZES.medium,
-      font: "inherit",
-      weight: 500,
+      font: doc.clockFont ?? "inherit",
+      weight: doc.clockWeight ?? 500,
     };
   if (type === "links")
     return {
       ...base,
       title: "",
       items: linksInOrder(doc.links ?? []),
+      spots: (doc.appearance?.rows ?? 2) * (doc.appearance?.columns ?? 6),
       columns: doc.appearance?.columns ?? 6,
       tileSize: doc.linkTileSize ?? "medium",
-      labels: true,
-      shape: "rounded",
+      labels: doc.labels ?? true,
+      shape: doc.shape ?? "rounded",
     };
   return { ...base, title: "" };
 }
@@ -158,6 +165,7 @@ export async function up(connection: Connection): Promise<void> {
       {
         $set: {
           layout,
+          ...(doc.style && { style: doc.style }),
           engines: doc.engines ?? [],
           background: { url: appearance.backgroundUrl ?? "", fit: doc.backgroundFit ?? "cover", dim: doc.dim ?? 72 },
         },
@@ -208,7 +216,7 @@ export async function down(connection: Connection): Promise<void> {
           engine: Object.keys(ENGINE_IDS).find((name) => ENGINE_IDS[name] === search?.engine) ?? "Google",
           sections: HUB_SECTIONS.filter((widget) => first[widget]),
           appearance: {
-            rows: Math.min(Math.max(Math.ceil(items.length / columns), 2), 6),
+            rows: Math.min(Math.max(Math.ceil(Math.max(items.length, links?.spots ?? 0) / columns), 2), 6),
             columns,
             backgroundUrl: doc.background?.url ?? "",
             showClock: !!clock,

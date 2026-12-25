@@ -65,6 +65,7 @@ const widget = z.discriminatedUnion("type", [
   widgetOf("links", {
     title,
     items: z.array(quickLink).max(LINK_LIMIT),
+    spots: z.number().int().min(1).max(LINK_LIMIT),
     columns: z.number().int().min(1).max(MAX_LINK_COLUMNS),
     tileSize: z.enum(TILE_SIZES),
     labels: z.boolean(),

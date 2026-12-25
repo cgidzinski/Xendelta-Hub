@@ -91,6 +91,7 @@ describe("XenStart", () => {
           newWidget("links", randomUUID(), {
             title: "Work",
             items: [{ ...link("First"), iconUrl: "https://example.com/icon.png" }, link("Last")],
+            spots: 4,
             columns: 3,
             tileSize: "large",
             labels: false,
@@ -136,6 +137,17 @@ describe("XenStart", () => {
     expect((await get(token).expect(200)).body.data).toEqual({ ...page, revision: 1 });
   });
 
+  it("leaves out style settings that no longer exist, so the page can still be saved", async () => {
+    const { token, user } = await createUser();
+    await save(token, defaultXenStartConfig()).expect(200);
+    await mongoose.connection
+      .collection("xenstarts")
+      .updateOne({ owner_id: String(user._id) }, { $set: { "style.clock": {}, "style.tiles": {} } });
+    const { data } = (await get(token).expect(200)).body;
+    expect(data).toEqual({ ...defaultXenStartConfig(), revision: 1 });
+    await save(token, data).expect(200);
+  });
+
   it("requires authentication and refuses invalid settings", async () => {
     const initial = defaultXenStartConfig();
     const { token } = await createUser();
@@ -168,6 +180,7 @@ describe("XenStart", () => {
         Array.from({ length: LINK_LIMIT + 1 }, () => link("A")),
       ),
       "too many columns": only({ ...links, columns: 9 }),
+      "no spots": only({ ...links, spots: 0 }),
       "no columns": only({ ...links, columns: 0 }),
       "an unknown engine": only(newWidget("search", "search", { engine: "altavista" })),
       "a removed engine": only(newWidget("search", "search", { engine: uuid })),

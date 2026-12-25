@@ -3,7 +3,14 @@ import { Box, Button, ButtonBase, Typography } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import LinkIcon from "@mui/icons-material/Link";
-import { fallbackIconUrl, parseQuickLinkUrl, type QuickLink, type TileSize, type WidgetOf } from "@shared/xenstart";
+import {
+  blankSpots,
+  fallbackIconUrl,
+  parseQuickLinkUrl,
+  type QuickLink,
+  type TileSize,
+  type WidgetOf,
+} from "@shared/xenstart";
 import EmptyState from "../../../../components/ui/EmptyState";
 import { RADIUS } from "../../../../theme";
 import { CARD_BLUR, tileRadii } from "../pageStyle";
@@ -18,6 +25,10 @@ interface Props {
   group: WidgetOf<"links">;
   /** Its links can be changed: the group is selected in edit mode. */
   editing: boolean;
+  /** Show the spots that are still blank: the page is in edit mode. */
+  showBlanks: boolean;
+  /** A link is being added, to the first blank spot. */
+  adding: boolean;
   /** The link whose settings are open. */
   selected?: string;
   onAdd: () => void;
@@ -31,7 +42,17 @@ const tileWidths: Record<TileSize, number> = { small: 68, medium: 88, large: 120
 const iconWidths: Record<TileSize, number> = { small: 24, medium: 30, large: 38 };
 const GAP = 8;
 
-export default function QuickLinks({ group, editing, selected, onAdd, onEdit, onMove, onReceiver }: Props) {
+export default function QuickLinks({
+  group,
+  editing,
+  showBlanks,
+  adding,
+  selected,
+  onAdd,
+  onEdit,
+  onMove,
+  onReceiver,
+}: Props) {
   const { items, columns, tileSize, labels, shape } = group;
   const grid = useRef<HTMLDivElement>(null);
   const [announcement, setAnnouncement] = useState("");
@@ -66,7 +87,7 @@ export default function QuickLinks({ group, editing, selected, onAdd, onEdit, on
     setAnnouncement(`Moved to place ${index + step + 1} of ${items.length}.`);
   };
 
-  if (!items.length && !editing)
+  if (!items.length && !showBlanks)
     return (
       <>
         <WidgetTitle title={group.title} />
@@ -194,23 +215,24 @@ export default function QuickLinks({ group, editing, selected, onAdd, onEdit, on
             )}
           </Box>
         ))}
-        {editing && (
+        {Array.from({ length: showBlanks ? blankSpots(group) : 0 }, (_, blank) => (
           <Box
-            data-link="add"
+            key={blank}
+            data-link="blank"
             sx={{
               ...tileSx,
               borderStyle: "dashed",
               borderColor: "text.secondary",
               pointerEvents: "auto",
-              ...(over === items.length && markedSx),
+              // Links keep together, so the next one goes in the first blank spot.
+              ...(blank === 0 && (adding || over === items.length) && markedSx),
             }}
           >
-            <ButtonBase onClick={onAdd} sx={faceSx}>
+            <ButtonBase onClick={onAdd} aria-label="Add link" sx={faceSx}>
               <AddIcon fontSize="small" />
-              <Typography variant="caption">Add link</Typography>
             </ButtonBase>
           </Box>
-        )}
+        ))}
       </Box>
       {drag && <Box ref={ghost} aria-hidden="true" sx={{ ...ghostSx, ...markedSx, borderRadius }} />}
       {editing && (

@@ -119,14 +119,14 @@ export function SliderField({
 }: {
   label: string;
   value: number;
-  unit: "%" | "px";
+  unit?: "%" | "px";
   min?: number;
   max: number;
   step: number;
   onChange: (value: number) => void;
 }) {
   const id = useId();
-  const text = unit === "%" ? `${value}%` : `${value} px`;
+  const text = unit === "%" ? `${value}%` : unit ? `${value} px` : `${value}`;
   return (
     <Box sx={{ px: 1 }}>
       <Stack direction="row" justifyContent="space-between" sx={{ mx: -1 }}>

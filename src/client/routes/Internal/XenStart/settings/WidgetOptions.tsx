@@ -6,6 +6,7 @@ import {
   CLOCK_FORMATS,
   CLOCK_SIZE,
   MAX_LINK_COLUMNS,
+  MAX_LINK_SPOTS,
   MAX_TITLE,
   SPACER_HEIGHT,
   TILE_SIZES,
@@ -132,11 +133,19 @@ function LinksOptions({
   return (
     <>
       <Typography variant="body2" color="text.secondary">
-        Click a link on the page to change it, or drag it to move it.
+        Click a blank spot to add a link. Click a link to change it, or drag it to move it.
       </Typography>
       <Button variant="outlined" startIcon={<AddIcon />} onClick={onAddLink} sx={{ alignSelf: "flex-start" }}>
         Add link
       </Button>
+      <SliderField
+        label="Spots"
+        value={Math.max(links.spots, links.items.length)}
+        min={1}
+        max={Math.max(MAX_LINK_SPOTS, links.items.length)}
+        step={1}
+        onChange={(spots) => set({ spots: Math.max(spots, links.items.length) })}
+      />
       <SelectField
         label="Links per row, at most"
         value={links.columns}

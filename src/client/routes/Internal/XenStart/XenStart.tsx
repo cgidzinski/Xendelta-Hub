@@ -15,6 +15,7 @@ import HomeOutlinedIcon from "@mui/icons-material/HomeOutlined";
 import { useSnackbar } from "notistack";
 import { Link, useLocation } from "react-router-dom";
 import {
+  blankSpots,
   defaultXenStartConfig,
   newWidget,
   type QuickLink,
@@ -191,8 +192,9 @@ export default function XenStart() {
             {config ? (
               <QuickLinks
                 group={widget}
-                // An empty group shows where its links go as soon as the page is edited.
-                editing={editing && (selection?.id === widget.id || !widget.items.length)}
+                editing={editing && selection?.id === widget.id}
+                showBlanks={editing}
+                adding={editing && selection?.id === widget.id && !!selection.addingLink}
                 selected={selection?.link}
                 onAdd={() => (editing ? select : startEditing)({ id: widget.id, addingLink: true })}
                 onEdit={(link, byKeyboard) => select({ id: widget.id, link: link.id }, byKeyboard)}
@@ -359,7 +361,9 @@ export default function XenStart() {
             onAddLink={(groupId, link) => {
               const id = crypto.randomUUID();
               edit((latest) => addLink(latest, groupId, { id, ...link }));
-              select({ id: groupId });
+              // On to the next blank spot, until the group is full.
+              const group = findWidget(layout, groupId)?.widget;
+              select({ id: groupId, addingLink: group?.type === "links" && blankSpots(group) > 1 });
             }}
             onRemove={takeOff}
             onRemoveLink={takeOffLink}

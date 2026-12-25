@@ -35,7 +35,7 @@ const projection = { _id: 0, __v: 0, owner_id: 0 };
 function configResponse({ backgroundFile, ...saved }: Stored): XenStartConfig {
   const defaults = defaultXenStartConfig();
   const { layout } = saved;
-  const style = { ...defaults.style, ...saved.style };
+  const { style } = saved;
   return {
     revision: saved.revision ?? defaults.revision,
     layout: layout
@@ -53,10 +53,11 @@ function configResponse({ backgroundFile, ...saved }: Stored): XenStartConfig {
       ...saved.background,
       imageId: backgroundFile ? String(backgroundFile) : null,
     },
+    // Only the settings there are now: a save with any other is refused.
     style: {
-      ...style,
-      card: { ...defaults.style.card, ...style.card },
-      text: { ...defaults.style.text, ...style.text },
+      card: { ...defaults.style.card, ...style?.card },
+      text: { ...defaults.style.text, ...style?.text },
+      accent: style?.accent ?? defaults.style.accent,
     },
   };
 }
