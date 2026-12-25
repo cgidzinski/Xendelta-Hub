@@ -1,9 +1,12 @@
+import { pipeline } from "node:stream/promises";
 import type { Application, RequestHandler } from "express";
 import multer from "multer";
 import sharp from "sharp";
 import { BACKGROUND_UPLOAD_LIMIT } from "@shared/xenstart";
 import { authenticateToken } from "../../middleware/auth";
+import { FileRecord } from "../../models/fileRecord";
 import { XenStart } from "../../models/xenstart";
+import { privateStore } from "../../storage";
 import { AppError, callerId } from "../../utils/http";
 import { validateParams, xenStartBackgroundParams } from "../../utils/validation";
 import { XENSTART_API } from "./shared";
@@ -46,16 +49,14 @@ export function registerXenStartBackgroundRoutes(app: Application) {
     authenticateToken,
     validateParams(xenStartBackgroundParams),
     async (req, res) => {
-      const saved = await XenStart.findOne({
-        owner_id: callerId(req),
-        "backgroundImage.id": req.params.imageId,
-      }).select("backgroundImage.data");
-      if (!saved?.backgroundImage?.data) throw new AppError(404, "Background image not found.");
+      const { imageId } = req.params;
+      const used = await XenStart.exists({ owner_id: callerId(req), backgroundFile: imageId });
+      const file = used && (await FileRecord.findById(imageId, "key").lean());
+      if (!file) throw new AppError(404, "Background image not found.");
+      const image = await privateStore.read(file.key);
       // Every upload gets a new id, so what this address returns never changes.
-      res
-        .set("Cache-Control", "private, max-age=31536000, immutable")
-        .type("image/webp")
-        .send(saved.backgroundImage.data);
+      res.set("Cache-Control", "private, max-age=31536000, immutable").type("image/webp");
+      await pipeline(image, res);
     },
   );
 }

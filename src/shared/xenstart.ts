@@ -121,7 +121,7 @@ export interface XenStartConfig {
   engines: SearchEngine[];
   /** In px: between widgets, and at the left and right of the page (on a computer). */
   spacing: { gap: number; sides: number };
-  /** `imageId` names the uploaded image; `url` an image elsewhere. At most one is set. */
+  /** `imageId` is the uploaded image's file; `url` an image elsewhere. At most one is set. */
   background: { url: string; imageId: string | null; fit: BackgroundFit; dim: number };
   style: XenStartStyle;
 }

@@ -28,6 +28,7 @@ import {
   TEXT_SCALES,
   TILE_SHAPES,
 } from "@shared/xenstartStyle";
+import { objectIdSchema } from "./core";
 
 const quickLink = z.object({
   id: z.uuid(),
@@ -37,7 +38,7 @@ const quickLink = z.object({
 });
 
 export const xenStartBookmarkSchema = z.object({ url: quickLink.shape.url });
-export const xenStartBackgroundParams = z.object({ imageId: z.uuid() });
+export const xenStartBackgroundParams = z.object({ imageId: objectIdSchema });
 
 const isUnique = (values: string[]) => new Set(values.map((value) => value.toLowerCase())).size === values.length;
 const stepped = ({ min, max, step }: { min: number; max: number; step: number }) =>
@@ -107,7 +108,7 @@ const background = z.strictObject({
     .trim()
     .max(2048)
     .refine((value) => value === "" || parseQuickLinkUrl(value)?.protocol === "https:", "Enter an HTTPS image URL."),
-  imageId: z.uuid().nullable(),
+  imageId: objectIdSchema.nullable(),
   fit: z.enum(BACKGROUND_FITS),
   dim: z.number().int().min(0).max(MAX_BACKGROUND_DIM),
 });

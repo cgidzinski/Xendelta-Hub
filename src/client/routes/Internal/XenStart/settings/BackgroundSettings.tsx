@@ -1,5 +1,5 @@
 import { useState } from "react";
-import { Box, Button, Stack, TextField } from "@mui/material";
+import { Box, Button, Stack, TextField, Typography } from "@mui/material";
 import UploadOutlinedIcon from "@mui/icons-material/UploadOutlined";
 import {
   BACKGROUND_FITS,
@@ -77,6 +77,9 @@ export default function BackgroundSettings({ background, hasImage, edit }: Props
           </Button>
         )}
       </Stack>
+      <Typography variant="caption" color="text.secondary">
+        An uploaded image counts toward your storage.
+      </Typography>
       <TextField
         label="Or use an image address"
         placeholder="https://example.com/photo.jpg"

@@ -102,7 +102,7 @@ describe("XenStart widgets migration", () => {
       .body as { data: XenStartConfig };
     const defaults = defaultXenStartConfig();
     expect(data).toMatchObject({ revision: 8, spacing: defaults.spacing, style: defaults.style, engines: [] });
-    expect(data.background).toEqual({ ...defaults.background, fit: "contain", imageId: image.id });
+    expect(data.background).toEqual({ ...defaults.background, fit: "contain" });
     // What people had keeps looking the same: the old clock had seconds and no date.
     expect(data.layout.top).toEqual([
       newWidget("clock", "clock", { format: "24-hour", size: 88, seconds: true, date: false }),

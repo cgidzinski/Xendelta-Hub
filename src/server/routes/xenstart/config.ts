@@ -1,4 +1,3 @@
-import { randomUUID } from "node:crypto";
 import type { Application } from "express";
 import type { z } from "zod";
 import { MongoServerError } from "mongodb";
@@ -17,22 +16,23 @@ import { XenStart } from "../../models/xenstart";
 import { realtime } from "../../realtime";
 import { AppError, callerId } from "../../utils/http";
 import { validate, xenStartConfigSchema } from "../../utils/validation";
+import { removeBackground, storeBackground } from "../../utils/xenStartFiles";
 import { processBackground, readBackgroundUpload } from "./background";
 import { XENSTART_API } from "./shared";
 
 const conflict = () => new AppError(409, XENSTART_CONFLICT);
 
 type Saved<T extends Widget = Widget> = T extends Widget ? Pick<T, "id" | "type"> & Partial<T> : never;
-/** What a document holds: the config, with the uploaded image kept apart from the background's settings. */
+/** What a document holds: the config, with the uploaded image's file kept apart from the background's settings. */
 type Stored = Partial<Omit<XenStartConfig, "layout" | "background">> & {
   layout?: Partial<Record<WidgetRegion, Saved[]>>;
   background?: Partial<Omit<XenStartConfig["background"], "imageId">>;
-  backgroundImage?: { id: string };
+  backgroundFile?: { toString(): string };
 };
-const projection = { _id: 0, __v: 0, owner_id: 0, "backgroundImage.data": 0 };
+const projection = { _id: 0, __v: 0, owner_id: 0 };
 
 /** The saved settings, with the default for anything saved before it existed. */
-function configResponse({ backgroundImage, ...saved }: Stored): XenStartConfig {
+function configResponse({ backgroundFile, ...saved }: Stored): XenStartConfig {
   const defaults = defaultXenStartConfig();
   const { layout } = saved;
   const style = { ...defaults.style, ...saved.style };
@@ -48,7 +48,11 @@ function configResponse({ backgroundImage, ...saved }: Stored): XenStartConfig {
       : defaults.layout,
     engines: saved.engines ?? defaults.engines,
     spacing: { ...defaults.spacing, ...saved.spacing },
-    background: { ...defaults.background, ...saved.background, imageId: backgroundImage?.id ?? null },
+    background: {
+      ...defaults.background,
+      ...saved.background,
+      imageId: backgroundFile ? String(backgroundFile) : null,
+    },
     style: {
       ...style,
       card: { ...defaults.style.card, ...style.card },
@@ -67,34 +71,40 @@ export function registerXenStartConfigRoutes(app: Application) {
     const owner_id = callerId(req);
     const { revision, background, ...config } = req.body as z.output<typeof xenStartConfigSchema>;
     const { imageId, ...backgroundSettings } = background;
-    const image = req.file ? { id: randomUUID(), data: await processBackground(req.file.buffer) } : undefined;
+    const image = req.file && (await storeBackground(owner_id, await processBackground(req.file.buffer)));
     const next = {
       ...config,
       revision: revision + 1,
       background: { ...backgroundSettings, ...(image && { url: "" }) },
-      ...(image && { backgroundImage: image }),
+      ...(image && { backgroundFile: image }),
     };
     const clearImage = !image && (imageId === null || !!background.url);
+    /** The image the page had, if it keeps none or another one. */
+    let unused: Stored["backgroundFile"];
     let data: XenStartConfig;
-    if (revision === 0) {
-      try {
+    try {
+      if (revision === 0) {
         // Ensure the unique owner index is ready before concurrent first saves.
         await XenStart.init();
         await XenStart.create({ owner_id, ...next });
-      } catch (error) {
-        if (error instanceof MongoServerError && error.code === 11000) throw conflict();
-        throw error;
+        data = configResponse(next);
+      } else {
+        const before = await XenStart.findOneAndUpdate(
+          { owner_id, revision },
+          { $set: next, ...(clearImage && { $unset: { backgroundFile: 1 } }) },
+          { projection: { backgroundFile: 1 } },
+        ).lean<Stored>();
+        if (!before) throw conflict();
+        const replaced = !!image || clearImage;
+        if (replaced) unused = before.backgroundFile;
+        data = configResponse({ ...(!replaced && { backgroundFile: before.backgroundFile }), ...next });
       }
-      data = configResponse(next);
-    } else {
-      const saved = await XenStart.findOneAndUpdate(
-        { owner_id, revision },
-        { $set: next, ...(clearImage && { $unset: { backgroundImage: 1 } }) },
-        { new: true, projection },
-      ).lean<Stored>();
-      if (!saved) throw conflict();
-      data = configResponse(saved);
+    } catch (error) {
+      if (image) await removeBackground(image);
+      if (error instanceof MongoServerError && error.code === 11000) throw conflict();
+      throw error;
     }
+    if (unused) await removeBackground(unused);
     realtime.toUsers([owner_id], "xenstart:update");
     res.json({ status: true, message: "Saved", data });
   });

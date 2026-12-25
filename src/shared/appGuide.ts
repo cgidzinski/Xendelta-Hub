@@ -503,7 +503,7 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       "See due and overdue routines and mark them done from the Today widget.",
       "Pick your own colors, see-through cards, borders, corners, fonts, and text size, or start from a ready-made style.",
       "Get a warning when your colors make text hard to read, with a button that fixes it.",
-      "Upload a free background image or use an image address, then choose how it fits the screen and how much to dim it.",
+      "Upload a background image, which counts toward your storage, or use an image address. Choose how it fits the screen and how much to dim it.",
       "Copy the address to set XenStart as your browser homepage.",
     ],
     tips: [

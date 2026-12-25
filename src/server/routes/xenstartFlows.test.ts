@@ -13,6 +13,11 @@ import {
   type WidgetRegion,
   type XenStartConfig,
 } from "@shared/xenstart";
+import { billingMonth } from "@shared/billing";
+import { FileRecord } from "../models/fileRecord";
+import { UsageRecord } from "../models/usageRecord";
+import { removeAccountFiles } from "../utils/accountFiles";
+import { bucketView } from "../testing/storage";
 import { createUser, startTestApp, type TestApp } from "../testing/testApp";
 
 const { fetchPublic } = vi.hoisted(() => ({ fetchPublic: vi.fn() }));
@@ -23,7 +28,11 @@ const path = "/api/xenstart";
 const usagePath = "/api/feed/usage";
 
 beforeAll(async () => {
-  t = await startTestApp([() => import("./xenstart/index.js"), () => import("./feed/index.js")]);
+  t = await startTestApp([
+    () => import("./xenstart/index.js"),
+    () => import("./feed/index.js"),
+    () => import("./storage.js"),
+  ]);
 }, 180_000);
 afterAll(async () => {
   await t?.stop();
@@ -243,7 +252,7 @@ describe("XenStart", () => {
     expect((await lookup("https://www.example.com").expect(200)).body.data).toEqual({ label: "example.com" });
   });
 
-  it("stores one private background, keeps it through other edits, and clears it on replacement or removal", async () => {
+  it("stores one private background on the person's bill, and removes it once replaced or removed", async () => {
     const [owner, other] = await Promise.all([createUser(), createUser()]);
     const png = await sharp({ create: { width: 20, height: 10, channels: 3, background: "white" } })
       .png()
@@ -254,13 +263,24 @@ describe("XenStart", () => {
         .set(auth(owner.token))
         .field("config", JSON.stringify(config))
         .attach("background", bytes, "background.png");
+    /** What the person's bill counts, each with its file in the bucket. */
+    const stored = async () => {
+      const files = await FileRecord.find({ "payer.id": String(owner.user._id) }).lean();
+      expect(files.every(({ key }) => bucketView("private").has(key))).toBe(true);
+      return files.map(({ _id }) => String(_id));
+    };
     const initial = defaultXenStartConfig();
     await upload(initial, Buffer.from("not an image")).expect(400);
     expect((await get(owner.token).expect(200)).body.data).toEqual(initial);
 
     const uploaded = (await upload(initial).expect(200)).body.data;
     const imagePath = `${path}/background/${uploaded.background.imageId}`;
-    expect(uploaded).not.toHaveProperty("backgroundImage");
+    expect(uploaded).not.toHaveProperty("backgroundFile");
+    expect(await stored()).toEqual([uploaded.background.imageId]);
+    const listed = await request(t.app).get("/api/storage/app-files").set(auth(owner.token)).expect(200);
+    expect(listed.body.data.apps).toMatchObject([
+      { app: "xenstart", label: "XenStart", groups: [{ label: "Page background", count: 1 }] },
+    ]);
     expect((await get(owner.token).expect(200)).body.data).toEqual(uploaded);
     const image = await request(t.app)
       .get(imagePath)
@@ -278,18 +298,59 @@ describe("XenStart", () => {
     const retained = (await save(owner.token, withLinks(uploaded, [link("A")])).expect(200)).body.data;
     expect(retained.background.imageId).toBe(uploaded.background.imageId);
     await upload(uploaded).expect(409);
+    await upload(initial).expect(409);
+    expect(await stored()).toEqual([uploaded.background.imageId]);
     const replaced = (await upload(retained).expect(200)).body.data;
     expect(replaced.background.imageId).not.toBe(uploaded.background.imageId);
+    expect(await stored()).toEqual([replaced.background.imageId]);
     await request(t.app).get(imagePath).set(auth(owner.token)).expect(404);
 
     const background = { ...replaced.background, imageId: null };
     const removed = (await save(owner.token, { ...replaced, background }).expect(200)).body.data;
     expect(removed.background.imageId).toBeNull();
+    expect(await stored()).toEqual([]);
     await request(t.app).get(`${path}/background/${replaced.background.imageId}`).set(auth(owner.token)).expect(404);
     const restored = (await upload(removed).expect(200)).body.data;
     const url = "https://example.com/wallpaper.jpg";
     const remote = (await save(owner.token, { ...restored, background: { ...restored.background, url } }).expect(200))
       .body.data;
     expect(remote.background).toMatchObject({ url, imageId: null });
+    expect(await stored()).toEqual([]);
+  });
+
+  it("refuses an upload from someone who can't store more, and still saves everything else", async () => {
+    const { user, token } = await createUser();
+    await UsageRecord.create({
+      account: { type: "user", id: user._id },
+      month: billingMonth(),
+      center: "storage",
+      units: 1e18,
+    });
+    const png = await sharp({ create: { width: 4, height: 4, channels: 3, background: "white" } })
+      .png()
+      .toBuffer();
+    await request(t.app)
+      .put(path)
+      .set(auth(token))
+      .field("config", JSON.stringify(defaultXenStartConfig()))
+      .attach("background", png, "background.png")
+      .expect(402);
+    expect(await FileRecord.countDocuments({ uploadedBy: user._id })).toBe(0);
+    await save(token, defaultXenStartConfig()).expect(200);
+  });
+
+  it("drops the background when the person's files are removed with their account", async () => {
+    const { user, token } = await createUser();
+    const png = await sharp({ create: { width: 4, height: 4, channels: 3, background: "white" } })
+      .png()
+      .toBuffer();
+    await request(t.app)
+      .put(path)
+      .set(auth(token))
+      .field("config", JSON.stringify(defaultXenStartConfig()))
+      .attach("background", png, "background.png")
+      .expect(200);
+    expect(await removeAccountFiles(String(user._id))).toBe(1);
+    expect((await get(token).expect(200)).body.data.background.imageId).toBeNull();
   });
 });

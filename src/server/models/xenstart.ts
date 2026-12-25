@@ -50,10 +50,8 @@ const xenStartSchema = new Schema({
   engines: [new Schema({ id: required(String), name: required(String), url: required(String) }, { _id: false })],
   spacing: group({ gap: Number, sides: Number }),
   background: group({ url: String, fit: { type: String, enum: BACKGROUND_FITS }, dim: Number }),
-  /** The uploaded image itself, apart from the settings so they can be read without it. */
-  backgroundImage: {
-    type: new Schema({ id: required(String), data: { type: Buffer, required: true } }, { _id: false }),
-  },
+  /** The uploaded image's FileRecord (utils/xenStartFiles.ts). */
+  backgroundFile: { type: Schema.Types.ObjectId, ref: "FileRecord" },
   style: group({
     card: group({
       color: String,
