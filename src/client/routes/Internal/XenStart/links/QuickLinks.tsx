@@ -1,39 +1,37 @@
-import { useRef, useState, type KeyboardEvent, type ReactNode } from "react";
-import { Box, Button, ButtonBase, Typography } from "@mui/material";
+import { useEffect, useRef, useState, type KeyboardEvent, type ReactNode } from "react";
+import { Box, ButtonBase, Typography } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
-import LinkIcon from "@mui/icons-material/Link";
 import {
-  blankSpots,
   fallbackIconUrl,
+  linkRows,
   parseQuickLinkUrl,
   type QuickLink,
   type TileSize,
   type WidgetOf,
 } from "@shared/xenstart";
-import EmptyState from "../../../../components/ui/EmptyState";
 import { RADIUS } from "../../../../theme";
 import { CARD_BLUR, tileRadii } from "../pageStyle";
 import { ghostSx, useDrag } from "../useDrag";
 import WidgetTitle from "../widgets/WidgetTitle";
 import LinkIconImage from "./LinkIconImage";
 
-/** A place among this group's links, or another group. */
-type Target = { index: number } | { group: string };
+/** A box in this group or another one. Without a slot, the first empty box of that group. */
+type Target = { group: string; slot?: number };
 
 interface Props {
   group: WidgetOf<"links">;
   /** Its links can be changed: the group is selected in edit mode. */
   editing: boolean;
-  /** Show the spots that are still blank: the page is in edit mode. */
-  showBlanks: boolean;
-  /** A link is being added, to the first blank spot. */
-  adding: boolean;
+  /** The page is in edit mode. */
+  customizing: boolean;
+  /** The empty box a link is being added to. */
+  adding?: number;
   /** The link whose settings are open. */
   selected?: string;
-  onAdd: () => void;
+  onAdd: (slot: number) => void;
   onEdit: (link: QuickLink, byKeyboard: boolean) => void;
-  onMove: (id: string, groupId: string, index?: number) => void;
+  onMove: (id: string, groupId: string, slot?: number) => void;
   /** The other group a link is being dragged over. */
   onReceiver: (groupId?: string) => void;
 }
@@ -47,7 +45,7 @@ const MIN_TILE = 48;
 export default function QuickLinks({
   group,
   editing,
-  showBlanks,
+  customizing,
   adding,
   selected,
   onAdd,
@@ -56,60 +54,50 @@ export default function QuickLinks({
   onReceiver,
 }: Props) {
   const { items, columns, tileSize, labels, shape } = group;
+  const slots = linkRows(group) * columns;
   const grid = useRef<HTMLDivElement>(null);
   const [announcement, setAnnouncement] = useState("");
   const { drag, handleProps, ghost } = useDrag<Target>({
     targetAt: (x, y, dragged) => {
       const under = document.elementFromPoint(x, y);
       const tile = under?.closest<HTMLElement>("[data-link]");
-      const other = under?.closest<HTMLElement>("[data-links]")?.dataset.widget;
-      let target: Target | undefined;
-      if (tile && grid.current?.contains(tile)) {
-        const index = items.findIndex(({ id }) => id === tile.dataset.link);
-        if (index < 0) target = { index: items.length };
-        else if (items[index].id !== dragged) target = { index };
-      } else if (other && other !== group.id) target = { group: other };
-      onReceiver(target && "group" in target ? target.group : undefined);
+      const over = under?.closest<HTMLElement>("[data-links]")?.dataset.widget;
+      const target: Target | undefined =
+        over && tile && tile.dataset.link !== dragged
+          ? { group: over, slot: Number(tile.dataset.slot) }
+          : over && over !== group.id
+            ? { group: over }
+            : undefined;
+      onReceiver(target?.group !== group.id ? target?.group : undefined);
       return target;
     },
     onDrop: (id, target) => {
       onReceiver(undefined);
-      if ("group" in target) onMove(id, target.group);
-      else onMove(id, group.id, target.index);
+      onMove(id, target.group, target.slot);
     },
   });
-  const moveByKey = (event: KeyboardEvent, id: string, index: number) => {
+  // A link that moves along the grid can lose the focus on its way.
+  const movedByKey = useRef<string>(undefined);
+  useEffect(() => {
+    if (movedByKey.current)
+      grid.current?.querySelector<HTMLElement>(`[data-link="${movedByKey.current}"] > button`)?.focus();
+    movedByKey.current = undefined;
+  }, [items]);
+  const moveByKey = (event: KeyboardEvent, { id, slot }: QuickLink) => {
     if (!grid.current) return;
     const perRow = getComputedStyle(grid.current).gridTemplateColumns.split(" ").length;
     const step = { ArrowLeft: -1, ArrowRight: 1, ArrowUp: -perRow, ArrowDown: perRow }[event.key];
     if (!step) return;
     event.preventDefault();
-    if (index + step < 0 || index + step >= items.length) return;
-    onMove(id, group.id, index + step);
-    setAnnouncement(`Moved to place ${index + step + 1} of ${items.length}.`);
+    const next = slot + step;
+    if (next < 0 || next >= slots) return;
+    movedByKey.current = id;
+    onMove(id, group.id, next);
+    setAnnouncement(`Moved to ${boxName(next)}.`);
   };
-
-  if (!items.length && !showBlanks)
-    return (
-      <>
-        <WidgetTitle title={group.title} />
-        <EmptyState
-          icon={<LinkIcon />}
-          title="No quick links yet"
-          description="Keep the sites you open most one click away."
-          action={
-            <Button variant="contained" startIcon={<AddIcon />} onClick={onAdd}>
-              Add your first link
-            </Button>
-          }
-          sx={{ py: 3 }}
-        />
-      </>
-    );
+  const boxName = (slot: number) => `row ${Math.floor(slot / columns) + 1}, column ${(slot % columns) + 1}`;
 
   const width = tileWidths[tileSize];
-  // A row that isn't full is centered, unless its blank spots show.
-  const perRow = showBlanks ? columns : Math.min(columns, items.length);
   const borderRadius = tileRadii[shape];
   const faceSx = {
     width: "100%",
@@ -156,7 +144,7 @@ export default function QuickLinks({
       </>
     );
   };
-  const over = drag?.target && "index" in drag.target ? drag.target.index : undefined;
+  const over = drag?.target?.group === group.id ? drag.target.slot : undefined;
 
   return (
     <>
@@ -166,77 +154,87 @@ export default function QuickLinks({
         sx={{
           display: "grid",
           // Tiles shrink before a row breaks up.
-          gridTemplateColumns: `repeat(auto-fill, minmax(max(${MIN_TILE}px, calc((100% - ${(perRow - 1) * GAP}px) / ${perRow} - 0.1px)), 1fr))`,
+          gridTemplateColumns: `repeat(auto-fill, minmax(max(${MIN_TILE}px, calc((100% - ${(columns - 1) * GAP}px) / ${columns} - 0.1px)), 1fr))`,
           gap: `${GAP}px`,
-          maxWidth: perRow * (width + GAP) - GAP,
+          maxWidth: columns * (width + GAP) - GAP,
           mx: "auto",
         }}
       >
-        {items.map((link, index) => (
-          <Box
-            key={link.id}
-            data-link={link.id}
-            sx={{
-              ...tileSx,
-              ...((over === index || (editing && selected === link.id)) && markedSx),
-              ...(drag?.id === link.id && { opacity: 0.4 }),
-              ...(editing && { pointerEvents: "auto" }),
-            }}
-          >
-            {editing ? (
-              <ButtonBase
-                {...handleProps(link.id, { touch: true, copy: (handle) => handle.parentElement })}
-                disableRipple
-                onClick={(event) => onEdit(link, event.detail === 0)}
-                onKeyDown={(event) => moveByKey(event, link.id, index)}
-                aria-label={`Edit ${link.label}`}
-                aria-description="Use the arrow keys to move this link."
-                sx={{ ...faceSx, touchAction: "none", userSelect: "none" }}
-              >
-                {face(link)}
-                <Box
-                  component="span"
-                  sx={{
-                    position: "absolute",
-                    top: 4,
-                    right: 4,
-                    display: "grid",
-                    placeItems: "center",
-                    width: 20,
-                    height: 20,
-                    borderRadius: RADIUS.sm,
-                    bgcolor: "primary.main",
-                    color: "primary.contrastText",
-                  }}
+        {Array.from({ length: slots }, (_, slot) => {
+          const link = items.find((item) => item.slot === slot);
+          return link ? (
+            <Box
+              key={link.id}
+              data-link={link.id}
+              data-slot={slot}
+              sx={{
+                ...tileSx,
+                ...((over === slot || (editing && selected === link.id)) && markedSx),
+                ...(drag?.id === link.id && { opacity: 0.4 }),
+                ...(editing && { pointerEvents: "auto" }),
+              }}
+            >
+              {editing ? (
+                <ButtonBase
+                  {...handleProps(link.id, { touch: true, copy: (handle) => handle.parentElement })}
+                  disableRipple
+                  onClick={(event) => onEdit(link, event.detail === 0)}
+                  onKeyDown={(event) => moveByKey(event, link)}
+                  aria-label={`Edit ${link.label}`}
+                  aria-description="Use the arrow keys to move this link."
+                  sx={{ ...faceSx, touchAction: "none", userSelect: "none" }}
                 >
-                  <EditOutlinedIcon sx={{ fontSize: 14 }} />
-                </Box>
+                  {face(link)}
+                  <Box
+                    component="span"
+                    sx={{
+                      position: "absolute",
+                      top: 4,
+                      right: 4,
+                      display: "grid",
+                      placeItems: "center",
+                      width: 20,
+                      height: 20,
+                      borderRadius: RADIUS.sm,
+                      bgcolor: "primary.main",
+                      color: "primary.contrastText",
+                    }}
+                  >
+                    <EditOutlinedIcon sx={{ fontSize: 14 }} />
+                  </Box>
+                </ButtonBase>
+              ) : (
+                <ButtonBase component="a" href={link.url} sx={faceSx} title={link.label} aria-label={link.label}>
+                  {face(link)}
+                </ButtonBase>
+              )}
+            </Box>
+          ) : (
+            <Box
+              key={slot}
+              data-link="empty"
+              data-slot={slot}
+              sx={{
+                ...tileSx,
+                borderColor: "transparent",
+                bgcolor: "action.selected",
+                pointerEvents: "auto",
+                ...((over === slot || adding === slot) && markedSx),
+                // While the page is only used, the boxes keep quiet.
+                ...(!customizing && items.length > 0 && { "&:not(:hover) svg": { opacity: 0 } }),
+              }}
+            >
+              <ButtonBase
+                onClick={() => onAdd(slot)}
+                tabIndex={customizing || !items.length ? 0 : -1}
+                aria-label={`Add link in ${boxName(slot)}`}
+                sx={faceSx}
+              >
+                <AddIcon fontSize="small" />
               </ButtonBase>
-            ) : (
-              <ButtonBase component="a" href={link.url} sx={faceSx} title={link.label} aria-label={link.label}>
-                {face(link)}
-              </ButtonBase>
-            )}
-          </Box>
-        ))}
-        {Array.from({ length: showBlanks ? blankSpots(group) : 0 }, (_, blank) => (
-          <Box
-            key={blank}
-            data-link="blank"
-            sx={{
-              ...tileSx,
-              borderStyle: "dashed",
-              borderColor: "text.secondary",
-              pointerEvents: "auto",
-              // Links keep together, so the next one goes in the first blank spot.
-              ...(blank === 0 && (adding || over === items.length) && markedSx),
-            }}
-          >
-            <ButtonBase onClick={onAdd} aria-label="Add link" sx={faceSx}>
-              <AddIcon fontSize="small" />
-            </ButtonBase>
-          </Box>
-        ))}
+            </Box>
+          );
+        })}
       </Box>
       {drag && <Box ref={ghost} aria-hidden="true" sx={{ ...ghostSx, ...markedSx, borderRadius }} />}
       {editing && (

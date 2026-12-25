@@ -108,9 +108,10 @@ describe("XenStart widgets migration", () => {
       newWidget("clock", "clock", { format: "24-hour", size: 88, seconds: true, date: false }),
     ]);
     expect(data.layout.center[1]).toEqual(newWidget("search", "search", { engine: "duckduckgo" }));
-    const inOrder = [links[1], links[2], links[0], links[3]].map(({ slot: _slot, ...rest }) => rest);
+    // Everyone stays in their spot; the others take the free ones.
+    const inSpots = [links[1], links[2], links[3], links[0]].map((item, slot) => ({ ...item, slot }));
     expect(data.layout.left[2]).toEqual(
-      newWidget("links", "links", { items: inOrder, columns: 4, rows: 3, tileSize: "small" }),
+      newWidget("links", "links", { items: inSpots, columns: 4, rows: 3, tileSize: "small" }),
     );
     // And it can be saved again as it is.
     await request(t.app).put("/api/xenstart").set("Authorization", `Bearer ${token}`).send(data).expect(200);
@@ -188,7 +189,7 @@ describe("XenStart widgets migration", () => {
       ...expected,
       revision: 9,
       regionStyles: {},
-      links: [links[1], links[2], links[0], links[3]].map((item, slot) => ({ ...item, slot })),
+      links: [links[1], links[2], links[3], links[0]].map((item, slot) => ({ ...item, slot })),
     });
     expect(backgroundImage.id).toBe(image.id);
     expect(await collection().findOne({ owner_id: "oldest" })).toMatchObject({

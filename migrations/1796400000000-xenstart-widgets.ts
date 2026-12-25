@@ -27,17 +27,17 @@ type Region = (typeof REGIONS)[number];
 type Doc = Record<string, any>;
 type RegionStyle = { height?: number | null; alignment?: "start" | "center" | "end"; paddingTop?: number };
 
-/** The old links kept the spot they were put in; ones without a spot took the free ones in turn. */
-function linksInOrder(links: Doc[]): Doc[] {
+/** Links keep the spot they were put in. The ones without a spot, or past the end of the grid, take the free ones. */
+function linksInSpots(links: Doc[], size: number): Doc[] {
   const spots: Doc[] = [];
-  for (const link of links) if (link.slot !== undefined) spots[link.slot] = link;
+  const keeps = links.map((link) => link.slot < size && !spots[link.slot] && !!(spots[link.slot] = link));
   let free = 0;
-  for (const link of links) {
-    if (link.slot !== undefined) continue;
+  links.forEach((link, i) => {
+    if (keeps[i]) return;
     while (spots[free]) free++;
     spots[free] = link;
-  }
-  return spots.filter(Boolean).map(({ slot: _slot, ...link }) => link);
+  });
+  return spots.flatMap((link, slot) => (link ? [{ ...link, slot }] : []));
 }
 
 /**
@@ -91,7 +91,7 @@ function toWidget(type: string, doc: Doc): Doc {
     return {
       ...base,
       title: "",
-      items: linksInOrder(doc.links ?? []),
+      items: linksInSpots(doc.links ?? [], (doc.appearance?.rows ?? 2) * (doc.appearance?.columns ?? 6)),
       columns: doc.appearance?.columns ?? 6,
       rows: doc.appearance?.rows ?? 2,
       tileSize: doc.linkTileSize ?? "medium",
@@ -205,6 +205,9 @@ export async function down(connection: Connection): Promise<void> {
     // The old page had at most 36 links, on a grid of at most 6 by 6.
     const items: Doc[] = (links?.items ?? []).slice(0, 36);
     const columns = Math.min(links?.columns ?? 6, 6);
+    const fits = links?.columns === columns && items.every(({ slot }) => slot < columns * 6);
+    const placed = items.map((link, index) => ({ ...link, slot: fits ? link.slot : index }));
+    const used = Math.max(0, ...placed.map(({ slot }) => slot + 1));
     const clockSize = Object.keys(CLOCK_SIZES).find((size) => clock && clock.size <= CLOCK_SIZES[size]);
     await collection.updateOne(
       { _id: doc._id, revision: doc.revision, engines: { $exists: true } },
@@ -212,11 +215,11 @@ export async function down(connection: Connection): Promise<void> {
         $set: {
           layout,
           regionStyles: {},
-          links: items.map((link, slot) => ({ ...link, slot })),
+          links: placed,
           engine: Object.keys(ENGINE_IDS).find((name) => ENGINE_IDS[name] === search?.engine) ?? "Google",
           sections: HUB_SECTIONS.filter((widget) => first[widget]),
           appearance: {
-            rows: Math.min(Math.max(Math.ceil(items.length / columns), links?.rows ?? 2, 2), 6),
+            rows: Math.min(Math.max(Math.ceil(used / columns), links?.rows ?? 2, 2), 6),
             columns,
             backgroundUrl: doc.background?.url ?? "",
             showClock: !!clock,

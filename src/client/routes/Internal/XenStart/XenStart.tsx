@@ -15,7 +15,7 @@ import HomeOutlinedIcon from "@mui/icons-material/HomeOutlined";
 import { useSnackbar } from "notistack";
 import { Link, useLocation } from "react-router-dom";
 import {
-  blankSpots,
+  emptySlots,
   defaultXenStartConfig,
   newWidget,
   type QuickLink,
@@ -163,11 +163,9 @@ export default function XenStart() {
     offerUndo(`${WIDGETS[widget.type].name} removed`, () => edit((latest) => addWidget(latest, widget, region, index)));
   };
   const takeOffLink = (groupId: string, link: QuickLink) => {
-    const group = findWidget(layout, groupId)?.widget;
-    const index = group?.type === "links" ? group.items.findIndex(({ id }) => id === link.id) : undefined;
     edit((latest) => removeLink(latest, link.id));
     select({ id: groupId });
-    offerUndo(`${link.label} removed`, () => edit((latest) => addLink(latest, groupId, link, index)));
+    offerUndo(`${link.label} removed`, () => edit((latest) => addLink(latest, groupId, link, link.slot)));
   };
 
   const renderWidget = (widget: Widget, region: WidgetRegion) => {
@@ -193,13 +191,13 @@ export default function XenStart() {
               <QuickLinks
                 group={widget}
                 editing={editing && selection?.id === widget.id}
-                showBlanks={editing}
-                adding={editing && selection?.id === widget.id && !!selection.addingLink}
+                customizing={editing}
+                adding={selection?.id === widget.id ? selection.addingLink : undefined}
                 selected={selection?.link}
-                onAdd={() => (editing ? select : startEditing)({ id: widget.id, addingLink: true })}
+                onAdd={(slot) => (editing ? select : startEditing)({ id: widget.id, addingLink: slot })}
                 onEdit={(link, byKeyboard) => select({ id: widget.id, link: link.id }, byKeyboard)}
-                onMove={(id, groupId, index) => {
-                  edit((latest) => moveLink(latest, id, groupId, index));
+                onMove={(id, groupId, slot) => {
+                  edit((latest) => moveLink(latest, id, groupId, slot));
                   // Its settings would be looked for in the group it left.
                   if (groupId !== widget.id && selection?.link === id) select({ id: widget.id });
                 }}
@@ -360,10 +358,12 @@ export default function XenStart() {
             onAdd={add}
             onAddLink={(groupId, link) => {
               const id = crypto.randomUUID();
-              edit((latest) => addLink(latest, groupId, { id, ...link }));
-              // On to the next blank spot, until the group is full.
+              const slot = selection?.addingLink;
+              edit((latest) => addLink(latest, groupId, { id, ...link }, slot));
+              // On to the next empty box, until the group is full.
               const group = findWidget(layout, groupId)?.widget;
-              select({ id: groupId, addingLink: group?.type === "links" && blankSpots(group) > 1 });
+              const empty = group?.type === "links" ? emptySlots(group).filter((other) => other !== slot) : [];
+              select({ id: groupId, addingLink: empty.find((other) => other > (slot ?? 0)) ?? empty[0] });
             }}
             onRemove={takeOff}
             onRemoveLink={takeOffLink}

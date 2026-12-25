@@ -36,6 +36,11 @@ const quickLink = z.object({
   label: z.string().trim().min(1).max(80),
   url: z.string().trim().max(2048).refine(parseQuickLinkUrl, "Enter an HTTP or HTTPS website URL."),
   iconUrl: z.string().max(2048).refine(parseQuickLinkUrl).optional(),
+  slot: z
+    .number()
+    .int()
+    .min(0)
+    .max(LINK_LIMIT - 1),
 });
 
 export const xenStartBookmarkSchema = z.object({ url: quickLink.shape.url });
@@ -65,7 +70,10 @@ const widget = z.discriminatedUnion("type", [
   widgetOf("search", { engine: z.string(), newTab: z.boolean() }),
   widgetOf("links", {
     title,
-    items: z.array(quickLink).max(LINK_LIMIT),
+    items: z
+      .array(quickLink)
+      .max(LINK_LIMIT)
+      .refine((links) => new Set(links.map(({ slot }) => slot)).size === links.length, "Two links can't share a box."),
     columns: z.number().int().min(1).max(MAX_LINK_COLUMNS),
     rows: z.number().int().min(1).max(MAX_LINK_ROWS),
     tileSize: z.enum(TILE_SIZES),

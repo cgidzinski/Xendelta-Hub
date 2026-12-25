@@ -9,7 +9,7 @@ const group = (fields: SchemaDefinition) => ({ type: new Schema(fields, { _id: f
 const required = <T>(type: T) => ({ type, required: true }) as const;
 
 const linkSchema = new Schema(
-  { id: required(String), label: required(String), url: required(String), iconUrl: String },
+  { id: required(String), label: required(String), url: required(String), iconUrl: String, slot: Number },
   { _id: false },
 );
 

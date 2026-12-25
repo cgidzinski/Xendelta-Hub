@@ -43,6 +43,8 @@ export interface QuickLink {
   label: string;
   url: string;
   iconUrl?: string;
+  /** The box it is in, counting along the rows of its group from 0. No other link in the group has the same. */
+  slot: number;
 }
 
 interface Titled {
@@ -67,7 +69,7 @@ interface WidgetSettings {
   /** `engine` is the id of a built-in engine or one in the page's `engines`. */
   search: { engine: string; newTab: boolean };
   /**
-   * The grid is `columns` by `rows`: the links, then blank spots to fill while editing. `labels` shows the links'
+   * The grid is `columns` by `rows`: boxes that each hold one link or none. `labels` shows the links'
    * titles. A "rounded" tile takes the cards' corners.
    */
   links: Titled & {
@@ -116,10 +118,25 @@ export const newWidget = <T extends WidgetType>(
 ): WidgetOf<T> => ({ id, type, ...structuredClone(NEW_WIDGET[type]), ...settings }) as WidgetOf<T>;
 
 /** The rows a group of links has: the ones it was given, or more when its links need them. */
-export const linkRows = ({ items, columns, rows }: WidgetOf<"links">) =>
-  Math.max(rows, Math.ceil(items.length / columns));
-/** The spots in a group's grid that are still blank. */
-export const blankSpots = (group: WidgetOf<"links">) => linkRows(group) * group.columns - group.items.length;
+export const linkRows = ({ items, columns, rows }: Pick<WidgetOf<"links">, "items" | "columns" | "rows">) =>
+  Math.max(rows, ...items.map(({ slot }) => Math.floor(slot / columns) + 1));
+/** The boxes of a group that have no link. */
+export function emptySlots(group: Pick<WidgetOf<"links">, "items" | "columns" | "rows">): number[] {
+  const taken = new Set(group.items.map(({ slot }) => slot));
+  return Array.from({ length: linkRows(group) * group.columns }, (_, slot) => slot).filter((slot) => !taken.has(slot));
+}
+/** Every link in a box of its own: the one it has, or the first empty one if it has none or another link is there. */
+export function placeLinks<T extends { slot?: number }>(links: readonly T[]): (T & { slot: number })[] {
+  const taken = new Set<number>();
+  const keeps = links.map(({ slot }) => slot !== undefined && !taken.has(slot) && !!taken.add(slot));
+  let free = 0;
+  return links.map((link, i) => {
+    if (keeps[i]) return link as T & { slot: number };
+    while (taken.has(free)) free++;
+    taken.add(free);
+    return { ...link, slot: free };
+  });
+}
 
 /** Only these areas are taller than what is in them, so only there is there something to fill. */
 export const canFill = (region: WidgetRegion) => region !== "top" && region !== "bottom";

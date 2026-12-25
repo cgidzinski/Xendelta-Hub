@@ -15,7 +15,7 @@ import {
   type WidgetRegion,
   type XenStartConfig,
 } from "@shared/xenstart";
-import { editWidget } from "@shared/xenstartEdit";
+import { editWidget, resizeLinks } from "@shared/xenstartEdit";
 import { CLOCK_FONTS, CLOCK_WEIGHTS, TILE_SHAPES } from "@shared/xenstartStyle";
 import type { EditXenStart } from "../../../../hooks/xenstart/useXenStartEditor";
 import { fontLabels, regionNames } from "../labels";
@@ -124,21 +124,21 @@ function LinksOptions({ links, edit }: { links: WidgetOf<"links">; edit: EditXen
   return (
     <>
       <Typography variant="body2" color="text.secondary">
-        Click a blank spot to add a link. Click a link to change it, or drag it to move it.
+        Click an empty box to add a link. Click a link to change it, or drag it to move it.
       </Typography>
       <StepperField
         label="Columns"
         value={links.columns}
         max={MAX_LINK_COLUMNS}
-        onChange={(columns) => set({ columns })}
+        onChange={(columns) => edit((latest) => resizeLinks(latest, links.id, { columns }))}
       />
       <StepperField
         label="Rows"
         value={linkRows(links)}
-        // Every link keeps its spot.
+        // There is always a box for every link.
         min={Math.max(Math.ceil(links.items.length / links.columns), 1)}
         max={MAX_LINK_ROWS}
-        onChange={(rows) => set({ rows })}
+        onChange={(rows) => edit((latest) => resizeLinks(latest, links.id, { rows }))}
       />
       <SelectField
         label="Tile size"

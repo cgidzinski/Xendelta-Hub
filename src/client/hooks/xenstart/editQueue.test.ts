@@ -6,7 +6,9 @@ import { EditQueue, withEdits } from "./editQueue";
 const link = (id: string) => ({ id, label: id, url: `https://${id}.example.com` });
 /** The links of the group a page starts with. */
 const linkIds = ({ layout }: XenStartConfig) =>
-  placedWidgets(layout).flatMap((widget) => (widget.type === "links" ? widget.items.map(({ id }) => id) : []));
+  placedWidgets(layout).flatMap((widget) =>
+    widget.type === "links" ? widget.items.toSorted((a, b) => a.slot - b.slot).map(({ id }) => id) : [],
+  );
 const dim = (value: number) => (config: XenStartConfig) => ({
   ...config,
   background: { ...config.background, dim: value },

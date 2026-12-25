@@ -32,7 +32,7 @@ interface Props {
   takeFocus: boolean;
   handleProps: WidgetDrag["handleProps"];
   onAdd: (type: WidgetType) => void;
-  onAddLink: (groupId: string, link: Omit<QuickLink, "id">) => void;
+  onAddLink: (groupId: string, link: Omit<QuickLink, "id" | "slot">) => void;
   onRemove: (id: string) => void;
   onRemoveLink: (groupId: string, link: QuickLink) => void;
 }
@@ -131,7 +131,7 @@ export default function EditSidebar({
       }}
     >
       {widget ? (
-        links && selection.addingLink ? (
+        links && selection.addingLink !== undefined ? (
           <Details key="add-link" title="Add link" icon={LinkIcon} takeFocus={false} onBack={back} onClose={close}>
             <AddLink
               key={linksAdded}

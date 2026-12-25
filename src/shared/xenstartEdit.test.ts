@@ -7,6 +7,7 @@ import {
   WIDGET_REGIONS,
   type QuickLink,
   type Widget,
+  type WidgetOf,
   type WidgetRegion,
   type XenStartConfig,
 } from "./xenstart";
@@ -25,6 +26,7 @@ import {
   removeEngine,
   removeLink,
   removeWidget,
+  resizeLinks,
   saveEngine,
 } from "./xenstartEdit";
 import { applyPreset, DEFAULT_STYLE, isDefaultStyle } from "./xenstartStyle";
@@ -39,11 +41,15 @@ const ids = ({ layout }: XenStartConfig) =>
     .map((region) => `${region}: ${layout[region].map(({ id }) => id).join(" ")}`)
     .join(" | ");
 
-const link = (id: string): QuickLink => ({ id, label: id, url: `https://${id}.example.com` });
-const group = (id: string, ...links: string[]) => newWidget("links", id, { items: links.map(link) });
+const link = (id: string, slot = 0): QuickLink => ({ id, label: id, url: `https://${id}.example.com`, slot });
+const group = (id: string, ...links: string[]) => newWidget("links", id, { items: links.map(link), columns: 4 });
 const groups = (config: XenStartConfig) =>
   Object.fromEntries(
-    config.layout.center.map((widget) => [widget.id, widget.type === "links" && widget.items.map(({ id }) => id)]),
+    config.layout.center.map((widget) => {
+      const boxes: string[] = [];
+      if (widget.type === "links") for (const { id, slot } of widget.items) boxes[slot] = id;
+      return [widget.id, Array.from(boxes, (id) => id ?? "-").join(" ")];
+    }),
   );
 
 describe("widget edits", () => {
@@ -112,20 +118,46 @@ describe("widget edits", () => {
 describe("quick-link edits", () => {
   const config = page({ center: [group("one", "a", "b", "c"), group("two", "d")] });
 
-  it("adds to one group, once", () => {
-    const added = addLink(config, "two", link("e"));
-    expect(groups(added)).toEqual({ one: ["a", "b", "c"], two: ["d", "e"] });
+  it("adds to the box that was chosen, or the first empty one, once", () => {
+    const added = addLink(config, "two", link("e"), 3);
+    expect(groups(added)).toEqual({ one: "a b c", two: "d - - e" });
     expect(addLink(added, "one", link("e"))).toBe(added);
+    expect(groups(addLink(added, "two", link("f"), 3)).two).toBe("d f - e");
     expect(() => addLink(config, "gone", link("e"))).toThrow("removed in another tab");
     const full = page({ center: [group("one", ...Array.from({ length: LINK_LIMIT }, (_, i) => `x${i}`))] });
     expect(() => addLink(full, "one", link("e"))).toThrow(EditError);
   });
 
-  it("moves within a group and into another one", () => {
-    expect(groups(moveLink(config, "a", "one", 1)).one).toEqual(["b", "a", "c"]);
-    expect(groups(moveLink(config, "c", "one", 0)).one).toEqual(["c", "a", "b"]);
-    expect(groups(moveLink(config, "b", "two"))).toEqual({ one: ["a", "c"], two: ["d", "b"] });
+  it("moves only the link that is moved, and trades places with one that is in the way", () => {
+    const apart = moveLink(config, "a", "one", 6);
+    expect(groups(apart).one).toBe("- b c - - - a");
+    expect(moveLink(apart, "a", "one", 6)).toBe(apart);
+    const traded = moveLink(config, "a", "one", 2);
+    expect(groups(traded).one).toBe("c b a");
+    expect(moveLink(traded, "a", "one", 2)).toBe(traded);
+    expect(groups(moveLink(config, "b", "two"))).toEqual({ one: "a - c", two: "d b" });
+    expect(groups(moveLink(config, "b", "two", 0))).toEqual({ one: "a d c", two: "b" });
     expect(() => moveLink(config, "gone", "one")).toThrow(EditError);
+  });
+
+  it("keeps rows and columns when the grid changes size, and never loses a link", () => {
+    const start = moveLink(config, "a", "one", 7); // The end of the second row of 4.
+    expect(groups(start).one).toBe("- b c - - - - a");
+    const wider = resizeLinks(start, "one", { columns: 5 });
+    expect(groups(wider).one).toBe("- b c - - - - - a");
+    expect(resizeLinks(wider, "one", { columns: 5 })).toEqual(wider);
+    expect(groups(resizeLinks(start, "one", { columns: 3 })).one).toBe("a b c");
+    expect(groups(resizeLinks(start, "one", { rows: 1 })).one).toBe("a b c");
+    expect(findWidget(resizeLinks(start, "one", { columns: 1 }).layout, "one")?.widget).toMatchObject({ rows: 2 });
+    const tall = resizeLinks(
+      page({ center: [group("one", ...Array.from({ length: LINK_LIMIT }, (_, i) => `x${i}`))] }),
+      "one",
+      { columns: 1 },
+    );
+    const items = (of: XenStartConfig) => (of.layout.center[0] as WidgetOf<"links">).items;
+    const wide = items(resizeLinks(tall, "one", { columns: 8 })).map(({ slot }) => slot);
+    expect(new Set(wide).size).toBe(LINK_LIMIT);
+    expect(Math.max(...wide)).toBe(LINK_LIMIT - 1);
   });
 
   it("doesn't lose a link whose new group is gone or full", () => {
@@ -134,10 +166,10 @@ describe("quick-link edits", () => {
     expect(() => moveLink(page({ center: [group("one", "a"), full] }), "a", "full")).toThrow(EditError);
   });
 
-  it("removes a link and puts it back where it was", () => {
+  it("removes a link without moving the others, and puts it back where it was", () => {
     const removed = removeLink(config, "b");
-    expect(groups(removed).one).toEqual(["a", "c"]);
-    expect(addLink(removed, "one", link("b"), 1)).toEqual(config);
+    expect(groups(removed).one).toBe("a - c");
+    expect(groups(addLink(removed, "one", link("b"), 1))).toEqual(groups(config));
   });
 
   it("keeps another tab's change to the field this one didn't touch", () => {

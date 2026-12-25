@@ -14,7 +14,7 @@ import WidgetBoard from "./widgets/WidgetBoard";
 const render = (element: ReactElement) =>
   renderToStaticMarkup(<ThemeProvider theme={createAppTheme("light")}>{element}</ThemeProvider>);
 const textOf = (html: string) => html.replace(/<style[^>]*>.*?<\/style>|<[^>]+>/g, " ");
-const docs = { id: "docs", label: "Docs", url: "https://docs.example.com" };
+const docs = { id: "docs", label: "Docs", url: "https://docs.example.com", slot: 2 };
 
 describe("quick links", () => {
   const quickLinks = (group: Partial<WidgetOf<"links">> = {}, editing = false) =>
@@ -22,8 +22,7 @@ describe("quick links", () => {
       <QuickLinks
         group={newWidget("links", "links", { items: [docs], ...group })}
         editing={editing}
-        showBlanks={editing}
-        adding={false}
+        customizing={editing}
         onAdd={() => {}}
         onEdit={() => {}}
         onMove={() => {}}
@@ -31,19 +30,19 @@ describe("quick links", () => {
       />,
     );
 
-  it("asks for the first link instead of showing nothing", () => {
-    expect(quickLinks({ items: [] })).toContain("Add your first link");
-    expect(quickLinks({ items: [], columns: 4 }, true).match(/"Add link"/g)).toHaveLength(4);
+  it("keeps a link in its box, with every other box there to fill", () => {
+    const boxes = (html: string) => [...html.matchAll(/data-link="(\w+)"/g)].map(([, link]) => link).join(" ");
+    for (const editing of [false, true]) {
+      const html = quickLinks({ columns: 4, rows: 2 }, editing);
+      expect(boxes(html)).toBe("empty empty docs empty empty empty empty empty");
+      expect(html).toContain('aria-label="Add link in row 2, column 1"');
+    }
   });
 
-  it("are links until they are edited, when every blank spot can be filled", () => {
+  it("are links until they are edited", () => {
     expect(quickLinks()).toContain('href="https://docs.example.com"');
-    expect(quickLinks()).not.toContain("Add link");
-    const editing = quickLinks({}, true);
-    expect(editing).not.toContain("<a ");
-    expect(editing).toContain('aria-label="Edit Docs"');
-    expect(quickLinks({ columns: 2, rows: 2 }, true).match(/"Add link"/g)).toHaveLength(3);
-    expect(quickLinks({ columns: 1 }, true)).not.toContain("Add link");
+    expect(quickLinks({}, true)).not.toContain("<a ");
+    expect(quickLinks({}, true)).toContain('aria-label="Edit Docs"');
   });
 
   it("still names a link whose title is hidden", () => {

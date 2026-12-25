@@ -5,6 +5,9 @@
 
 import {
   LINK_LIMIT,
+  linkRows,
+  MAX_LINK_ROWS,
+  placeLinks,
   WIDGET_LIMIT,
   WIDGET_REGIONS,
   type QuickLink,
@@ -120,13 +123,23 @@ const mapLinks = (config: XenStartConfig, change: (items: QuickLink[], groupId: 
     widget.type === "links" ? { ...widget, items: change(widget.items, widget.id) } : widget,
   );
 
-/** `index` is among the group's other links; last by default. */
-export function addLink(config: XenStartConfig, groupId: string, link: QuickLink, index = Infinity): XenStartConfig {
-  if (findLink(config, link.id)) return config;
+const inLinkGroup = (config: XenStartConfig, groupId: string) => {
   const group = linkGroups(config).find(({ id }) => id === groupId);
   if (!group) throw removedElsewhere();
-  if (group.items.length >= LINK_LIMIT) throw new EditError(`Quick links can hold up to ${LINK_LIMIT} links.`);
-  return mapLinks(config, (items, id) => (id === groupId ? insert(items, index, link) : items));
+  return group;
+};
+
+/** Into the box `slot`, or the first empty one if that is taken or none is given. */
+export function addLink(
+  config: XenStartConfig,
+  groupId: string,
+  link: Omit<QuickLink, "slot">,
+  slot?: number,
+): XenStartConfig {
+  if (findLink(config, link.id)) return config;
+  if (inLinkGroup(config, groupId).items.length >= LINK_LIMIT)
+    throw new EditError(`Quick links can hold up to ${LINK_LIMIT} links.`);
+  return mapLinks(config, (items, id) => (id === groupId ? placeLinks([...items, { ...link, slot }]) : items));
 }
 
 /** Changes only what the person edited, so a new title from another tab survives a new address from this one. */
@@ -153,11 +166,33 @@ export function editLink(
 export const removeLink = (config: XenStartConfig, id: string): XenStartConfig =>
   mapLinks(config, (items) => items.filter((link) => link.id !== id));
 
-/** Within its group, or into another one. */
-export function moveLink(config: XenStartConfig, id: string, groupId: string, index = Infinity): XenStartConfig {
-  const link = findLink(config, id);
-  if (!link) throw new EditError("That link was removed in another tab.");
-  return addLink(removeLink(config, id), groupId, link, index);
+/** Into a box of its own group or another one, trading places with the link that is there. */
+export function moveLink(config: XenStartConfig, id: string, groupId: string, slot?: number): XenStartConfig {
+  const from = linkGroups(config).find(({ items }) => items.some((link) => link.id === id));
+  const link = from?.items.find((item) => item.id === id);
+  if (!from || !link) throw new EditError("That link was removed in another tab.");
+  const to = inLinkGroup(config, groupId);
+  if (from === to && (slot === undefined || slot === link.slot)) return config;
+  const there = to.items.find((item) => item.slot === slot);
+  const moved = addLink(removeLink(there ? removeLink(config, there.id) : config, id), groupId, link, slot);
+  return there ? addLink(moved, from.id, there, link.slot) : moved;
+}
+
+/** Links keep their row and column. The ones whose row or column goes away move to the first empty boxes. */
+export function resizeLinks(
+  config: XenStartConfig,
+  groupId: string,
+  size: Partial<Pick<WidgetOf<"links">, "columns" | "rows">>,
+): XenStartConfig {
+  const group = inLinkGroup(config, groupId);
+  const { columns, rows } = { columns: group.columns, rows: Math.min(linkRows(group), MAX_LINK_ROWS), ...size };
+  const items = group.items
+    .toSorted((a, b) => a.slot - b.slot)
+    .map((link) => {
+      const [row, column] = [Math.floor(link.slot / group.columns), link.slot % group.columns];
+      return { ...link, slot: row < rows && column < columns ? row * columns + column : undefined };
+    });
+  return editWidget(config, group, { columns, rows, items: placeLinks(items) });
 }
 
 /** Add an engine, or replace the one with the same id. */

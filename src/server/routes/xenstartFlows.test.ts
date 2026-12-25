@@ -39,7 +39,7 @@ afterAll(async () => {
 }, 60_000);
 
 const auth = (token: string) => ({ Authorization: `Bearer ${token}` });
-const link = (label: string, url = "https://example.com") => ({ id: randomUUID(), label, url });
+const link = (label: string, slot = 0, url = "https://example.com") => ({ id: randomUUID(), label, url, slot });
 const place = (config: XenStartConfig, regions: Partial<Record<WidgetRegion, Widget[]>>): XenStartConfig => ({
   ...config,
   layout: { ...config.layout, ...regions },
@@ -90,7 +90,7 @@ describe("XenStart", () => {
           newWidget("spacer", randomUUID(), { height: 80 }),
           newWidget("links", randomUUID(), {
             title: "Work",
-            items: [{ ...link("First"), iconUrl: "https://example.com/icon.png" }, link("Last")],
+            items: [{ ...link("First"), iconUrl: "https://example.com/icon.png" }, link("Last", 5)],
             columns: 3,
             rows: 2,
             tileSize: "large",
@@ -151,6 +151,17 @@ describe("XenStart", () => {
     await save(token, data).expect(200);
   });
 
+  it("finds a box for links that were saved without one", async () => {
+    const { token, user } = await createUser();
+    await save(token, withLinks(defaultXenStartConfig(), [link("A", 4), link("B", 5)])).expect(200);
+    await mongoose.connection
+      .collection("xenstarts")
+      .updateOne({ owner_id: String(user._id) }, { $unset: { "layout.center.0.items.$[].slot": "" } });
+    const { data } = (await get(token).expect(200)).body;
+    expect(data.layout.center[0].items).toMatchObject([{ slot: 0 }, { slot: 1 }]);
+    await save(token, data).expect(200);
+  });
+
   it("requires authentication and refuses invalid settings", async () => {
     const initial = defaultXenStartConfig();
     const { token } = await createUser();
@@ -167,9 +178,10 @@ describe("XenStart", () => {
     const clock = newWidget("clock", "clock");
     const spacer = newWidget("spacer", "spacer");
     const invalid = {
-      "a script link": withLinks(initial, [link("A", "javascript:alert(1)")]),
-      "a link without a protocol": withLinks(initial, [link("A", "example.com")]),
-      "a link with credentials": withLinks(initial, [link("A", "https://user:password@example.com")]),
+      "a script link": withLinks(initial, [link("A", 0, "javascript:alert(1)")]),
+      "a link without a protocol": withLinks(initial, [link("A", 0, "example.com")]),
+      "a link with credentials": withLinks(initial, [link("A", 0, "https://user:password@example.com")]),
+      "two links in one box": withLinks(initial, [link("A", 3), link("B", 3)]),
       "a blank title": withLinks(initial, [link(" ")]),
       "a repeated link": withLinks(initial, [a, a]),
       "a link in two groups": place(initial, {
@@ -180,7 +192,7 @@ describe("XenStart", () => {
       }),
       "too many links": withLinks(
         initial,
-        Array.from({ length: LINK_LIMIT + 1 }, () => link("A")),
+        Array.from({ length: LINK_LIMIT + 1 }, (_, i) => link("A", i)),
       ),
       "too many columns": only({ ...links, columns: 9 }),
       "no rows": only({ ...links, rows: 0 }),

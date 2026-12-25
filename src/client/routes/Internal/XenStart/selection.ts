@@ -4,6 +4,6 @@ export interface Selection {
   id: string;
   /** One of its links, when it is a group of them. */
   link?: string;
-  /** Or a link that is being added to it. */
-  addingLink?: boolean;
+  /** Or the empty box a link is being added to. */
+  addingLink?: number;
 }

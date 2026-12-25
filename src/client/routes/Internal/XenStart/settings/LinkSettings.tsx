@@ -28,7 +28,7 @@ const lookup = (address: string) => ({
   retry: false,
 });
 
-export function AddLink({ onAdd }: { onAdd: (link: Omit<QuickLink, "id">) => void }) {
+export function AddLink({ onAdd }: { onAdd: (link: Omit<QuickLink, "id" | "slot">) => void }) {
   const client = useQueryClient();
   const [url, setUrl] = useState("");
   const [label, setLabel] = useState<string>();

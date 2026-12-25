@@ -4,6 +4,7 @@ import { MongoServerError } from "mongodb";
 import {
   defaultXenStartConfig,
   newWidget,
+  placeLinks,
   WIDGET_REGIONS,
   XENSTART_CONFLICT,
   type Widget,
@@ -47,7 +48,10 @@ function configResponse({ backgroundFile, layout, style, ...saved }: Stored): Xe
       ? (Object.fromEntries(
           WIDGET_REGIONS.map((region) => [
             region,
-            (layout[region] ?? []).map((widget) => known<Widget>(newWidget(widget.type, widget.id), widget)),
+            (layout[region] ?? []).map((saved) => {
+              const widget = known<Widget>(newWidget(saved.type, saved.id), saved);
+              return widget.type === "links" ? { ...widget, items: placeLinks(widget.items) } : widget;
+            }),
           ]),
         ) as WidgetLayout)
       : defaults.layout,
