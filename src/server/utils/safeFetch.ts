@@ -22,6 +22,8 @@ export interface FetchOptions {
   kind: FetchKind;
   /** Most bytes accepted (after decompression). */
   maxBytes: number;
+  /** Keep the first `maxBytes` of something larger instead of refusing it: a page's title and icons are at its start. */
+  cut?: boolean;
   /** Time allowed for the whole fetch, redirects included. */
   timeoutMs?: number;
   maxRedirects?: number;
@@ -213,7 +215,12 @@ function request(url: URL, opts: FetchOptions, signal: AbortSignal): Promise<htt
       url,
       {
         method: "GET",
-        headers: { "User-Agent": USER_AGENT, Accept: ACCEPT[opts.kind], "Accept-Encoding": "gzip, deflate, br" },
+        headers: {
+          "User-Agent": USER_AGENT,
+          Accept: ACCEPT[opts.kind],
+          "Accept-Language": "en,*;q=0.5",
+          "Accept-Encoding": "gzip, deflate, br",
+        },
         lookup: guardedLookup(opts.allowHosts),
         signal,
         // A fresh connection each time: nothing is shared with other requests, and nothing outlives this one.
@@ -227,7 +234,11 @@ function request(url: URL, opts: FetchOptions, signal: AbortSignal): Promise<htt
 }
 
 /** Read a response body up to `maxBytes` (after decompression). */
-async function readBody(res: http.IncomingMessage, maxBytes: number, signal: AbortSignal): Promise<Buffer> {
+async function readBody(
+  res: http.IncomingMessage,
+  { maxBytes, cut }: FetchOptions,
+  signal: AbortSignal,
+): Promise<Buffer> {
   const decoder = decoderFor(String(res.headers["content-encoding"] ?? ""));
   const stream: Readable = decoder ? res.pipe(decoder) : res;
   if (decoder) res.on("error", (e) => decoder.destroy(e));
@@ -236,15 +247,16 @@ async function readBody(res: http.IncomingMessage, maxBytes: number, signal: Abo
   try {
     for await (const chunk of stream) {
       total += (chunk as Buffer).length;
-      if (total > maxBytes) throw new AppError(400, "That page is too large");
+      if (total > maxBytes && !cut) throw new AppError(400, "That page is too large");
       chunks.push(chunk as Buffer);
+      if (total > maxBytes) break;
       if (signal.aborted) throw new AppError(400, "That page took too long to answer");
     }
   } finally {
     res.destroy();
     decoder?.destroy();
   }
-  return Buffer.concat(chunks);
+  return Buffer.concat(chunks).subarray(0, maxBytes);
 }
 
 /**
@@ -280,11 +292,11 @@ export async function fetchPublic(rawUrl: string, opts: FetchOptions): Promise<F
         );
       }
       const declared = Number(res.headers["content-length"]);
-      if (!res.headers["content-encoding"] && Number.isFinite(declared) && declared > opts.maxBytes) {
+      if (!opts.cut && !res.headers["content-encoding"] && Number.isFinite(declared) && declared > opts.maxBytes) {
         res.resume();
         throw new AppError(400, "That page is too large");
       }
-      return { url: url.toString(), body: await readBody(res, opts.maxBytes, controller.signal), contentType };
+      return { url: url.toString(), body: await readBody(res, opts, controller.signal), contentType };
     }
   } catch (err) {
     if (err instanceof AppError) throw err;

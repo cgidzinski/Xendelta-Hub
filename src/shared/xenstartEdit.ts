@@ -146,7 +146,7 @@ export function addLink(
 export function editLink(
   config: XenStartConfig,
   original: QuickLink,
-  edited: Pick<QuickLink, "label" | "url" | "iconUrl">,
+  edited: Pick<QuickLink, "label" | "url" | "iconUrl" | "ownIcon">,
 ): XenStartConfig {
   if (!findLink(config, original.id)) throw new EditError("That link was removed in another tab.");
   const movedSite = edited.url !== original.url;
@@ -156,7 +156,11 @@ export function editLink(
         ? {
             ...link,
             ...(edited.label !== original.label && { label: edited.label }),
-            ...(movedSite && { url: edited.url, iconUrl: edited.iconUrl }),
+            ...(movedSite && { url: edited.url }),
+            ...((movedSite || edited.iconUrl !== original.iconUrl) && {
+              iconUrl: edited.iconUrl,
+              ownIcon: edited.ownIcon,
+            }),
           }
         : link,
     ),

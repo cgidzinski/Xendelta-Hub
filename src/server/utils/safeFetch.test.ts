@@ -296,6 +296,11 @@ describe("fetchPublic", () => {
     expect(await failure(html_("/big-streamed", { maxBytes: 200 * 1024 }))).toBe("That page is too large");
   });
 
+  it("keeps the start of a larger page when that is enough", async () => {
+    for (const path of ["/big-streamed", "/bomb"])
+      expect((await html_(path, { maxBytes: 1000, cut: true })).body, path).toHaveLength(1000);
+  });
+
   it("refuses a small download that expands to something huge (a compression bomb)", async () => {
     expect(await failure(html_("/bomb", { maxBytes: 1024 * 1024 }))).toBe("That page is too large");
   });

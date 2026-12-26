@@ -3,14 +3,7 @@ import { Box, ButtonBase, Typography } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
-import {
-  fallbackIconUrl,
-  linkRows,
-  parseQuickLinkUrl,
-  type QuickLink,
-  type TileSize,
-  type WidgetOf,
-} from "@shared/xenstart";
+import { linkRows, type QuickLink, type TileSize, type WidgetOf } from "@shared/xenstart";
 import { RADIUS } from "../../../../theme";
 import { CARD_BLUR, tileRadii } from "../pageStyle";
 import { ghostSx, useDrag } from "../useDrag";
@@ -144,21 +137,16 @@ export default function QuickLinks({
   } as const;
   const markedSx = { outline: "2px solid", outlineColor: "primary.main" } as const;
 
-  const face = (link: QuickLink): ReactNode => {
-    const icon =
-      parseQuickLinkUrl(link.iconUrl ?? "")?.href ??
-      (parseQuickLinkUrl(link.url) ? fallbackIconUrl(link.url) : undefined);
-    return (
-      <>
-        <LinkIconImage key={icon} url={icon} size={iconWidths[tileSize]} />
-        {labels && (
-          <Typography variant="caption" sx={{ maxWidth: "100%" }} noWrap>
-            {link.label}
-          </Typography>
-        )}
-      </>
-    );
-  };
+  const face = (link: QuickLink): ReactNode => (
+    <>
+      <LinkIconImage site={link.url} url={link.iconUrl} size={iconWidths[tileSize]} />
+      {labels && (
+        <Typography variant="caption" sx={{ maxWidth: "100%" }} noWrap>
+          {link.label}
+        </Typography>
+      )}
+    </>
+  );
   const over = drag?.target?.group === group.id ? drag.target.slot : undefined;
 
   return (
