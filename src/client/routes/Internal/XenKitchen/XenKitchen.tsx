@@ -34,9 +34,9 @@ import DriveFileMoveIcon from "@mui/icons-material/DriveFileMove";
 import DeleteIcon from "@mui/icons-material/Delete";
 import StarIcon from "@mui/icons-material/Star";
 import PersonAddIcon from "@mui/icons-material/PersonAdd";
-import CalendarMonthIcon from "@mui/icons-material/CalendarMonth";
 import MoreHorizIcon from "@mui/icons-material/MoreHoriz";
-import { Link as RouterLink, useNavigate, useSearchParams } from "react-router-dom";
+import PlanStrip from "./components/PlanStrip";
+import { useNavigate, useSearchParams } from "react-router-dom";
 import { useSnackbar } from "notistack";
 import { useTitle } from "../../../hooks/useTitle";
 import { useLocalStorageState } from "../../../hooks/useLocalStorageState";
@@ -268,18 +268,6 @@ export default function XenKitchen() {
         </Box>
         <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0 }}>
           <TimersButton compact />
-          <Button
-            component={RouterLink}
-            to="/internal/xenkitchen/plan"
-            variant="outlined"
-            aria-label="Meal plan"
-            startIcon={<CalendarMonthIcon sx={{ mr: { xs: -1, sm: 0 } }} />}
-            sx={{ minWidth: { xs: 44, sm: 64 }, height: { xs: 44, sm: 40 }, px: { xs: 1.5, sm: 2 } }}
-          >
-            <Box component="span" sx={{ display: { xs: "none", sm: "inline" } }}>
-              Meal plan
-            </Box>
-          </Button>
           {canAdd && (
             <Button
               variant="contained"
@@ -349,6 +337,8 @@ export default function XenKitchen() {
         onChange={selectBook}
         onClose={() => setPickerOpen(false)}
       />
+
+      <PlanStrip />
 
       {/* Browse: the book's categories, then search, filters and sort, in one place */}
       <Card
