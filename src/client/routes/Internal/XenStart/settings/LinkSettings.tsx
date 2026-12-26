@@ -1,6 +1,7 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, InputAdornment, Stack, TextField } from "@mui/material";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
+import RefreshIcon from "@mui/icons-material/Refresh";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSnackbar } from "notistack";
 import { defaultLinkLabel, parseQuickLinkUrl, type BookmarkMetadata, type QuickLink } from "@shared/xenstart";
@@ -24,11 +25,63 @@ const lookup = (address: string) => ({
   retry: false,
 });
 
+/** The address of a link's icon, next to how it looks. */
+function IconField({
+  text,
+  site,
+  error,
+  disabled,
+  onChange,
+  onDone,
+}: {
+  text: string;
+  site?: string;
+  error: boolean;
+  disabled?: boolean;
+  onChange: (text: string) => void;
+  onDone?: () => void;
+}) {
+  const url = fullAddress(text) ?? undefined;
+  const [broken, setBroken] = useState<string>();
+  return (
+    <TextField
+      size="small"
+      disabled={disabled}
+      label="Icon address (optional)"
+      value={text}
+      onChange={(event) => onChange(event.target.value)}
+      onBlur={onDone}
+      onKeyDown={(event) => event.key === "Enter" && onDone?.()}
+      error={error}
+      helperText={
+        error
+          ? "Enter an image's address, like example.com/icon.png."
+          : url && broken === url
+            ? "That image didn't load, so the website's usual icon is shown."
+            : "Leave it empty for the website's usual icon."
+      }
+      slotProps={{
+        htmlInput: addressInput,
+        input: {
+          startAdornment: (
+            <InputAdornment position="start">
+              <LinkIconImage key={`${site} ${url}`} site={site} url={url} onBroken={() => setBroken(url)} />
+            </InputAdornment>
+          ),
+        },
+      }}
+    />
+  );
+}
+
 export function AddLink({ onAdd }: { onAdd: (link: Omit<QuickLink, "id" | "slot">) => void }) {
   const client = useQueryClient();
   const [url, setUrl] = useState("");
   const [label, setLabel] = useState<string>();
   const [error, setError] = useState(false);
+  /** The icon the person chose, as typed. Without one it is the website's. */
+  const [icon, setIcon] = useState<string>();
+  const [iconError, setIconError] = useState(false);
   const [adding, setAdding] = useState(false);
   const full = fullAddress(url);
   const parsed = full ? parseQuickLinkUrl(full) : null;
@@ -45,13 +98,15 @@ export function AddLink({ onAdd }: { onAdd: (link: Omit<QuickLink, "id" | "slot"
     event.preventDefault();
     if (adding) return;
     if (!parsed || !full) return setError(true);
+    const ownIcon = icon?.trim() ? fullAddress(icon) : undefined;
+    if (ownIcon === null) return setIconError(true);
     setUrl(full);
     setAdding(true);
     const details = await client.fetchQuery(lookup(parsed.href)).catch(() => undefined);
     onAdd({
       label: label?.trim() || details?.label || defaultLinkLabel(parsed),
       url: full,
-      iconUrl: details?.iconUrl,
+      ...(ownIcon ? { iconUrl: ownIcon, ownIcon: true } : { iconUrl: details?.iconUrl }),
     });
   };
 
@@ -80,15 +135,16 @@ export function AddLink({ onAdd }: { onAdd: (link: Omit<QuickLink, "id" | "slot"
         label="Name"
         value={label ?? site?.label ?? (parsed ? defaultLinkLabel(parsed) : "")}
         onChange={(event) => setLabel(event.target.value)}
-        slotProps={{
-          htmlInput: { maxLength: 80 },
-          input: {
-            startAdornment: (
-              <InputAdornment position="start">
-                <LinkIconImage key={address} site={address} url={site?.iconUrl} />
-              </InputAdornment>
-            ),
-          },
+        slotProps={{ htmlInput: { maxLength: 80 } }}
+      />
+      <IconField
+        text={icon ?? site?.iconUrl ?? ""}
+        site={address}
+        disabled={adding}
+        error={iconError}
+        onChange={(text) => {
+          setIcon(text);
+          setIconError(false);
         }}
       />
       <Button type="submit" variant="contained" disabled={adding || !url.trim()} sx={{ alignSelf: "flex-start" }}>
@@ -128,8 +184,25 @@ export function EditLink({ link, edit, onRemove }: EditProps) {
     const old = parseQuickLinkUrl(link.url);
     const unnamed = !!old && link.label === defaultLinkLabel(old);
     const label = unnamed ? (details?.label ?? defaultLinkLabel(parsed)) : link.label;
-    edit((config) => editLink(config, link, { label, url, iconUrl: details?.iconUrl }));
+    edit((config) =>
+      editLink(config, link, {
+        label,
+        url,
+        ...(link.ownIcon ? { iconUrl: link.iconUrl, ownIcon: true } : { iconUrl: details?.iconUrl }),
+      }),
+    );
     setDraft(undefined);
+  };
+
+  const [icon, setIcon] = useState<string>();
+  const [iconError, setIconError] = useState(false);
+  const applyIcon = () => {
+    if (icon === undefined) return;
+    const iconUrl = icon.trim() ? fullAddress(icon) : undefined;
+    if (iconUrl === null) return setIconError(true);
+    if (iconUrl !== link.iconUrl)
+      edit((config) => editLink(config, link, { ...link, iconUrl, ownIcon: iconUrl ? true : undefined }));
+    setIcon(undefined);
   };
 
   /** Asks the website again, over whatever name the link has. */
@@ -139,7 +212,7 @@ export function EditLink({ link, edit, onRemove }: EditProps) {
     const details = await client.fetchQuery({ ...lookup(link.url), staleTime: 0 }).catch(() => undefined);
     setFinding(false);
     // Every website that could be read comes with an address for its icon.
-    if (details?.iconUrl) edit((config) => editLink(config, link, { ...link, ...details }));
+    if (details?.iconUrl) edit((config) => editLink(config, link, { ...link, ...details, ownIcon: undefined }));
     else enqueueSnackbar("Couldn't read that website. It may not allow it.");
   };
 
@@ -169,8 +242,18 @@ export function EditLink({ link, edit, onRemove }: EditProps) {
           edit((config) => editLink(config, link, { ...link, label }), { key: `link-label-${link.id}` })
         }
       />
+      <IconField
+        text={icon ?? link.iconUrl ?? ""}
+        site={link.url}
+        error={iconError}
+        onChange={(text) => {
+          setIcon(text);
+          setIconError(false);
+        }}
+        onDone={applyIcon}
+      />
       <Button
-        startIcon={<LinkIconImage key={link.iconUrl} site={link.url} url={link.iconUrl} />}
+        startIcon={<RefreshIcon />}
         disabled={finding}
         onClick={() => void readSite()}
         sx={{ alignSelf: "flex-start" }}

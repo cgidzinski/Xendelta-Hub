@@ -191,6 +191,12 @@ describe("quick-link edits", () => {
       label: "Mine",
       iconUrl: "https://a.example.com/i.png",
     });
+    const own = { ...original, iconUrl: "https://a.example.com/mine.png", ownIcon: true };
+    expect(first(editLink(elsewhere, original, own))).toMatchObject({
+      label: "Renamed",
+      iconUrl: own.iconUrl,
+      ownIcon: true,
+    });
     expect(() => editLink(page({}), original, original)).toThrow("removed in another tab");
   });
 });

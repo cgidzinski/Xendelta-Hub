@@ -90,7 +90,7 @@ describe("XenStart", () => {
           newWidget("spacer", randomUUID(), { height: 33, unit: "%" }),
           newWidget("links", randomUUID(), {
             title: "Work",
-            items: [{ ...link("First"), iconUrl: "https://example.com/icon.png" }, link("Last", 5)],
+            items: [{ ...link("First"), iconUrl: "https://example.com/icon.png", ownIcon: true }, link("Last", 5)],
             columns: 3,
             rows: 2,
             tileSize: "large",

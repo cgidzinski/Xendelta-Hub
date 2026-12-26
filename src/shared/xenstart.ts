@@ -49,6 +49,8 @@ export interface QuickLink {
   label: string;
   url: string;
   iconUrl?: string;
+  /** The person chose the icon, so a new address for the link keeps it. */
+  ownIcon?: boolean;
   /** The box it is in, counting along the rows of its group from 0. No other link in the group has the same. */
   slot: number;
 }
