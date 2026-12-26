@@ -75,6 +75,12 @@ export function typedAddress(value: string): string | null {
   return parseWebUrl(`https://${text}`)?.href ?? null;
 }
 
+/** What someone typed as a link's address, with the "https://" they left out, or null when it isn't one. */
+export function fullAddress(value: string): string | null {
+  const text = value.trim();
+  return parseWebUrl(text) ? text : typedAddress(text);
+}
+
 /** Where a search box goes: a typed address, or else its engine. */
 export function searchUrl(engine: SearchEngine, query: string): string | null {
   const words = query.trim();

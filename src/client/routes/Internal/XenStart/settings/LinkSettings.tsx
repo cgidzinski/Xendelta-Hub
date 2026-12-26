@@ -2,21 +2,17 @@ import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, InputAdornment, Stack, TextField } from "@mui/material";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
-import {
-  defaultLinkLabel,
-  fallbackIconUrl,
-  parseQuickLinkUrl,
-  type BookmarkMetadata,
-  type QuickLink,
-} from "@shared/xenstart";
+import { useSnackbar } from "notistack";
+import { defaultLinkLabel, parseQuickLinkUrl, type BookmarkMetadata, type QuickLink } from "@shared/xenstart";
 import { editLink } from "@shared/xenstartEdit";
+import { fullAddress } from "@shared/xenstartSearch";
 import { api } from "../../../../config/api";
 import { xenstartKeys } from "../../../../hooks/xenstart/keys";
 import type { EditXenStart } from "../../../../hooks/xenstart/useXenStartEditor";
 import LinkIconImage from "../links/LinkIconImage";
 import { LiveTextField } from "./fields";
 
-const BAD_ADDRESS = "Enter an HTTP or HTTPS website URL.";
+const BAD_ADDRESS = "Enter a website's address, like example.com.";
 const addressInput = { inputMode: "url", maxLength: 2048 } as const;
 
 /** What a website calls itself, and its icon. */
@@ -34,7 +30,8 @@ export function AddLink({ onAdd }: { onAdd: (link: Omit<QuickLink, "id" | "slot"
   const [label, setLabel] = useState<string>();
   const [error, setError] = useState(false);
   const [adding, setAdding] = useState(false);
-  const parsed = parseQuickLinkUrl(url);
+  const full = fullAddress(url);
+  const parsed = full ? parseQuickLinkUrl(full) : null;
   const address = parsed?.href;
   /** The address, once it has not changed for a moment. */
   const [settled, setSettled] = useState<string>();
@@ -47,16 +44,16 @@ export function AddLink({ onAdd }: { onAdd: (link: Omit<QuickLink, "id" | "slot"
   const submit = async (event: FormEvent) => {
     event.preventDefault();
     if (adding) return;
-    if (!parsed) return setError(true);
+    if (!parsed || !full) return setError(true);
+    setUrl(full);
     setAdding(true);
     const details = await client.fetchQuery(lookup(parsed.href)).catch(() => undefined);
     onAdd({
       label: label?.trim() || details?.label || defaultLinkLabel(parsed),
-      url: url.trim(),
+      url: full,
       iconUrl: details?.iconUrl,
     });
   };
-  const icon = site?.iconUrl ?? (parsed ? fallbackIconUrl(parsed) : undefined);
 
   return (
     <Stack component="form" noValidate spacing={2} onSubmit={(event) => void submit(event)}>
@@ -66,12 +63,13 @@ export function AddLink({ onAdd }: { onAdd: (link: Omit<QuickLink, "id" | "slot"
         size="small"
         disabled={adding}
         label="Address"
-        placeholder="https://example.com"
+        placeholder="example.com"
         value={url}
         onChange={(event) => {
           setUrl(event.target.value);
           setError(false);
         }}
+        onBlur={() => full && setUrl(full)}
         error={error}
         helperText={error ? BAD_ADDRESS : "XenStart fills in the name and icon."}
         slotProps={{ htmlInput: addressInput }}
@@ -87,7 +85,7 @@ export function AddLink({ onAdd }: { onAdd: (link: Omit<QuickLink, "id" | "slot"
           input: {
             startAdornment: (
               <InputAdornment position="start">
-                <LinkIconImage key={icon} url={icon} />
+                <LinkIconImage key={address} site={address} url={site?.iconUrl} />
               </InputAdornment>
             ),
           },
@@ -108,17 +106,20 @@ interface EditProps {
 
 export function EditLink({ link, edit, onRemove }: EditProps) {
   const client = useQueryClient();
+  const { enqueueSnackbar } = useSnackbar();
   /** The address being typed, or looked up, until it is the link's. */
   const [draft, setDraft] = useState<string>();
   const [error, setError] = useState(false);
   const wanted = useRef<string>(undefined);
 
   const applyUrl = async () => {
-    const url = draft?.trim();
-    if (url === undefined || wanted.current === url) return;
-    if (url === link.url) return setDraft(undefined);
-    const parsed = parseQuickLinkUrl(url);
+    if (draft === undefined) return;
+    const url = fullAddress(draft);
+    const parsed = url && parseQuickLinkUrl(url);
     if (!parsed) return setError(true);
+    if (wanted.current === url) return;
+    if (url === link.url) return setDraft(undefined);
+    setDraft(url);
     wanted.current = url;
     const details = await client.fetchQuery(lookup(parsed.href)).catch(() => undefined);
     if (wanted.current !== url) return; // Changed again meanwhile.
@@ -131,17 +132,19 @@ export function EditLink({ link, edit, onRemove }: EditProps) {
     setDraft(undefined);
   };
 
+  /** Asks the website again, over whatever name the link has. */
+  const [finding, setFinding] = useState(false);
+  const readSite = async () => {
+    setFinding(true);
+    const details = await client.fetchQuery({ ...lookup(link.url), staleTime: 0 }).catch(() => undefined);
+    setFinding(false);
+    // Every website that could be read comes with an address for its icon.
+    if (details?.iconUrl) edit((config) => editLink(config, link, { ...link, ...details }));
+    else enqueueSnackbar("Couldn't read that website. It may not allow it.");
+  };
+
   return (
     <Stack spacing={2}>
-      <LiveTextField
-        label="Name"
-        required
-        value={link.label}
-        maxLength={80}
-        onChange={(label) =>
-          edit((config) => editLink(config, link, { ...link, label }), { key: `link-label-${link.id}` })
-        }
-      />
       <TextField
         size="small"
         label="Address"
@@ -157,6 +160,23 @@ export function EditLink({ link, edit, onRemove }: EditProps) {
         helperText={error ? BAD_ADDRESS : undefined}
         slotProps={{ htmlInput: addressInput }}
       />
+      <LiveTextField
+        label="Name"
+        required
+        value={link.label}
+        maxLength={80}
+        onChange={(label) =>
+          edit((config) => editLink(config, link, { ...link, label }), { key: `link-label-${link.id}` })
+        }
+      />
+      <Button
+        startIcon={<LinkIconImage key={link.iconUrl} site={link.url} url={link.iconUrl} />}
+        disabled={finding}
+        onClick={() => void readSite()}
+        sx={{ alignSelf: "flex-start" }}
+      >
+        {finding ? "Looking up website…" : "Get name and icon again"}
+      </Button>
       <Button color="error" startIcon={<DeleteOutlineIcon />} onClick={onRemove} sx={{ alignSelf: "flex-start" }}>
         Delete link
       </Button>

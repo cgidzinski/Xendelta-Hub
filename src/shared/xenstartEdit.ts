@@ -156,7 +156,8 @@ export function editLink(
         ? {
             ...link,
             ...(edited.label !== original.label && { label: edited.label }),
-            ...(movedSite && { url: edited.url, iconUrl: edited.iconUrl }),
+            ...(movedSite && { url: edited.url }),
+            ...((movedSite || edited.iconUrl !== original.iconUrl) && { iconUrl: edited.iconUrl }),
           }
         : link,
     ),

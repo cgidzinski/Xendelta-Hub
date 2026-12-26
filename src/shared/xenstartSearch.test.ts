@@ -1,5 +1,13 @@
 import { describe, expect, it } from "vitest";
-import { engineProblem, findEngine, isEngineUrl, SEARCH_ENGINES, searchUrl, type SearchEngine } from "./xenstartSearch";
+import {
+  engineProblem,
+  findEngine,
+  fullAddress,
+  isEngineUrl,
+  SEARCH_ENGINES,
+  searchUrl,
+  type SearchEngine,
+} from "./xenstartSearch";
 
 const docs: SearchEngine = { id: "docs", name: "Docs", url: "https://docs.example.com/find/%s?lang=en" };
 const search = (query: string, engine = "google") => searchUrl(findEngine([docs], engine), query);
@@ -52,6 +60,25 @@ describe("typed addresses", () => {
   ])("%s is searched for", (typed) => {
     expect(search(typed)).toBe(`https://www.google.com/search?q=${encodeURIComponent(typed)}`);
   });
+});
+
+it("fills in what was left out of a link's address, and changes nothing else", () => {
+  const typed = [
+    " facebook.com ",
+    "www.example.com/a?b=c",
+    "localhost:3000",
+    "http://example.com",
+    "HTTPS://Example.com/A",
+  ];
+  expect(typed.map(fullAddress)).toEqual([
+    "https://facebook.com/",
+    "https://www.example.com/a?b=c",
+    "http://localhost:3000/",
+    "http://example.com",
+    "HTTPS://Example.com/A",
+  ]);
+  for (const other of ["", "facebook", "my bank", "javascript:alert(1)", "ftp://example.com"])
+    expect(fullAddress(other), other).toBeNull();
 });
 
 describe("adding an engine", () => {

@@ -278,7 +278,28 @@ describe("XenStart", () => {
       iconUrl: "https://example.com/icons/site.png",
     });
     fetchPublic.mockRejectedValueOnce(new Error("Page unavailable"));
-    expect((await lookup("https://www.example.com").expect(200)).body.data).toEqual({ label: "example.com" });
+    expect((await lookup("https://www.example.com").expect(200)).body.data).toEqual({ label: "Example" });
+  });
+
+  it("finds the title behind a lot of script, in the page's own encoding, and the best icon that works", async () => {
+    const { token } = await createUser();
+    const head =
+      `<script>${"x".repeat(600_000)}<title>Not this</title></script><title>Caf\xe9</title>` +
+      '<link rel="icon" sizes="16x16" href="/16.png"><link rel="icon" type="image/svg+xml" href="/icon.svg">' +
+      '<link rel="icon" sizes="512x512" href="/512.png"><link rel="apple-touch-icon" href="/touch.png?a=1&amp;b=2">';
+    const lookup = async (works: (url: string) => boolean) => {
+      fetchPublic.mockImplementation(async (url: string, { kind }: { kind: string }) => {
+        if (kind === "html")
+          return { url, contentType: "text/html; charset=iso-8859-1", body: Buffer.from(head, "latin1") };
+        if (!works(url)) throw new Error("Not there");
+      });
+      const sent = request(t.app).post(`${path}/bookmark`).set(auth(token)).send({ url: "https://example.com" });
+      return (await sent.expect(200)).body.data;
+    };
+    expect(await lookup(() => true)).toEqual({ label: "Café", iconUrl: "https://example.com/touch.png?a=1&b=2" });
+    expect((await lookup((url) => /512|favicon/.test(url))).iconUrl).toBe("https://example.com/512.png");
+    expect((await lookup((url) => url.endsWith("favicon.ico"))).iconUrl).toBe("https://example.com/favicon.ico");
+    fetchPublic.mockReset();
   });
 
   it("stores one private background on the person's bill, and removes it once replaced or removed", async () => {

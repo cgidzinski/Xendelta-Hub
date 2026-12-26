@@ -189,7 +189,13 @@ export const defaultXenStartConfig = (): XenStartConfig => ({
 });
 
 /** What a link is called until its page's title is known. */
-export const defaultLinkLabel = (url: URL) => url.hostname.replace(/^www\./i, "").slice(0, 80);
+/** What to call a website that doesn't say: "Example" for example.com, and the whole host when it has more parts. */
+export function defaultLinkLabel(url: URL): string {
+  const host = url.hostname.replace(/^www\./i, "");
+  const [name, ending, ...more] = host.split(".");
+  const plain = more.length || !/^[a-z]{2,}$/i.test(ending ?? "") ? host : name[0].toUpperCase() + name.slice(1);
+  return plain.slice(0, 80);
+}
 
 /** Where a site's icon usually is, for pages that don't name one. */
 export const fallbackIconUrl = (url: URL | string) => new URL("/favicon.ico", url).href;
