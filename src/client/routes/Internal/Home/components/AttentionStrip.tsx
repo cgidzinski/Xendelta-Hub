@@ -60,15 +60,21 @@ function AttentionCardView({ card }: { card: AttentionCard }) {
 }
 
 /** "Needs attention": what is waiting on the person, worst first. Renders nothing when nothing is. */
-export default function AttentionStrip({ cards }: { cards: AttentionCard[] }) {
+export default function AttentionStrip({
+  cards,
+  title = "Needs attention",
+}: {
+  cards: AttentionCard[];
+  title?: string;
+}) {
   const [expanded, setExpanded] = useState(false);
   if (cards.length === 0) return null;
   const shown = expanded ? cards : cards.slice(0, ATTENTION_VISIBLE);
   const hidden = cards.length - ATTENTION_VISIBLE;
 
   return (
-    <Box component="section" aria-label="Needs attention">
-      <SectionLabel>Needs attention</SectionLabel>
+    <Box component="section" aria-label={title}>
+      <SectionLabel>{title}</SectionLabel>
       <Box sx={{ display: "grid", gap: 1.25, gridTemplateColumns: "repeat(auto-fill, minmax(min(100%, 260px), 1fr))" }}>
         {shown.map((card) => (
           <AttentionCardView key={card.key} card={card} />

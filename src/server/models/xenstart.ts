@@ -1,76 +1,82 @@
-import mongoose, { Schema, type InferSchemaType } from "mongoose";
+import mongoose, { Schema, type SchemaDefinition } from "mongoose";
 import {
   BACKGROUND_FITS,
   CLOCK_FORMATS,
-  HUB_SECTIONS,
-  REGION_ALIGNMENTS,
-  REGION_HEIGHT_SHARES,
-  SEARCH_ENGINES,
+  SPACER_UNITS,
+  TILE_SIZES,
+  WIDGET_REGIONS,
   WIDGET_TYPES,
-  WIDGET_SIZES,
 } from "@shared/xenstart";
+import { CARD_RADII, CLOCK_FONTS, CLOCK_WEIGHTS, TEXT_FONTS, TEXT_SCALES, TILE_SHAPES } from "@shared/xenstartStyle";
 
-const quickLinkSchema = new Schema(
-  {
-    id: { type: String, required: true },
-    label: { type: String, required: true },
-    url: { type: String, required: true },
-    iconUrl: String,
-    slot: Number,
-  },
+// The fields mirror XenStartConfig (shared/xenstart.ts); xenStartConfigSchema validates every write. A setting a document
+// doesn't have yet is answered with its default (routes/xenstart/config.ts), so a new one needs no migration.
+
+const group = (fields: SchemaDefinition) => ({ type: new Schema(fields, { _id: false }) });
+const required = <T>(type: T) => ({ type, required: true }) as const;
+
+const linkSchema = new Schema(
+  { id: required(String), label: required(String), url: required(String), iconUrl: String, slot: Number },
   { _id: false },
 );
 
-const regionStyleSchema = new Schema(
+/** The settings of every type of widget together. Which of them a widget has depends on its type (WidgetSettings). */
+const widgetSchema = new Schema(
   {
-    height: { type: Number, enum: REGION_HEIGHT_SHARES },
-    alignment: { type: String, enum: REGION_ALIGNMENTS },
-    paddingTop: Number,
+    id: required(String),
+    type: { type: String, enum: WIDGET_TYPES, required: true },
+    title: String,
+    // Spacer
+    height: Number,
+    unit: { type: String, enum: SPACER_UNITS },
+    fill: Boolean,
+    // Clock
+    timeZone: String,
+    format: { type: String, enum: CLOCK_FORMATS },
+    seconds: Boolean,
+    date: Boolean,
+    size: Number,
+    font: { type: String, enum: CLOCK_FONTS },
+    weight: { type: Number, enum: CLOCK_WEIGHTS },
+    // Search
+    engine: String,
+    newTab: Boolean,
+    // Quick links. Without the default, every other widget would get an empty list.
+    items: { type: [linkSchema], default: undefined },
+    columns: Number,
+    rows: Number,
+    tileSize: { type: String, enum: TILE_SIZES },
+    labels: Boolean,
+    shape: { type: String, enum: TILE_SHAPES },
   },
   { _id: false },
 );
 
 const xenStartSchema = new Schema({
   owner_id: { type: String, required: true, unique: true },
-  links: { type: [quickLinkSchema], default: [] },
-  engine: { type: String, enum: SEARCH_ENGINES, required: true },
-  sections: { type: [String], enum: HUB_SECTIONS, default: [] },
-  revision: { type: Number, required: true },
-  regionStyles: {
-    type: new Schema(
-      {
-        top: regionStyleSchema,
-        center: regionStyleSchema,
-        left: regionStyleSchema,
-        right: regionStyleSchema,
-        bottom: regionStyleSchema,
-      },
-      { _id: false, minimize: false },
-    ),
-  },
-  clockFormat: { type: String, enum: CLOCK_FORMATS },
-  clockSize: { type: String, enum: WIDGET_SIZES },
-  linkTileSize: { type: String, enum: WIDGET_SIZES },
-  backgroundFit: { type: String, enum: BACKGROUND_FITS },
-  backgroundImage: {
-    type: new Schema({ id: { type: String, required: true }, data: { type: Buffer, required: true } }, { _id: false }),
-  },
-  layout: {
-    type: new Schema(
-      {
-        top: { type: [String], enum: WIDGET_TYPES, required: true },
-        center: { type: [String], enum: WIDGET_TYPES, required: true },
-        left: { type: [String], enum: WIDGET_TYPES, required: true },
-        right: { type: [String], enum: WIDGET_TYPES, required: true },
-        bottom: { type: [String], enum: WIDGET_TYPES, required: true },
-      },
-      { _id: false },
-    ),
-  },
-  appearance: {
-    type: new Schema({ rows: Number, columns: Number, backgroundUrl: String, showClock: Boolean }, { _id: false }),
-  },
+  revision: required(Number),
+  layout: group(Object.fromEntries(WIDGET_REGIONS.map((region) => [region, { type: [widgetSchema], required: true }]))),
+  engines: [new Schema({ id: required(String), name: required(String), url: required(String) }, { _id: false })],
+  spacing: group({ gap: Number, sides: Number }),
+  background: group({ url: String, fit: { type: String, enum: BACKGROUND_FITS }, dim: Number }),
+  /** The uploaded image's FileRecord (utils/xenStartFiles.ts). */
+  backgroundFile: { type: Schema.Types.ObjectId, ref: "FileRecord" },
+  style: group({
+    card: group({
+      color: String,
+      opacity: Number,
+      blur: Boolean,
+      border: Boolean,
+      borderColor: String,
+      radius: { type: String, enum: CARD_RADII },
+    }),
+    text: group({
+      font: { type: String, enum: TEXT_FONTS },
+      scale: { type: String, enum: TEXT_SCALES },
+      color: String,
+    }),
+    accent: String,
+  }),
 });
 
-export type XenStartDocument = InferSchemaType<typeof xenStartSchema>;
 export const XenStart = mongoose.model("XenStart", xenStartSchema);

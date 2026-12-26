@@ -1,5 +1,5 @@
 import { createContext, type ReactNode } from "react";
-import { useAttention } from "../../../hooks/feed/useFeed";
+import { useAttention } from "../../../../hooks/feed/useFeed";
 
 export const AttentionContext = createContext<ReturnType<typeof useAttention> | null>(null);
 
