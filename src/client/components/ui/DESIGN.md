@@ -19,7 +19,7 @@ The full design system (every colour per theme, type, spacing, radii, writing an
 ## Components (`components/ui/`)
 `PageContainer` > `PageHeader` > content (`DetailHeader` instead of `PageHeader` for pages inside a book or group: back arrow, name, actions, tabs). `SectionCard` / `SectionLabel` for grouped content,
 `EmptyState` / `ListSkeleton` for empty and loading,
-`ResponsiveDialog` for dialogs (full screen on phones), `Banner` for fixed status strips.
+`ResponsiveDialog` for dialogs (full screen on phones; `sheet` makes it a bottom sheet there, for a few quick choices), `Banner` for fixed status strips.
 `useConfirm()` (`ConfirmProvider`) for every confirmation: never `window.confirm` or a hand-rolled dialog. `ImageLightbox` for viewing an image full-screen.
 Sign-in, sign-up and reset share `components/auth/AuthSplitLayout`.
 Sub-apps with a left sidebar (XenDrive, XenNote) spread `railPanelSx`, `railItemSx` and `railNewButtonSx` from `ui/railStyles.ts`, so the rails stay identical.

@@ -17,6 +17,7 @@ const PARAMS_EXEMPT: Record<string, string> = {};
 
 /** "METHOD /path" routes that read a body but are deliberately not validated, and why. */
 const BODY_EXEMPT: Record<string, string> = {
+  "POST /api/xenkitchen/plans/:planId/shopping/finish": "no body: finishes the open list of the plan named by the path",
   "POST /api/user/link-google": "no body: authenticated trigger for an OAuth redirect flow",
   "POST /api/xennote/notes/:id/images": "multipart upload handled by multer, not JSON",
   "POST /api/xendrive/trash/:fileId/restore": "no body: puts back the trashed file named by the path",

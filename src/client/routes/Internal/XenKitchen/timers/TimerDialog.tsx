@@ -1,45 +1,33 @@
 import { useId, useState } from "react";
-import {
-  Alert,
-  Box,
-  Button,
-  Card,
-  FormControlLabel,
-  IconButton,
-  Stack,
-  Switch,
-  TextField,
-  Typography,
-} from "@mui/material";
-import AddIcon from "@mui/icons-material/Add";
+import { Alert, Box, Button, FormControlLabel, IconButton, Stack, Switch, TextField, Typography } from "@mui/material";
 import CloseIcon from "@mui/icons-material/Close";
 import PauseIcon from "@mui/icons-material/Pause";
 import PlayArrowIcon from "@mui/icons-material/PlayArrow";
-import TimerOutlinedIcon from "@mui/icons-material/TimerOutlined";
 import { formatTimerDuration, MAX_TIMER_SECONDS, parseTimerDuration } from "@shared/xenkitchen/timers";
-import EmptyState from "../../../../components/ui/EmptyState";
 import ListSkeleton from "../../../../components/ui/ListSkeleton";
 import ResponsiveDialog from "../../../../components/ui/ResponsiveDialog";
-import { cardSx } from "../../../../components/ui/surfaceStyles";
-import { type TimerDraft, useTimers } from "./TimerProvider";
+import SectionLabel from "../../../../components/ui/SectionLabel";
+import { useTimers } from "./TimerProvider";
 import { timerCountdown, timerFinished } from "./timerDisplay";
 
+const QUICK_START_MINUTES = [5, 10, 15];
+const NAME_MAX = 60;
+
+/** Every timer, and a quick way to start another: name it if you like, then press how long. */
 export function TimerDialog() {
   const titleId = useId();
-  const { timers, now, panel, busy, error, loading, unavailable, close, retryList, edit, act } = useTimers();
-  if (panel?.view === "new") return <NewTimer preset={panel.preset} />;
+  const { timers, now, panel, busy, error, loading, unavailable, close, retryList, edit, act, start } = useTimers();
+  const [name, setName] = useState("");
+  if (panel?.view === "new") return <NewTimer startName={panel.name} />;
+  const starting = busy.has("new");
   return (
     <ResponsiveDialog
+      sheet
       open
       maxWidth="xs"
       aria-labelledby={titleId}
       title={<span id={titleId}>Timers</span>}
       onClose={close}
-      actions={
-        <Button fullWidth variant="contained" startIcon={<AddIcon />} onClick={() => edit()}>
-          New timer
-        </Button>
-      }
     >
       <Stack spacing={1.5}>
         <TimerNotice />
@@ -54,19 +42,17 @@ export function TimerDialog() {
           </Alert>
         )}
         {loading && <ListSkeleton rows={2} />}
-        {!loading && !timers.length && <EmptyState icon={<TimerOutlinedIcon />} title="No timers" />}
         {timers.map((timer) => {
           const finished = timerFinished(timer, now);
           const paused = timer.pausedMs !== null;
           const toggle = paused ? "Resume" : "Pause";
           const dismiss = finished ? "Dismiss" : "Cancel";
           return (
-            <Card
+            <Box
               key={timer.id}
-              variant="outlined"
               sx={{
-                ...cardSx,
-                p: 1.5,
+                pb: 1.5,
+                borderBottom: 1,
                 borderColor: panel?.view === "list" && panel.highlight === timer.id ? "primary.main" : "divider",
               }}
             >
@@ -109,9 +95,46 @@ export function TimerDialog() {
                   <CloseIcon />
                 </IconButton>
               </Stack>
-            </Card>
+            </Box>
           );
         })}
+        <Box>
+          <SectionLabel>{timers.length ? "Start another" : "Start a timer"}</SectionLabel>
+          <TextField
+            fullWidth
+            size="small"
+            label="Name (optional)"
+            placeholder="Rice, laundry…"
+            value={name}
+            onChange={(event) => setName(event.target.value)}
+            slotProps={{ htmlInput: { maxLength: NAME_MAX } }}
+            sx={{ my: 1 }}
+          />
+          <Box sx={{ display: "grid", gridTemplateColumns: "repeat(4, minmax(0, 1fr))", gap: 1 }}>
+            {QUICK_START_MINUTES.map((minutes) => (
+              <Button
+                key={minutes}
+                variant="outlined"
+                disabled={starting}
+                sx={{ minWidth: 0, px: 0.5, minHeight: 44, whiteSpace: "nowrap" }}
+                onClick={() => {
+                  setName("");
+                  void start({ durationSeconds: minutes * 60, halfway: false, name });
+                }}
+              >
+                {minutes} min
+              </Button>
+            ))}
+            <Button
+              variant="outlined"
+              disabled={starting}
+              sx={{ minWidth: 0, px: 0.5, minHeight: 44 }}
+              onClick={() => edit(name)}
+            >
+              Other…
+            </Button>
+          </Box>
+        </Box>
       </Stack>
     </ResponsiveDialog>
   );
@@ -120,12 +143,13 @@ export function TimerDialog() {
 const QUICK_ADD_MINUTES = [1, 5, 10, 15];
 const DURATION_ERROR = "Enter a time from 0:01 to 1440:00, in minutes or minutes and seconds.";
 
-function NewTimer({ preset }: { preset?: TimerDraft }) {
+function NewTimer({ startName }: { startName: string }) {
   const { busy, error, clearError, close, start } = useTimers();
   const id = useId();
   const titleId = useId();
-  const [duration, setDuration] = useState(() => (preset ? formatTimerDuration(preset.durationSeconds) : ""));
-  const [halfway, setHalfway] = useState(preset?.halfway ?? false);
+  const [duration, setDuration] = useState("");
+  const [name, setName] = useState(startName);
+  const [halfway, setHalfway] = useState(false);
   const [invalid, setInvalid] = useState(false);
   const pending = busy.has("new");
 
@@ -142,6 +166,7 @@ function NewTimer({ preset }: { preset?: TimerDraft }) {
 
   return (
     <ResponsiveDialog
+      sheet
       open
       maxWidth="xs"
       aria-labelledby={titleId}
@@ -165,7 +190,7 @@ function NewTimer({ preset }: { preset?: TimerDraft }) {
             return;
           }
           setInvalid(false);
-          void start({ durationSeconds: seconds, halfway, source: preset?.source }, true);
+          void start({ durationSeconds: seconds, halfway, name }, true);
         }}
       >
         <TimerNotice />
@@ -209,8 +234,17 @@ function NewTimer({ preset }: { preset?: TimerDraft }) {
             },
           }}
         />
+        <TextField
+          fullWidth
+          size="small"
+          label="Name (optional)"
+          value={name}
+          disabled={pending}
+          onChange={(event) => setName(event.target.value)}
+          slotProps={{ htmlInput: { maxLength: NAME_MAX } }}
+        />
         <FormControlLabel
-          label="Halfway action"
+          label="Alert me halfway too"
           labelPlacement="start"
           sx={{ justifyContent: "space-between", ml: 0, mr: 0 }}
           control={

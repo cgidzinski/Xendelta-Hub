@@ -41,7 +41,12 @@ const meals = (who: U, planId: string, from: string, to: string) =>
   api(who).get(`/plans/${planId}/meals?from=${from}&to=${to}`);
 const add = (who: U, planId: string, body: object) => api(who).post(`/plans/${planId}/meals`, body);
 const TODAY = "2026-07-06";
-const list = (who: U, planId: string, today = TODAY) => api(who).post(`/plans/${planId}/shopping`, { today });
+const list = async (who: U, planId: string) => (await api(who).get(`/plans/${planId}/shopping`)).body.data;
+const shopFor = (who: U, planId: string, ...ids: string[]) =>
+  api(who).put(`/plans/${planId}/shopping/meals`, { meal_ids: ids });
+const finish = (who: U, planId: string) => api(who).post(`/plans/${planId}/shopping/finish`);
+const planned = async (who: U, planId: string, body: object) =>
+  (await add(who, planId, body)).body.data.entry._id as string;
 const join = (who: U, planId: string, ...people: U[]) =>
   api(who).post(`/plans/${planId}/people`, { userIds: people.map((p) => String(p.user._id)) });
 const setup = async () => {
@@ -87,7 +92,7 @@ describe("meal plans and their people", () => {
     for (const res of [
       await meals(stranger, plan, TODAY, TODAY),
       await add(stranger, plan, { date: TODAY, text: "x" }),
-      await list(stranger, plan),
+      await api(stranger).get(`/plans/${plan}/shopping`),
       await join(stranger, plan, stranger),
       await api(stranger).put(`/plans/${plan}`, { name: "x" }),
     ]) {
@@ -214,12 +219,9 @@ describe("a plan's shopping list", () => {
   const tick = (who: U, plan: string, key: string, have = true) =>
     api(who).put(`/plans/${plan}/shopping/have`, { key, have });
   const extra = (who: U, plan: string, text: string) => api(who).post(`/plans/${plan}/shopping/extras`, { text });
-  const days = (who: U, plan: string, from: string, to: string, fresh = false) =>
-    api(who).put(`/plans/${plan}/shopping/days${fresh ? "?fresh=1" : ""}`, { from, to });
-  const notes = (who: U) => request(t.app).get("/api/xennote/notes").set(as(who));
-  const note = (who: U, id: string) => request(t.app).get(`/api/xennote/notes/${id}`).set(as(who));
-  const send = (who: U, plan: string, body: object = {}) =>
-    api(who).post(`/plans/${plan}/shopping/send`, { today: TODAY, share: [], title: "Shopping", ...body });
+  const doneExtra = (who: U, plan: string, id: string) =>
+    api(who).put(`/plans/${plan}/shopping/extras/${id}`, { done: true });
+  const exported = (who: U, plan: string) => api(who).post(`/plans/${plan}/shopping/export`, { title: "Shopping" });
   const pantry = async () => {
     const s = await setup();
     const pancakes = await recipe(s.me, s.book, "Pancakes", [
@@ -227,157 +229,145 @@ describe("a plan's shopping list", () => {
       { name: "eggs", quantity: "2", unit: "" },
       { name: "salt", quantity: "", unit: "" },
     ]);
-    await add(s.me, s.plan, { date: "2026-07-06", item_id: pancakes });
-    const lines = (await list(s.me, s.plan)).body.data.lines as Array<{ key: string; name: string }>;
-    const key = (name: string) => lines.find((l) => l.name === name)!.key;
-    const friend = await createUser();
-    await join(s.me, s.plan, friend);
-    return { ...s, pancakes, key, friend };
-  };
-
-  it("is for a week from today until other days are picked, and adds up what those days need", async () => {
-    const { me, book, plan, pancakes } = await pantry();
-    const bread = await recipe(me, book, "Bread", [
+    const bread = await recipe(s.me, s.book, "Bread", [
       { name: "Flour", quantity: "4", unit: "cup" },
       { name: "yeast", quantity: "1", unit: "tsp" },
     ]);
-    await add(me, plan, { date: "2026-07-08", item_id: pancakes, servings: 8 });
-    await add(me, plan, { date: "2026-07-12", item_id: bread });
-    await add(me, plan, { date: "2026-07-13", item_id: bread });
-    await add(me, plan, { date: "2026-07-07", text: "Leftovers" });
+    const mon = await planned(s.me, s.plan, { date: TODAY, item_id: pancakes });
+    const wed = await planned(s.me, s.plan, { date: "2026-07-08", item_id: pancakes, servings: 8 });
+    const wedBread = await planned(s.me, s.plan, { date: "2026-07-08", item_id: bread });
+    const friend = await createUser();
+    await join(s.me, s.plan, friend);
+    return { ...s, mon, wed, wedBread, friend };
+  };
+  const keyOf = async (who: U, plan: string, name: string) =>
+    (await list(who, plan)).lines.find((l: any) => l.name.toLowerCase() === name).key as string;
 
-    const week = (await list(me, plan)).body.data;
-    expect(week).toMatchObject({
-      from: "2026-07-06",
-      to: "2026-07-12",
-      passed: false,
-      meals: 3,
-      have: [],
-      extras: [],
-      note: null,
-    });
-    expect(week.lines).toMatchObject([
-      { name: "eggs", quantity: "6", unit: "", sources: ["Pancakes"] },
-      { name: "flour", quantity: "10", unit: "cups", sources: ["Pancakes", "Bread"] },
+  it("is for the meals picked, whichever days they are on, and adds up what they need", async () => {
+    const { me, plan, mon, wed, wedBread, friend } = await pantry();
+    expect(await list(me, plan)).toEqual({ open: false, meals: [], lines: [], have: [], extras: [] });
+
+    // One of Wednesday's two recipes, and Monday's.
+    expect((await shopFor(me, plan, wedBread, mon)).status).toBe(200);
+    const made = await list(friend, plan);
+    expect(made.open).toBe(true);
+    expect(made.meals.map((m: any) => [m._id, m.title])).toEqual([
+      [mon, "Pancakes"],
+      [wedBread, "Bread"],
+    ]);
+    expect(made.lines).toMatchObject([
+      { name: "eggs", quantity: "2" },
+      { name: "flour", quantity: "6", unit: "cups", sources: ["Pancakes", "Bread"] },
       { name: "salt", quantity: "" },
       { name: "yeast", quantity: "1", unit: "tsp" },
     ]);
 
-    expect((await days(me, plan, "2026-07-06", "2026-07-07")).status).toBe(200);
-    const two = (await list(me, plan)).body.data;
-    expect([two.from, two.to, two.meals]).toEqual(["2026-07-06", "2026-07-07", 1]);
-    expect(two.lines.find((l: any) => l.name === "flour").quantity).toBe("2");
-    expect((await days(me, plan, "2026-07-09", "2026-07-01")).status).toBe(400);
+    // Changing the recipes of an open list keeps its ticks. A meal taken off the plan leaves the list.
+    await tick(me, plan, await keyOf(me, plan, "eggs"));
+    await shopFor(friend, plan, mon, wed);
+    const changed = await list(me, plan);
+    expect(changed.lines.find((l: any) => l.name === "eggs").quantity).toBe("6");
+    expect(changed.have).toHaveLength(1);
+    await api(me).del(`/plan/${mon}`);
+    expect((await list(me, plan)).meals.map((m: any) => m._id)).toEqual([wed]);
+  });
+
+  it("refuses meals it can't shop for", async () => {
+    const { me, plan, mon, wed } = await pantry();
+    const text = await planned(me, plan, { date: TODAY, text: "Leftovers" });
+    const other = await pantry();
+    await api(me).put(`/plan/${wed}`, { bought: true });
+    expect((await shopFor(me, plan)).status).toBe(400);
+    for (const id of [text, wed, other.mon]) expect((await shopFor(me, plan, mon, id)).status).toBe(400);
+    expect((await shopFor(other.me, plan, mon)).status).toBe(404);
+    expect((await list(me, plan)).open).toBe(false);
   });
 
   it("is ticked and added to by anyone on the plan, two at once included", async () => {
-    const { me, plan, key, friend } = await pantry();
-    const both = await Promise.all([tick(me, plan, key("eggs")), tick(friend, plan, key("salt"))]);
+    const { me, plan, mon, friend } = await pantry();
+    expect((await extra(me, plan, "Too early")).status).toBe(409);
+    await shopFor(me, plan, mon);
+    const [eggs, salt] = [await keyOf(me, plan, "eggs"), await keyOf(me, plan, "salt")];
+    const both = await Promise.all([tick(me, plan, eggs), tick(friend, plan, salt)]);
     expect(both.map((r) => r.status)).toEqual([200, 200]);
     const added = await extra(friend, plan, "  Kitchen roll ");
     expect(added.status, JSON.stringify(added.body)).toBe(201);
     const id = added.body.data.extra._id as string;
 
-    const mine = (await list(me, plan)).body.data;
-    expect([...mine.have].sort()).toEqual([key("eggs"), key("salt")].sort());
+    const mine = await list(me, plan);
+    expect([...mine.have].sort()).toEqual([eggs, salt].sort());
     expect(mine.extras).toEqual([{ _id: id, text: "Kitchen roll", done: false }]);
 
-    await tick(me, plan, key("eggs"), false);
-    expect((await api(me).put(`/plans/${plan}/shopping/extras/${id}`, { done: true })).status).toBe(200);
-    const theirs = (await list(friend, plan)).body.data;
-    expect(theirs.have).toEqual([key("salt")]);
+    await tick(me, plan, eggs, false);
+    expect((await doneExtra(me, plan, id)).status).toBe(200);
+    const theirs = await list(friend, plan);
+    expect(theirs.have).toEqual([salt]);
     expect(theirs.extras[0].done).toBe(true);
     expect((await api(me).del(`/plans/${plan}/shopping/extras/${id}`)).status).toBe(200);
-    expect((await list(me, plan)).body.data.extras).toEqual([]);
+    expect((await list(me, plan)).extras).toEqual([]);
   });
 
-  it("keeps ticks when the plan or the days change, and clears them for a new list", async () => {
-    const { me, plan, pancakes, key } = await pantry();
-    await tick(me, plan, key("eggs"));
-    await extra(me, plan, "Wine");
-    const bought = (await extra(me, plan, "Soap")).body.data.extra._id as string;
-    await api(me).put(`/plans/${plan}/shopping/extras/${bought}`, { done: true });
-    await add(me, plan, { date: "2026-07-07", item_id: pancakes });
-    await days(me, plan, "2026-07-06", "2026-07-09");
-    const after = (await list(me, plan)).body.data;
-    expect(after.lines.find((l: any) => l.name === "eggs").quantity).toBe("4");
-    expect(after.have).toEqual([key("eggs")]);
+  it("finishes with every meal bought, ticked or not, and carries nothing over", async () => {
+    const { me, plan, mon, wed, wedBread, friend } = await pantry();
+    expect((await finish(me, plan)).status).toBe(409);
+    await shopFor(me, plan, mon, wedBread);
+    const eggs = await keyOf(me, plan, "eggs");
+    await tick(me, plan, eggs);
+    await extra(me, plan, "Soap");
+    expect((await finish(await createUser(), plan)).status).toBe(404);
+    expect((await finish(friend, plan)).body.data).toEqual({ bought: 2 });
 
-    // A fortnight on, those days are over.
-    expect((await list(me, plan, "2026-07-20")).body.data).toMatchObject({ to: "2026-07-09", passed: true });
-    await days(me, plan, "2026-07-20", "2026-07-26", true);
-    const fresh = (await list(me, plan, "2026-07-20")).body.data;
-    expect(fresh).toMatchObject({ from: "2026-07-20", passed: false, have: [], lines: [] });
-    expect(fresh.extras.map((e: any) => e.text)).toEqual(["Wine"]);
-  });
-
-  it("exports what is left to buy as a note for the people picked", async () => {
-    const { me, plan, key, friend } = await pantry();
-    const shopper = await createUser();
-    await tick(me, plan, key("salt"));
-    await extra(me, plan, "Wine");
-
-    const res = await send(me, plan, { share: [String(shopper.user._id)] });
-    expect(res.status, JSON.stringify(res.body)).toBe(200);
-    expect(res.body.data.made).toBe(true);
-    const id = res.body.data.note_id as string;
-
-    const mine = (await note(me, id)).body.data.note;
-    expect(mine).toMatchObject({ type: "checklist", title: "Shopping", labels: ["Shopping"], shared_with: 1 });
-    expect(mine.checklist.map((c: any) => c.text)).toEqual(["2 eggs", "2 cups flour", "Wine"]);
-    expect(mine.source).toEqual({ app: "xenkitchen", plan_id: plan, from: "2026-07-06", to: "2026-07-12" });
-
-    // The shopper can open and tick it, but gets no link into a plan they are not on. Others on the plan don't get it.
-    expect((await note(shopper, id)).body.data.note).toMatchObject({ can_edit: true, source: null });
-    expect((await note(friend, id)).status).toBe(404);
-    expect((await list(me, plan)).body.data.note).toEqual({ id, changes: 0 });
-    expect((await list(friend, plan)).body.data.note).toBeNull();
-  });
-
-  it("brings the same note up to date, keeping ticks and what was typed by hand", async () => {
-    const { me, book, plan, pancakes } = await pantry();
-    const id = (await send(me, plan)).body.data.note_id as string;
-    const before = (await note(me, id)).body.data.note.checklist as Array<{ _id: string; text: string }>;
-
-    // In the shop: eggs are ticked in the note, and wine is typed in.
-    const edited = [...before.map((c) => ({ ...c, done: c.text === "2 eggs" })), { text: "wine", done: false }];
-    const put = await request(t.app).put(`/api/xennote/notes/${id}`).set(as(me)).send({ checklist: edited });
-    expect(put.status, JSON.stringify(put.body)).toBe(200);
-
-    // Back home the plan changes: pancakes twice, and a soup.
-    const soup = await recipe(me, book, "Soup", [{ name: "stock", quantity: "1", unit: "l" }]);
-    await add(me, plan, { date: "2026-07-07", item_id: pancakes });
-    await add(me, plan, { date: "2026-07-08", item_id: soup });
-    expect((await list(me, plan)).body.data.note).toEqual({ id, changes: 3 });
-
-    expect((await send(me, plan)).body.data).toEqual({ note_id: id, made: false });
-    const after = (await note(me, id)).body.data.note.checklist;
-    expect(after.map((c: any) => [c.text, c.done])).toEqual([
-      ["4 eggs", true],
-      ["4 cups flour", false],
-      ["salt", false],
-      ["wine", false],
-      ["1 l stock", false],
+    const entries = (await meals(me, plan, TODAY, "2026-07-12")).body.data.entries as any[];
+    expect(entries.map((m) => [m._id, m.bought])).toEqual([
+      [mon, true],
+      [wed, false],
+      [wedBread, true],
     ]);
-    expect((await notes(me)).body.data.notes).toHaveLength(1);
+    expect((await tick(me, plan, eggs)).status).toBe(409);
+    await shopFor(me, plan, wed);
+    expect(await list(me, plan)).toMatchObject({ have: [], extras: [], meals: [{ _id: wed }] });
+
+    // Marked by mistake: a meal can be put back and shopped for again.
+    await api(me).put(`/plan/${mon}`, { bought: false });
+    expect((await shopFor(me, plan, mon)).status).toBe(200);
   });
 
-  it("gives each person their own export, starts again when a note was deleted, and refuses an empty list", async () => {
-    const { me, plan, key, friend } = await pantry();
-    const first = (await send(me, plan)).body.data.note_id as string;
-    const theirs = await send(friend, plan);
-    expect(theirs.body.data.made).toBe(true);
-    expect(theirs.body.data.note_id).not.toBe(first);
-    expect((await list(me, plan)).body.data.note.id).toBe(first);
+  it("is discarded whole, with nothing marked as bought", async () => {
+    const { me, plan, mon, friend } = await pantry();
+    await shopFor(me, plan, mon);
+    await tick(me, plan, await keyOf(me, plan, "eggs"));
+    await extra(me, plan, "Soap");
+    expect((await api(await createUser()).del(`/plans/${plan}/shopping`)).status).toBe(404);
+    expect((await api(friend).del(`/plans/${plan}/shopping`)).status).toBe(200);
+    expect(await list(me, plan)).toMatchObject({ open: false, meals: [], extras: [] });
+    const entries = (await meals(me, plan, TODAY, "2026-07-12")).body.data.entries as any[];
+    expect(entries.some((m) => m.bought)).toBe(false);
+  });
 
-    await request(t.app).delete(`/api/xennote/notes/${first}`).set(as(me));
-    expect((await list(me, plan)).body.data.note).toBeNull();
-    for (const name of ["flour", "eggs", "salt"]) await tick(me, plan, key(name));
-    expect((await send(me, plan)).status).toBe(400);
-    await tick(me, plan, key("salt"), false);
-    const second = await send(me, plan);
-    expect(second.body.data.made).toBe(true);
-    expect(second.body.data.note_id).not.toBe(first);
+  it("exports what is left to buy as a loose note of the caller's own", async () => {
+    const { me, plan, mon, friend } = await pantry();
+    await shopFor(me, plan, mon);
+    await tick(me, plan, await keyOf(me, plan, "salt"));
+    await extra(me, plan, "Wine");
+    const res = await exported(me, plan);
+    expect(res.status, JSON.stringify(res.body)).toBe(201);
+    const id = res.body.data.note_id as string;
+    const read = (who: U) => request(t.app).get(`/api/xennote/notes/${id}`).set(as(who));
+    const note = (await read(me)).body.data.note;
+    expect(note).toMatchObject({ type: "checklist", title: "Shopping", labels: [], shared_with: 0 });
+    expect(note.checklist.map((c: any) => [c.text, c.done])).toEqual([
+      ["2 eggs", false],
+      ["2 cups flour", false],
+      ["Wine", false],
+    ]);
+    expect((await read(friend)).status).toBe(404);
+
+    // Exporting again makes another note, and an all-ticked list has nothing to export.
+    expect((await exported(me, plan)).body.data.note_id).not.toBe(id);
+    const now = await list(me, plan);
+    for (const l of now.lines) await tick(me, plan, l.key);
+    await doneExtra(me, plan, now.extras[0]._id);
+    expect((await exported(me, plan)).status).toBe(400);
   });
 });
 
@@ -387,7 +377,7 @@ describe("finding the plan and the list from outside", () => {
   const cards = async (who: U, today = TODAY) =>
     (await request(t.app).get(`/api/feed/attention?today=${today}`).set(as(who))).body.data.cards as any[];
 
-  it("shows today's meals, and a list only once it is made and until it is all got or discarded", async () => {
+  it("shows today's meals, and a list for as long as it is open", async () => {
     const { me, book, plan } = await setup();
     const friend = await createUser();
     await join(me, plan, friend);
@@ -395,40 +385,53 @@ describe("finding the plan and the list from outside", () => {
       { name: "spaghetti", quantity: "200", unit: "g" },
       { name: "garlic", quantity: "2", unit: "cloves" },
     ]);
-    await add(me, plan, { date: TODAY, item_id: pasta, slot: "dinner" });
-
-    // Planned, but nobody has made a list: the preview says so and nothing points at a list.
-    expect((await list(me, plan)).body.data.started).toBe(false);
+    const id = await planned(me, plan, { date: TODAY, item_id: pasta, slot: "dinner" });
     expect(await overview(friend)).toMatchObject([
       { _id: plan, people: 2, today: [{ title: "Pasta", slot: "dinner", item_id: pasta }], shopping: null },
     ]);
     expect((await cards(friend)).map((c) => c.title)).toEqual(["Tonight: Pasta"]);
 
-    await api(me).put(`/plans/${plan}/shopping/days`, { from: TODAY, to: "2026-07-12" });
-    expect((await list(me, plan)).body.data.started).toBe(true);
-    expect((await overview(friend))[0].shopping).toEqual({ from: TODAY, to: "2026-07-12", to_buy: 2, total: 2 });
+    await shopFor(me, plan, id);
+    expect((await overview(friend))[0].shopping).toEqual({ got: 0, total: 2 });
     const mine = await cards(friend);
     expect(mine.map((c) => c.title)).toEqual(["Tonight: Pasta", "2 things to buy"]);
     expect(mine[0].link).toBe(`/internal/xenkitchen/${pasta}`);
     expect(mine[1].link).toBe(`/internal/xenkitchen/plan/shopping?plan=${plan}`);
     expect(mine.every((c) => c.count === 0)).toBe(true);
 
-    // All got: the list is finished, so it stops being pointed at.
-    const { lines } = (await list(me, plan)).body.data;
-    for (const l of lines) await api(friend).put(`/plans/${plan}/shopping/have`, { key: l.key, have: true });
+    // All ticked, but still open: someone has to finish it.
+    for (const l of (await list(me, plan)).lines) {
+      await api(friend).put(`/plans/${plan}/shopping/have`, { key: l.key, have: true });
+    }
+    expect((await overview(me))[0].shopping).toEqual({ got: 2, total: 2 });
+    expect((await cards(me)).map((c) => c.title)).toEqual(["Tonight: Pasta", "Your shopping list is all ticked"]);
+
+    await finish(me, plan);
     expect((await overview(me))[0].shopping).toBeNull();
     expect((await cards(me)).map((c) => c.title)).toEqual(["Tonight: Pasta"]);
-
-    // Something left again, then discarded: gone for everyone, and the meals stay planned.
-    await api(me).put(`/plans/${plan}/shopping/have`, { key: lines[0].key, have: false });
-    expect((await overview(me))[0].shopping).toMatchObject({ to_buy: 1, total: 2 });
-    const stranger = await createUser();
-    expect((await api(stranger).del(`/plans/${plan}/shopping`)).status).toBe(404);
-    expect((await api(friend).del(`/plans/${plan}/shopping`)).status).toBe(200);
-    expect((await overview(me))[0].shopping).toBeNull();
-    const after = (await list(me, plan)).body.data;
-    expect(after).toMatchObject({ started: false, have: [], extras: [], meals: 1 });
     // Another day: nothing planned, so no meal card either.
     expect(await cards(me, "2026-07-07")).toEqual([]);
+  });
+
+  it("says what is next within a week, with the colour of each recipe's category", async () => {
+    const { me, book, plan } = await setup();
+    const categories = (await api(me).get(`/categories?book=${book}`)).body.data.categories as any[];
+    const soup = await recipe(me, book, "Soup", []);
+    expect((await api(me).put(`/items/${soup}`, { category_id: categories[0]._id })).status).toBe(200);
+    expect((await overview(me))[0]).toMatchObject({ today: [], next: null });
+
+    await add(me, plan, { date: "2026-07-13", text: "Too far away" });
+    expect((await overview(me))[0].next).toBeNull();
+    await add(me, plan, { date: "2026-07-09", text: "Leftovers" });
+    await add(me, plan, { date: "2026-07-08", item_id: soup, slot: "lunch" });
+    expect((await overview(me))[0]).toMatchObject({
+      today: [],
+      next: {
+        date: "2026-07-08",
+        meals: [{ title: "Soup", slot: "lunch", item_id: soup, color: categories[0].color }],
+      },
+    });
+    const planned = (await meals(me, plan, TODAY, "2026-07-12")).body.data.entries as any[];
+    expect(planned.map((m) => m.color)).toEqual([categories[0].color, null]);
   });
 });

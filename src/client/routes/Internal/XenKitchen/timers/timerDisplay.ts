@@ -17,6 +17,10 @@ export function sortTimers(timers: KitchenTimer[], now: number): KitchenTimer[] 
   return [...timers].sort((a, b) => order(a) - order(b) || (a.endAt ?? a.pausedMs ?? 0) - (b.endAt ?? b.pausedMs ?? 0));
 }
 
+/** The timer the bar shows, from a sorted list: one that is done, else the next to finish. */
+export const barTimer = (sorted: KitchenTimer[], now: number): KitchenTimer | undefined =>
+  sorted.find((timer) => timerFinished(timer, now)) ?? sorted[0];
+
 export function timerAlert(timer: KitchenTimer, now: number) {
   if (timerFinished(timer, now)) return { kind: "done" as const, at: timer.endAt! };
   if (timer.halfwayAt !== null && timer.halfwayAt <= now) return { kind: "halfway" as const, at: timer.halfwayAt };

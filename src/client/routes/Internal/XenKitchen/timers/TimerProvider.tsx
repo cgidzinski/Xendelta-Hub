@@ -1,5 +1,5 @@
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
-import { Alert, Button, Portal, Snackbar } from "@mui/material";
+import { Alert, Box, Button, Portal, Snackbar } from "@mui/material";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import {
   changeTimerClock,
@@ -16,17 +16,22 @@ import { browserStorage, readStored, writeStored } from "../../../../hooks/useLo
 import { useSocketInvalidate } from "../../../../hooks/useSocketEvent";
 import { playTimerAlarm, prepareTimerAudio } from "../cook/alarm";
 import { sortTimers, timerAlert, timerVisible } from "./timerDisplay";
+import { FloatingTimerBar } from "./TimerBar";
 import { TimerDialog } from "./TimerDialog";
 
 export interface TimerDraft {
   durationSeconds: number;
   halfway: boolean;
   source?: TimerSource;
+  /** What a timer of your own is for ("Rice"). */
+  name?: string;
 }
 
-type TimerPanel = { view: "list"; highlight?: string } | { view: "new"; preset?: TimerDraft };
+type TimerPanel = { view: "list"; highlight?: string } | { view: "new"; name: string };
 interface TimerState {
   timers: KitchenTimer[];
+  /** The timer bar is at the bottom of the page, so anything else pinned there moves up. */
+  barShown: boolean;
   now: number;
   panel: TimerPanel | null;
   busy: ReadonlySet<string>;
@@ -36,7 +41,7 @@ interface TimerState {
   dismissNotice: () => void;
   error: { message: string; retry?: () => void } | null;
   open: (highlight?: string) => void;
-  edit: (preset?: TimerDraft) => void;
+  edit: (name: string) => void;
   close: () => void;
   retryList: () => void;
   clearError: () => void;
@@ -64,7 +69,16 @@ const isAlertHistory = (value: unknown): value is Record<string, number> =>
   Object.values(value).every((at) => typeof at === "number");
 const EMPTY_TIMERS: KitchenTimer[] = [];
 
-export function TimerProvider({ owner, children }: { owner?: string; children: ReactNode }) {
+export function TimerProvider({
+  owner,
+  raisedBar,
+  children,
+}: {
+  owner?: string;
+  /** Something else is at the bottom of the screen: put the timer bar above it. */
+  raisedBar?: boolean;
+  children: ReactNode;
+}) {
   const cacheKey = `xenkitchen-timers:${owner ?? "guest"}`;
   const queryKey = ["xenkitchen", "timers", owner ?? "guest"];
   const queryClient = useQueryClient();
@@ -149,9 +163,9 @@ export function TimerProvider({ owner, children }: { owner?: string; children: R
     audio.current = prepareTimerAudio(audio.current);
     setPanel({ view: "list", highlight });
   }, []);
-  const edit = (preset?: TimerDraft) => {
+  const edit = (name: string) => {
     setError(null);
-    setPanel({ view: "new", preset });
+    setPanel({ view: "new", name });
   };
   const retryList = () => {
     void query.refetch();
@@ -188,8 +202,12 @@ export function TimerProvider({ owner, children }: { owner?: string; children: R
     if (owner) void queryClient.invalidateQueries({ queryKey });
   }
 
-  async function start(draft: TimerDraft, fromForm = false) {
-    const input: StartKitchenTimer = { ...draft, id: globalThis.crypto.randomUUID() };
+  async function start({ name, ...draft }: TimerDraft, fromForm = false) {
+    const id = globalThis.crypto.randomUUID();
+    const label = name?.trim();
+    const input: StartKitchenTimer = { ...draft, id };
+    // A named timer of your own has a source nothing else shares, so two called "Rice" are two timers.
+    if (label && !input.source) input.source = { key: `own:${id}`, label };
     audio.current = prepareTimerAudio(audio.current);
     await run(
       fromForm ? "new" : (draft.source?.key ?? "new"),
@@ -245,11 +263,14 @@ export function TimerProvider({ owner, children }: { owner?: string; children: R
     );
   }
 
+  const timers = sortTimers(
+    records.filter((timer) => timerVisible(timer, now)),
+    now,
+  );
+  const barShown = timers.length > 0;
   const state: TimerState = {
-    timers: sortTimers(
-      records.filter((timer) => timerVisible(timer, now)),
-      now,
-    ),
+    timers,
+    barShown,
     now,
     panel,
     busy,
@@ -273,6 +294,13 @@ export function TimerProvider({ owner, children }: { owner?: string; children: R
   return (
     <TimerContext.Provider value={state}>
       {children}
+      {barShown && (
+        <>
+          {/* Room to scroll the end of the page clear of the bar. */}
+          <Box sx={{ height: 48, "@media print": { display: "none" } }} />
+          <FloatingTimerBar raised={raisedBar} />
+        </>
+      )}
       {panel && <TimerDialog />}
       {!panel && (notice || error) && (
         <Portal>
