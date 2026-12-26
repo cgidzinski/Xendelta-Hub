@@ -3,12 +3,10 @@ import { plansOverview } from "../../utils/xenKitchenPlans";
 import type { AttentionProvider } from "./types";
 
 const SHOWN = 2;
-const day = (d: string) =>
-  new Date(`${d}T12:00:00Z`).toLocaleDateString("en-US", { month: "short", day: "numeric", timeZone: "UTC" });
 
 /**
  * What's for dinner, and a shopping list that is under way. A meal card shows only on a day with something planned; a
- * list card only for a list someone made that still has things to buy. Neither counts towards the app's badge: they
+ * list card for as long as a list is open. Neither counts towards the app's badge: they
  * are reminders, not things overdue.
  */
 export const kitchenProvider: AttentionProvider = {
@@ -36,13 +34,13 @@ export const kitchenProvider: AttentionProvider = {
       .slice(0, SHOWN)
       .map((p) => {
         const s = p.shopping!;
-        const got = s.total - s.to_buy;
+        const left = s.total - s.got;
         return {
           key: `xenkitchen:shopping:${p._id}`,
           app: "xenkitchen",
           severity: "info" as const,
-          title: `${s.to_buy} ${s.to_buy === 1 ? "thing" : "things"} to buy`,
-          subtitle: `Shopping list · ${p.name} · ${day(s.from)} – ${day(s.to)}${got ? ` · ${got} of ${s.total} got` : ""}`,
+          title: left ? `${left} ${left === 1 ? "thing" : "things"} to buy` : "Your shopping list is all ticked",
+          subtitle: `Shopping list · ${p.name}${s.got && left ? ` · ${s.got} of ${s.total} got` : ""}`,
           link: `/internal/xenkitchen/plan/shopping?plan=${p._id}`,
           count: 0,
         };

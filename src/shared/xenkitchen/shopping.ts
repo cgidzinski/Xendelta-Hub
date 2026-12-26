@@ -22,26 +22,34 @@ export const PLAN_SLOT_LABELS: Record<PlanSlot, string> = {
   dinner: "Dinner",
 };
 /** The longest a meal with no recipe ("Leftovers") can be. */
-/** "Tonight: Tomato pasta" for a day's meals, or null when there are none. Named for the time of day when they agree. */
-export function mealsLabel(meals: Array<{ title: string; slot?: string | null }>): string | null {
-  if (meals.length === 0) return null;
+type NamedMeal = { title: string; slot?: string | null };
+/** "Tonight", "Breakfast" or "Lunch" when all of today's meals agree on the time of day; otherwise "Today". */
+export function mealsWhen(meals: NamedMeal[]): string {
   const slots = new Set(meals.map((m) => m.slot || ""));
   const only = slots.size === 1 ? [...slots][0] : "";
-  const when =
-    only === "dinner" ? "Tonight" : only === "breakfast" ? "Breakfast" : only === "lunch" ? "Lunch" : "Today";
-  const names = meals.slice(0, 2).map((m) => m.title);
-  return `${when}: ${names.join(", ")}${meals.length > 2 ? ` +${meals.length - 2}` : ""}`;
+  return only === "dinner" ? "Tonight" : only === "breakfast" ? "Breakfast" : only === "lunch" ? "Lunch" : "Today";
 }
+/** "Pancakes, Tomato pasta +1": the first two meals of a day, and how many more there are. */
+export const mealNames = (meals: NamedMeal[]) =>
+  meals
+    .slice(0, 2)
+    .map((m) => m.title)
+    .join(", ") + (meals.length > 2 ? ` +${meals.length - 2}` : "");
+/** "Tonight: Tomato pasta" for a day's meals, or null when there are none. */
+export const mealsLabel = (meals: NamedMeal[]): string | null =>
+  meals.length === 0 ? null : `${mealsWhen(meals)}: ${mealNames(meals)}`;
 
 export const PLAN_TEXT_MAX = 80;
 /** A meal plan: how long its name can be, and how many people can use one. */
 export const MEAL_PLAN_NAME_MAX = 60;
 export const MEAL_PLAN_PEOPLE_MAX = 20;
-/** The most days the plan shows, or a shopping list covers, at once. */
+/** The most days copied, or offered to shop for, at once. */
 export const PLAN_VIEW_MAX_DAYS = 60;
 /** Things added to a shopping list by hand: how long, and how many. */
 export const SHOPPING_EXTRA_MAX = 120;
 export const SHOPPING_EXTRAS_LIMIT = 50;
+/** The most planned meals one shopping list can be for. */
+export const SHOPPING_MEALS_MAX = 200;
 /** A hand-added item as a line, so it can go to a note beside the ingredients. */
 export const extraLine = (extra: { _id: string; text: string }): ShoppingLine => ({
   key: `+${extra._id}`,
@@ -187,42 +195,3 @@ export function buildShoppingList(meals: PlannedMeal[]): ShoppingLine[] {
 /** One line of the list as text: "2½ cups flour", "salt". */
 export const shoppingLineText = (line: Pick<ShoppingLine, "name" | "quantity" | "unit">) =>
   [line.quantity, line.quantity ? line.unit : "", line.name].filter(Boolean).join(" ");
-
-/** A line of the shopping list that was put in a note: which checklist item it became, and its text then. */
-export interface SentLine {
-  key: string;
-  item_id: string;
-  text: string;
-}
-
-/**
- * What sending the list again would change in the note it went to. A new line is added and a line whose amount changed
- * is rewritten. A line no longer needed is taken out, but only while nobody has ticked or reworded it. An item someone
- * removed from the note by hand stays removed, and items typed in by hand are never touched.
- */
-export function shoppingChanges(
-  lines: ShoppingLine[],
-  sent: SentLine[],
-  noteItems: Array<{ _id: string; text: string; done: boolean }>,
-) {
-  const items = new Map(noteItems.map((i) => [i._id, i]));
-  const before = new Map(sent.map((s) => [s.key, s]));
-  const wanted = new Set(lines.map((l) => l.key));
-  const add: ShoppingLine[] = [];
-  const rewrite: Array<{ item_id: string; line: ShoppingLine }> = [];
-  for (const line of lines) {
-    const was = before.get(line.key);
-    if (!was) add.push(line);
-    else {
-      const item = items.get(was.item_id);
-      if (item && item.text === was.text && item.text !== shoppingLineText(line)) {
-        rewrite.push({ item_id: was.item_id, line });
-      }
-    }
-  }
-  const remove = sent.filter((s) => {
-    const item = items.get(s.item_id);
-    return !wanted.has(s.key) && !!item && !item.done && item.text === s.text;
-  });
-  return { add, rewrite, remove, count: add.length + rewrite.length + remove.length };
-}

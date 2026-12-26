@@ -1,5 +1,5 @@
 import { describe, it, expect } from "vitest";
-import { buildShoppingList, shoppingChanges, shoppingLineText, type PlannedMeal, type ShoppingLine } from "./shopping";
+import { buildShoppingList, shoppingLineText, type PlannedMeal } from "./shopping";
 
 const meal = (
   title: string,
@@ -144,50 +144,5 @@ describe("the same thing written two ways", () => {
     const [one] = buildShoppingList([meal("A", "Eggs", "2")]);
     const [more] = buildShoppingList([meal("A", "eggs", "2"), meal("B", "egg", "4")]);
     expect(more.key).toBe(one.key);
-  });
-});
-
-describe("shoppingChanges", () => {
-  const line = (name: string, quantity = "1"): ShoppingLine => ({
-    key: `${name}|`,
-    name,
-    quantity,
-    unit: "",
-    sources: [],
-  });
-  const sent = (name: string, id: string, quantity = "1") => ({
-    key: `${name}|`,
-    item_id: id,
-    text: `${quantity} ${name}`,
-  });
-  const item = (id: string, text: string, done = false) => ({ _id: id, text, done });
-
-  it("adds what is new and leaves everything else alone", () => {
-    const c = shoppingChanges(
-      [line("eggs"), line("milk")],
-      [sent("eggs", "a")],
-      [item("a", "1 eggs"), item("z", "wine")],
-    );
-    expect(c.add.map((l) => l.name)).toEqual(["milk"]);
-    expect([c.rewrite, c.remove]).toEqual([[], []]);
-    expect(c.count).toBe(1);
-  });
-
-  it("rewrites a line whose amount changed, even when it is ticked, but not one reworded by hand", () => {
-    const now = [line("eggs", "6"), line("milk", "2")];
-    const before = [sent("eggs", "a"), sent("milk", "b")];
-    const c = shoppingChanges(now, before, [item("a", "1 eggs", true), item("b", "oat milk")]);
-    expect(c.rewrite.map((r) => [r.item_id, r.line.quantity])).toEqual([["a", "6"]]);
-  });
-
-  it("takes out a line no longer needed only while nobody ticked or reworded it", () => {
-    const before = [sent("eggs", "a"), sent("milk", "b"), sent("rice", "c")];
-    const c = shoppingChanges([], before, [item("a", "1 eggs"), item("b", "1 milk", true), item("c", "brown rice")]);
-    expect(c.remove.map((r) => r.item_id)).toEqual(["a"]);
-  });
-
-  it("does not put back a line someone removed from the note", () => {
-    const c = shoppingChanges([line("eggs")], [sent("eggs", "a")], []);
-    expect(c.count).toBe(0);
   });
 });

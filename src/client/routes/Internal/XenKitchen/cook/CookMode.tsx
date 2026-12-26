@@ -18,7 +18,8 @@ import ListAltIcon from "@mui/icons-material/ListAlt";
 import { useWakeLock } from "../../../../hooks/useWakeLock";
 import type { TimerSource } from "@shared/xenkitchen/timers";
 import { clampStep, swipeDirection } from "./cookLogic";
-import { RecipeTimerButton, TimersButton } from "../timers/TimerButtons";
+import { TimerBar } from "../timers/TimerBar";
+import { NewTimerButton, RecipeTimerButton } from "../timers/TimerButtons";
 
 export interface CookStep {
   text: string;
@@ -99,7 +100,7 @@ export default function CookMode({
           <Typography id={titleId} noWrap sx={{ flex: 1, fontWeight: 700 }}>
             {title}
           </Typography>
-          <TimersButton />
+          <NewTimerButton />
         </Stack>
         <Typography variant="body2" color="text.secondary" role="status" aria-live="polite" sx={{ px: 2, pb: 1 }}>
           Step {index + 1} of {total}
@@ -157,6 +158,9 @@ export default function CookMode({
           </Box>
         </Box>
 
+        <Box sx={{ px: 1.5, pb: 1.5, width: "100%", maxWidth: 520, mx: "auto", "&:empty": { display: "none" } }}>
+          <TimerBar />
+        </Box>
         <Stack
           direction="row"
           alignItems="center"

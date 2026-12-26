@@ -2,25 +2,26 @@ import { useEffect, useMemo, useState } from "react";
 import { Box, Button, Chip, IconButton, InputAdornment, MenuItem, TextField, Typography } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import CheckIcon from "@mui/icons-material/Check";
-import RestaurantIcon from "@mui/icons-material/Restaurant";
 import SearchIcon from "@mui/icons-material/Search";
 import { format, parseISO } from "date-fns";
 import { useSnackbar } from "notistack";
 import { EMPTY_FILTERS } from "@shared/xenkitchen/kitchen";
-import { PLAN_SLOTS, PLAN_SLOT_LABELS, PLAN_TEXT_MAX, type PlanSlot } from "@shared/xenkitchen/shopping";
+import { PLAN_TEXT_MAX, type PlanSlot } from "@shared/xenkitchen/shopping";
 import ResponsiveDialog from "../../../../components/ui/ResponsiveDialog";
 import SectionLabel from "../../../../components/ui/SectionLabel";
 import { useKitchenBooks, useKitchenItems } from "../../../../hooks/xenkitchen/useKitchen";
 import { useLocalStorageState } from "../../../../hooks/useLocalStorageState";
 import { useAddPlanEntry, type PlanEntry } from "../../../../hooks/xenkitchen/usePlan";
 import { DAY } from "../planDays";
-import { mealTileSx, planGroupSx } from "./planStyles";
+import MealTile from "./MealTile";
+import SlotChips from "./SlotChips";
+import { planGroupSx } from "./planStyles";
 
 interface AddMealDialogProps {
   /** The day meals are going on, or null when closed. */
   day: Date | null;
   planId: string;
-  /** The week's meals, to say where a recipe already is. */
+  /** The meals around it, to say where a recipe already is. */
   entries: PlanEntry[];
   onClose: () => void;
 }
@@ -97,22 +98,11 @@ export default function AddMealDialog({ day, planId, entries, onClose }: AddMeal
         </Button>
       }
     >
-      <Box role="group" aria-label="When in the day" sx={{ display: "flex", gap: 1, flexWrap: "wrap", mb: 1.5 }}>
-        {PLAN_SLOTS.map((s) => (
-          <Chip
-            key={s || "any"}
-            label={PLAN_SLOT_LABELS[s]}
-            variant={slot === s ? "filled" : "outlined"}
-            color={slot === s ? "primary" : "default"}
-            aria-pressed={slot === s}
-            onClick={() => setSlot(s)}
-            sx={{ height: 36, px: 0.5 }}
-          />
-        ))}
-      </Box>
+      <SlotChips value={slot} onChange={setSlot} />
       <TextField
         fullWidth
         size="small"
+        sx={{ mt: 1.5 }}
         placeholder="Search recipes, or type anything"
         value={q}
         onChange={(e) => setQ(e.target.value)}
@@ -181,10 +171,13 @@ export default function AddMealDialog({ day, planId, entries, onClose }: AddMeal
             const added = today.some((e) => e.item_id === item._id);
             const title = item.title || "Untitled";
             return (
-              <Box key={item._id} sx={{ display: "flex", alignItems: "center", gap: 1.5, minHeight: 56, pl: 1 }}>
-                <Box sx={mealTileSx} aria-hidden>
-                  <RestaurantIcon fontSize="small" />
-                </Box>
+              <Box key={item._id} sx={{ display: "flex", alignItems: "center", gap: 1.5, minHeight: 64, pl: 1 }}>
+                <MealTile
+                  kind="recipe"
+                  photo={item.images[0]?.url}
+                  color={item.category?.color}
+                  icon={item.category?.icon}
+                />
                 <Box sx={{ flex: 1, minWidth: 0 }}>
                   <Typography noWrap>{title}</Typography>
                   <Typography variant="caption" color="text.secondary" noWrap component="div">

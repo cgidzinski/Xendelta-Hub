@@ -15,31 +15,35 @@ import {
   xenKitchenPlanCopySchema,
   xenKitchenPlanCreateSchema,
   xenKitchenPlanEntryParamSchema,
+  xenKitchenPlanOverviewQuerySchema,
   xenKitchenPlanRangeQuerySchema,
   xenKitchenPlanUpdateSchema,
-  xenKitchenShoppingDaysSchema,
+  xenKitchenShoppingExportSchema,
   xenKitchenShoppingExtraCreateSchema,
   xenKitchenShoppingExtraParamSchema,
   xenKitchenShoppingExtraUpdateSchema,
   xenKitchenShoppingHaveSchema,
-  xenKitchenShoppingSchema,
-  xenKitchenShoppingSendSchema,
+  xenKitchenShoppingMealsSchema,
 } from "../utils/validation";
 import { AppError, callerId } from "../utils/http";
-import { extrasOf, planFor, plansOverview, serialize, shoppingFor, toBuy } from "../utils/xenKitchenPlans";
+import {
+  extrasOf,
+  listOpen,
+  planFor,
+  plansOverview,
+  serialize,
+  serializeMeals,
+  shiftDay,
+  shoppingFor,
+  toBuy,
+} from "../utils/xenKitchenPlans";
 import { canView } from "../utils/xenKitchen";
 import { PUBLIC_USER_FIELDS, cosmeticsOf } from "../utils/publicUser";
 import { SocketManager } from "../infrastructure/SocketManager";
 import { notify } from "../utils/notificationUtils";
-import { addRefused, firstBlocked } from "../social/policy";
-import {
-  MEAL_PLAN_PEOPLE_MAX,
-  SHOPPING_EXTRAS_LIMIT,
-  shoppingChanges,
-  shoppingLineText,
-  type ShoppingLine,
-} from "../../shared/xenkitchen/shopping";
-import { MAX_CHECKLIST_ITEMS, MAX_NOTEBOOK_PEOPLE } from "../../shared/xennote/notes";
+import { addRefused } from "../social/policy";
+import { MEAL_PLAN_PEOPLE_MAX, SHOPPING_EXTRAS_LIMIT, shoppingLineText } from "../../shared/xenkitchen/shopping";
+import { MAX_CHECKLIST_ITEMS } from "../../shared/xennote/notes";
 
 // Meal plans (utils/validation/xenkitchenPlan.ts). A plan is a named calendar of meals with its own people, separate
 // from recipe books. Everyone on a plan can plan meals, add or remove people, and use its shopping list; the one thing
@@ -50,8 +54,6 @@ const MAX_PER_DAY = 12;
 const MAX_PER_PLAN = 2000;
 const MAX_PLANS = 20;
 const DAY_MS = 86_400_000;
-const shiftDay = (d: string, days: number) =>
-  new Date(Date.parse(`${d}T00:00:00Z`) + days * DAY_MS).toISOString().slice(0, 10);
 
 const onPlan = (plan: { members: Array<{ user_id: string }> } | null, uid: string) =>
   !!plan?.members.some((m) => m.user_id === uid);
@@ -89,24 +91,6 @@ async function serializePlans(plans: PlanDoc[]) {
   }));
 }
 
-type Sent = Array<{ key: string; item_id: string; text: string }>;
-
-/** The days the plan's list is for: the ones chosen, or a week from the caller's today when none were yet. */
-const shoppingDays = (plan: PlanDoc, today: string) =>
-  plan.shopping?.from && plan.shopping.to
-    ? { from: plan.shopping.from, to: plan.shopping.to, chosen: true }
-    : { from: today, to: shiftDay(today, 6), chosen: false };
-
-const noteItems = (note: { checklist: Array<{ _id?: unknown; text: string; done: boolean }> }) =>
-  note.checklist.map((c) => ({ _id: String(c._id), text: c.text, done: c.done }));
-
-/** The note a list was exported to, if the caller still owns it and it isn't in the trash. */
-async function sentNote(uid: string, noteId: string | null | undefined) {
-  if (!noteId || !Types.ObjectId.isValid(noteId)) return null;
-  const note = await XenNote.findById(noteId);
-  return note && note.owner_id === uid && note.type === "checklist" ? note : null;
-}
-
 /** Everyone on a plan uses it together, so every change is pushed to them (and to the caller's other tabs). */
 function planChanged(plan: { _id: unknown; members: Array<{ user_id: string }> }, also: string[] = []) {
   SocketManager.getInstance().notifyXenKitchenBookUpdate(String(plan._id), [
@@ -121,14 +105,30 @@ const touch = (id: unknown, update: Record<string, unknown>) =>
     { ...update, $set: { ...((update.$set as object) ?? {}), updated_at: new Date() } },
   );
 
+const EMPTY_LIST = { started_at: null, meal_ids: [], have: [], extras: [] };
+
+/** Change the open list. Someone else on the plan may have just finished it: then nothing changes and the caller is told. */
+async function touchList(id: unknown, update: Record<string, unknown>) {
+  const done = await XenKitchenMealPlan.updateOne(
+    { _id: id, "shopping.started_at": { $ne: null } },
+    { ...update, $set: { ...((update.$set as object) ?? {}), updated_at: new Date() } },
+  );
+  if (done.matchedCount === 0) throw new AppError(409, "This shopping list is already finished");
+}
+
 module.exports = function (app: express.Application) {
-  // Every plan I am on with today's meals and its shopping list, for the XenKitchen page.
-  app.get("/api/xenkitchen/plans/overview", authenticateToken, async (req, res) => {
-    const { today } = xenKitchenShoppingSchema.parse(req.query);
-    const uid = callerId(req);
-    await myPlans(uid);
-    res.json({ status: true, data: { plans: await plansOverview(uid, today) } });
-  });
+  // Every plan I am on with today's meals, what is next, and its shopping list, for the XenKitchen page.
+  app.get(
+    "/api/xenkitchen/plans/overview",
+    authenticateToken,
+    validateQuery(xenKitchenPlanOverviewQuerySchema),
+    async (req, res) => {
+      const { today } = xenKitchenPlanOverviewQuerySchema.parse(req.query);
+      const uid = callerId(req);
+      await myPlans(uid);
+      res.json({ status: true, data: { plans: await plansOverview(uid, today) } });
+    },
+  );
 
   // ---------- plans and their people ----------
   app.get("/api/xenkitchen/plans", authenticateToken, async (req, res) => {
@@ -234,7 +234,7 @@ module.exports = function (app: express.Application) {
       const { from, to } = xenKitchenPlanRangeQuerySchema.parse(req.query);
       await loadPlan(callerId(req), req.params.planId as string);
       const plan = await planFor(req.params.planId as string, from, to);
-      res.json({ status: true, data: { entries: plan.map(serialize) } });
+      res.json({ status: true, data: { entries: await serializeMeals(plan) } });
     },
   );
 
@@ -341,6 +341,7 @@ module.exports = function (app: express.Application) {
       if (body.date !== undefined) entry.date = body.date;
       if (body.servings !== undefined && entry.item_id) entry.servings = body.servings;
       if (body.slot !== undefined) entry.slot = body.slot;
+      if (body.bought !== undefined && entry.item_id) entry.bought_at = body.bought ? new Date() : null;
       await entry.save();
       const item = entry.item_id ? await XenKitchenItem.findById(entry.item_id, "title servings").lean() : null;
       if (entry.item_id && !item) throw new AppError(404, "That recipe is gone");
@@ -362,70 +363,80 @@ module.exports = function (app: express.Application) {
   );
 
   // ---------- the plan's shopping list ----------
-  // What the recipes planned in the days being shopped for need, made when asked for. With it: what anyone on the plan
-  // ticked or added, and the note the caller exported it to (with how many changes exporting again would make).
-  app.post(
+  // A list is made for the planned meals someone picks, and stays open for everyone on the plan until it is finished or
+  // discarded. What it needs is worked out when it is read, so a change to a recipe or its servings shows on it.
+  app.get(
     "/api/xenkitchen/plans/:planId/shopping",
     authenticateToken,
     validateParams(xenKitchenMealPlanParamSchema),
-    validate(xenKitchenShoppingSchema),
     async (req, res) => {
-      const uid = callerId(req);
-      const { today } = xenKitchenShoppingSchema.parse(req.body);
-      const plan = await loadPlan(uid, req.params.planId as string);
-      const { from, to, chosen } = shoppingDays(plan, today);
-      const { meals, lines } = await shoppingFor(plan.id, from, to);
-      const have = (plan.shopping?.have ?? []).filter((key) => lines.some((l) => l.key === key));
-      const mine = plan.shopping?.exports?.find((e) => e.user_id === uid);
-      const note = await sentNote(uid, mine?.note_id);
-      const changes = note ? shoppingChanges(toBuy(lines, plan), (mine?.sent ?? []) as Sent, noteItems(note)).count : 0;
+      const plan = await loadPlan(callerId(req), req.params.planId as string);
+      const { meals, lines } = await shoppingFor(plan);
       res.json({
         status: true,
         data: {
-          from,
-          to,
-          // The days chosen are over: time to start a new list.
-          passed: chosen && to < today,
-          // False while this is only a preview: nobody has made the list yet.
-          started: chosen,
-          meals,
+          open: listOpen(plan),
+          meals: await serializeMeals(meals),
           lines,
-          have,
+          have: (plan.shopping?.have ?? []).filter((key) => lines.some((l) => l.key === key)),
           extras: extrasOf(plan),
-          note: note ? { id: note.id as string, changes } : null,
         },
       });
     },
   );
 
-  // Choose the days to shop for. With `fresh`, it is a new shop: ticks are cleared and bought extras dropped.
+  // Make a list for these meals, or change which meals the open one is for (what was ticked and added stays).
   app.put(
-    "/api/xenkitchen/plans/:planId/shopping/days",
+    "/api/xenkitchen/plans/:planId/shopping/meals",
     authenticateToken,
     validateParams(xenKitchenMealPlanParamSchema),
-    validate(xenKitchenShoppingDaysSchema),
+    validate(xenKitchenShoppingMealsSchema),
     async (req, res) => {
-      const { from, to } = xenKitchenShoppingDaysSchema.parse(req.body);
       const plan = await loadPlan(callerId(req), req.params.planId as string);
-      const fresh = req.query.fresh === "1";
+      const ids = [...new Set(xenKitchenShoppingMealsSchema.parse(req.body).meal_ids)];
+      const known = await XenKitchenPlan.countDocuments({
+        _id: { $in: ids },
+        plan_id: plan._id,
+        item_id: { $ne: null },
+        bought_at: null,
+      });
+      if (known !== ids.length)
+        throw new AppError(400, "Some of those meals changed. Check what is picked and try again.");
       await touch(plan._id, {
-        $set: { "shopping.from": from, "shopping.to": to, ...(fresh ? { "shopping.have": [] } : {}) },
-        ...(fresh ? { $pull: { "shopping.extras": { done: true } } } : {}),
+        $set: listOpen(plan)
+          ? { "shopping.meal_ids": ids }
+          : { shopping: { ...EMPTY_LIST, started_at: new Date(), meal_ids: ids } },
       });
       planChanged(plan);
       res.json({ status: true, message: "Saved" });
     },
   );
 
-  // Discard the list: its days, ticks and hand-added things go. The meals stay planned, and a note it was exported to
-  // stays in XenNote.
+  // A list ends in one of two ways. Finished: every meal it was for is marked bought, whatever was ticked. Or discarded:
+  // nothing is. Either way nothing on it is carried over to the next list, and the meals stay planned.
+  app.post(
+    "/api/xenkitchen/plans/:planId/shopping/finish",
+    authenticateToken,
+    validateParams(xenKitchenMealPlanParamSchema),
+    async (req, res) => {
+      const plan = await loadPlan(callerId(req), req.params.planId as string);
+      await touchList(plan._id, { $set: { shopping: EMPTY_LIST } });
+      const { modifiedCount } = await XenKitchenPlan.updateMany(
+        { _id: { $in: plan.shopping?.meal_ids ?? [] }, plan_id: plan._id, item_id: { $ne: null }, bought_at: null },
+        { $set: { bought_at: new Date() } },
+      );
+      planChanged(plan);
+      res.json({ status: true, data: { bought: modifiedCount } });
+    },
+  );
+
   app.delete(
     "/api/xenkitchen/plans/:planId/shopping",
     authenticateToken,
     validateParams(xenKitchenMealPlanParamSchema),
     async (req, res) => {
       const plan = await loadPlan(callerId(req), req.params.planId as string);
-      await touch(plan._id, { $set: { shopping: { have: [], extras: [], exports: [] } } });
+      await touch(plan._id, { $set: { shopping: EMPTY_LIST } });
       planChanged(plan);
       res.json({ status: true, message: "Shopping list discarded" });
     },
@@ -440,7 +451,7 @@ module.exports = function (app: express.Application) {
     async (req, res) => {
       const { key, have } = xenKitchenShoppingHaveSchema.parse(req.body);
       const plan = await loadPlan(callerId(req), req.params.planId as string);
-      await touch(plan._id, have ? { $addToSet: { "shopping.have": key } } : { $pull: { "shopping.have": key } });
+      await touchList(plan._id, have ? { $addToSet: { "shopping.have": key } } : { $pull: { "shopping.have": key } });
       planChanged(plan);
       res.json({ status: true, message: "Saved" });
     },
@@ -460,7 +471,7 @@ module.exports = function (app: express.Application) {
         throw new AppError(400, `A list can have up to ${SHOPPING_EXTRAS_LIMIT} added items`);
       }
       const _id = new Types.ObjectId();
-      await touch(plan._id, { $push: { "shopping.extras": { _id, text, done: false, added_by: uid } } });
+      await touchList(plan._id, { $push: { "shopping.extras": { _id, text, done: false, added_by: uid } } });
       planChanged(plan);
       res.status(201).json({ status: true, data: { extra: { _id: String(_id), text, done: false } } });
     },
@@ -499,97 +510,28 @@ module.exports = function (app: express.Application) {
     },
   );
 
-  // Export what is left to buy to XenNote as a checklist shared with the people chosen (for someone not on the plan).
-  // The first time makes the note; after that the caller's same note is brought up to date (shoppingChanges).
+  // Export what is left to buy to XenNote: a checklist note of the caller's own, in no notebook and shared with nobody.
+  // Nothing ties it to the list afterwards.
   app.post(
-    "/api/xenkitchen/plans/:planId/shopping/send",
+    "/api/xenkitchen/plans/:planId/shopping/export",
     authenticateToken,
     validateParams(xenKitchenMealPlanParamSchema),
-    validate(xenKitchenShoppingSendSchema.and(xenKitchenShoppingSchema)),
+    validate(xenKitchenShoppingExportSchema),
     async (req, res) => {
       const uid = callerId(req);
-      const body = xenKitchenShoppingSendSchema.and(xenKitchenShoppingSchema).parse(req.body);
+      const { title } = xenKitchenShoppingExportSchema.parse(req.body);
       const plan = await loadPlan(uid, req.params.planId as string);
-      const planId = plan.id as string;
-      const { from, to } = shoppingDays(plan, body.today);
-      const lines = toBuy((await shoppingFor(planId, from, to)).lines, plan);
-
-      const share = [...new Set(body.share)].filter((id) => id !== uid);
-      if ((await firstBlocked(uid, share)) !== null) throw new AppError(403, "You can't add that person");
-      const people = (await User.find({ _id: { $in: share } }, "_id").lean()).map((u) => String(u._id));
-
-      const mine = plan.shopping?.exports?.find((e) => e.user_id === uid);
-      let note = await sentNote(uid, mine?.note_id);
-      const previous = note ? ((mine?.sent ?? []) as Sent) : [];
-      if (!note && lines.length === 0) throw new AppError(400, "There is nothing left to buy on this list");
-
-      const made = !note;
-      const item = (line: ShoppingLine) => ({ _id: new Types.ObjectId(), text: shoppingLineText(line), done: false });
-      let sent: Sent;
-      if (!note) {
-        const items = lines.slice(0, MAX_CHECKLIST_ITEMS).map((line) => ({ line, item: item(line) }));
-        note = new XenNote({
-          owner_id: uid,
-          updated_by: uid,
-          type: "checklist",
-          title: body.title,
-          labels: ["Shopping"],
-          checklist: items.map((i) => i.item),
-          source: { app: "xenkitchen", plan_id: planId, from, to },
-        });
-        sent = items.map((i) => ({ key: i.line.key, item_id: String(i.item._id), text: i.item.text }));
-      } else {
-        const changes = shoppingChanges(lines, previous, noteItems(note));
-        const gone = new Set(changes.remove.map((r) => r.item_id));
-        const rewritten = new Map(changes.rewrite.map((r) => [r.item_id, r.line]));
-        const kept = note.checklist
-          .filter((c) => !gone.has(String(c._id)))
-          .map((c) => {
-            const line = rewritten.get(String(c._id));
-            return { _id: c._id, text: line ? shoppingLineText(line) : c.text, done: c.done };
-          });
-        const added = changes.add
-          .slice(0, Math.max(0, MAX_CHECKLIST_ITEMS - kept.length))
-          .map((line) => ({ line, item: item(line) }));
-        note.set("checklist", [...kept, ...added.map((a) => a.item)]);
-        note.updated_by = uid;
-        sent = [
-          ...previous
-            .filter((p) => !gone.has(p.item_id))
-            .map((p) => {
-              const line = rewritten.get(p.item_id);
-              return line ? { ...p, text: shoppingLineText(line) } : p;
-            }),
-          ...added.map((a) => ({ key: a.line.key, item_id: String(a.item._id), text: a.item.text })),
-        ];
-      }
-
-      const already = new Set(note.members.map((m) => m.user_id));
-      const added = people.filter((id) => !already.has(id));
-      if (note.members.length + added.length > MAX_NOTEBOOK_PEOPLE) {
-        throw new AppError(400, `${MAX_NOTEBOOK_PEOPLE} people per note is the limit`);
-      }
-      for (const id of added) note.members.push({ user_id: id, role: "editor", added_at: new Date() });
-      await note.save();
-
-      // Each person's export is their own entry: out with the old one, in with this.
-      await touch(plan._id, { $pull: { "shopping.exports": { user_id: uid } } });
-      await touch(plan._id, { $push: { "shopping.exports": { user_id: uid, note_id: note.id, sent } } });
-
-      const me = (req.user as { username?: string }).username ?? "Someone";
-      await Promise.all(
-        added.map((id) =>
-          notify(id, {
-            app: "xennote",
-            title: "A shopping list was shared with you",
-            message: `${me} shared "${note.title}" with you.`,
-            link: `/internal/xennote?note=${note.id}`,
-            icon: "shopping_cart",
-          }),
-        ),
-      );
-      SocketManager.getInstance().notifyXenNoteUpdate([uid, ...note.members.map((m) => m.user_id)]);
-      res.json({ status: true, message: made ? "Sent to XenNote" : "Note updated", data: { note_id: note.id, made } });
+      const lines = toBuy((await shoppingFor(plan)).lines, plan);
+      if (lines.length === 0) throw new AppError(400, "There is nothing left to buy on this list");
+      const note = await XenNote.create({
+        owner_id: uid,
+        updated_by: uid,
+        type: "checklist",
+        title,
+        checklist: lines.slice(0, MAX_CHECKLIST_ITEMS).map((line) => ({ text: shoppingLineText(line), done: false })),
+      });
+      SocketManager.getInstance().notifyXenNoteUpdate([uid]);
+      res.status(201).json({ status: true, data: { note_id: note.id as string } });
     },
   );
 };

@@ -1,4 +1,4 @@
-import { useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { queryOptions, useMutation, useQueries, useQuery, useQueryClient } from "@tanstack/react-query";
 import { api } from "../../config/api";
 import { liveQuery } from "../liveQuery";
 import { xennoteKeys } from "../xennote/keys";
@@ -34,24 +34,26 @@ export interface PlanEntry {
   /** How many the meal is for; null = as the recipe is written. */
   servings: number | null;
   recipe_servings: number | null;
+  /** The colour of the recipe's category. */
+  color: string | null;
+  /** The icon of the recipe's category. */
+  icon: string | null;
+  /** A small version of the recipe's first photo. */
+  photo: string | null;
+  /** Its ingredients are bought, so it isn't offered to shop for. */
+  bought: boolean;
 }
 
 export interface ShoppingListResult {
-  /** The days being shopped for. */
-  from: string;
-  to: string;
-  /** Those days are over: time to start a new list. */
-  passed: boolean;
-  /** False while this is only a preview of what a list would hold: nobody has made it yet. */
-  started: boolean;
-  meals: number;
+  /** Whether the plan has a list on the go. When false, everything below is empty. */
+  open: boolean;
+  /** The recipes the list is for, in the order they are planned. */
+  meals: PlanEntry[];
   lines: ShoppingLine[];
   /** Keys of the lines someone ticked as got. */
   have: string[];
   /** Things added by hand. */
   extras: ShoppingExtra[];
-  /** The note I exported this list to, and how many changes exporting again would make. */
-  note: { id: string; changes: number } | null;
 }
 
 export interface ShoppingExtra {
@@ -60,14 +62,18 @@ export interface ShoppingExtra {
   done: boolean;
 }
 
+type OverviewMeal = Pick<PlanEntry, "title" | "slot" | "item_id" | "color" | "icon" | "photo">;
+
 /** One plan as the XenKitchen page shows it. */
 export interface PlanOverview {
   _id: string;
   name: string;
   people: number;
-  today: Array<{ title: string; slot: PlanSlot; item_id: string | null }>;
-  /** Null unless a list was made and still has things to buy. */
-  shopping: { from: string; to: string; to_buy: number; total: number } | null;
+  today: OverviewMeal[];
+  /** The first day after today with something planned, within a week. */
+  next: { date: string; meals: OverviewMeal[] } | null;
+  /** Null unless a list is open: how many of its things are got. */
+  shopping: { got: number; total: number } | null;
 }
 
 const planKeys = {
@@ -111,9 +117,8 @@ export const useRemovePlanPerson = () =>
     api.delete(`/api/xenkitchen/plans/${v.planId}/people/${v.userId}`),
   );
 
-/** The meals on a plan between two days (inclusive). */
-export const usePlan = (planId: string | undefined, from: string, to: string) =>
-  useQuery({
+const planRange = (planId: string | undefined, from: string, to: string) =>
+  queryOptions({
     queryKey: planKeys.range(planId ?? "", from, to),
     queryFn: async () =>
       (await api.get<{ entries: PlanEntry[] }>(`/api/xenkitchen/plans/${planId}/meals`, { params: { from, to } }))
@@ -121,6 +126,13 @@ export const usePlan = (planId: string | undefined, from: string, to: string) =>
     enabled: !!planId && !!from && !!to,
     ...liveQuery,
   });
+
+/** The meals on a plan between two days (inclusive). */
+export const usePlan = (planId: string | undefined, from: string, to: string) => useQuery(planRange(planId, from, to));
+
+/** The meals on a plan in several runs of days, each fetched on its own so more can be added as the plan is scrolled. */
+export const usePlanRanges = (planId: string, ranges: Array<{ from: string; to: string }>) =>
+  useQueries({ queries: ranges.map((r) => planRange(planId, r.from, r.to)) });
 
 export const useAddPlanEntry = () =>
   usePlanMutation(
@@ -152,8 +164,9 @@ export const useCopyPlanDays = () =>
   );
 
 export const useUpdatePlanEntry = () =>
-  usePlanMutation((v: { id: string; date?: string; servings?: number | null; slot?: PlanSlot }) =>
-    api.put(`/api/xenkitchen/plan/${v.id}`, { date: v.date, servings: v.servings, slot: v.slot }),
+  usePlanMutation(
+    ({ id, ...change }: { id: string; date?: string; servings?: number | null; slot?: PlanSlot; bought?: boolean }) =>
+      api.put(`/api/xenkitchen/plan/${id}`, change),
   );
 
 export const useRemovePlanEntry = () => usePlanMutation((id: string) => api.delete(`/api/xenkitchen/plan/${id}`));
@@ -169,26 +182,26 @@ export const usePlansOverview = (today: string) =>
 
 const base = (planId: string) => `/api/xenkitchen/plans/${planId}/shopping`;
 
-/**
- * A plan's shopping list, shared by everyone on it: the days it is for, what the recipes planned in them need, what is
- * ticked, what was added by hand, and the note I exported it to. `today` is my calendar day. It is under the plan's
- * key, so it is made again when the plan changes.
- */
-export const useShoppingList = (planId: string | undefined, today: string) =>
+/** A plan's shopping list, shared by everyone on it. Under the plan's key, so it is read again when the plan changes. */
+export const useShoppingList = (planId: string | undefined) =>
   useQuery({
-    queryKey: [...planKeys.shopping(planId ?? ""), today],
-    queryFn: () => api.post<ShoppingListResult>(base(planId!), { today }),
+    queryKey: planKeys.shopping(planId ?? ""),
+    queryFn: () => api.get<ShoppingListResult>(base(planId!)),
     enabled: !!planId,
     ...liveQuery,
   });
 
-/** Choose the days to shop for. `fresh` starts a new shop: ticks are cleared and bought extras dropped. */
-export const useSetShoppingDays = () =>
-  usePlanMutation((v: { planId: string; from: string; to: string; fresh?: boolean }) =>
-    api.put(`${base(v.planId)}/days${v.fresh ? "?fresh=1" : ""}`, { from: v.from, to: v.to }),
+/** Make a list for these planned meals, or change which ones the open list is for. */
+export const useSetShoppingMeals = () =>
+  usePlanMutation((v: { planId: string; meal_ids: string[] }) =>
+    api.put(`${base(v.planId)}/meals`, { meal_ids: v.meal_ids }),
   );
 
-/** Discard a plan's shopping list: its days, ticks and hand-added things. The meals stay planned. */
+/** End the list with every meal it is for marked bought. */
+export const useFinishShopping = () =>
+  usePlanMutation((planId: string) => api.post<{ bought: number }>(`${base(planId)}/finish`));
+
+/** End the list with nothing marked bought. The meals stay planned. */
 export const useDiscardShoppingList = () => usePlanMutation((planId: string) => api.delete(base(planId)));
 
 type ListRef = { planId: string };
@@ -241,21 +254,13 @@ export const useRemoveShoppingExtra = () =>
     (list, v) => ({ ...list, extras: list.extras.filter((e) => e._id !== v.id) }),
   );
 
-/** Export what is left to buy to XenNote, shared with the people picked; again later, it updates the same note. */
-export function useSendShoppingList() {
+/** Export what is left to buy to XenNote, as a new note of my own. */
+export function useExportShoppingList() {
   const qc = useQueryClient();
   return useMutation({
-    mutationFn: (v: ListRef & { today: string; share: string[]; title: string }) =>
-      api.post<{ note_id: string; made: boolean }>(`${base(v.planId)}/send`, {
-        today: v.today,
-        share: v.share,
-        title: v.title,
-      }),
+    mutationFn: (v: ListRef & { title: string }) =>
+      api.post<{ note_id: string }>(`${base(v.planId)}/export`, { title: v.title }),
     // The notes board has to know the note before it is opened there.
-    onSuccess: () =>
-      Promise.all([
-        qc.invalidateQueries({ queryKey: planKeys.all }),
-        qc.invalidateQueries({ queryKey: xennoteKeys.all }),
-      ]),
+    onSuccess: () => qc.invalidateQueries({ queryKey: xennoteKeys.all }),
   });
 }

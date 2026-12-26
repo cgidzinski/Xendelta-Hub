@@ -144,10 +144,9 @@ const XenKitchenItem = mongoose.model("XenKitchenItem", itemSchema);
 // A meal plan: a named calendar of meals and the people using it. It is separate from recipe books: it has its own
 // people and its meals can come from any book. Everyone on it can do everything, except that only the owner (who made
 // it) renames it; if the owner leaves, the person who has been on it longest becomes the owner. The plan is deleted
-// when the last person leaves. `shopping` is the plan's one shopping list: the days being shopped for, the lines ticked as got (`have`),
-// things typed in by hand (`extras`), and per person the XenNote they exported it to with what was put in it (which
-// checklist item each line became, and its text then), so exporting again can add what is new without touching what
-// was ticked, typed or removed by hand in the note.
+// when the last person leaves. `shopping` is the plan's one shopping list, open from `started_at` until it is finished
+// or discarded: the planned meals it is for (`meal_ids`), the lines ticked as got (`have`) and things typed in by hand
+// (`extras`).
 const mealPlanSchema = new Schema({
   name: { type: String, required: true, trim: true, maxlength: MEAL_PLAN_NAME_MAX },
   owner_id: { type: String, required: true },
@@ -155,21 +154,10 @@ const mealPlanSchema = new Schema({
     type: [{ _id: false, user_id: { type: String, required: true }, added_at: { type: Date, default: Date.now } }],
   },
   shopping: {
-    from: { type: String, default: null },
-    to: { type: String, default: null },
+    started_at: { type: Date, default: null },
+    meal_ids: { type: [String], default: [] },
     have: { type: [String], default: [] },
     extras: { type: [{ text: String, done: { type: Boolean, default: false }, added_by: String }], default: [] },
-    exports: {
-      type: [
-        {
-          _id: false,
-          user_id: String,
-          note_id: String,
-          sent: { type: [{ _id: false, key: String, item_id: String, text: String }], default: [] },
-        },
-      ],
-      default: [],
-    },
   },
   created_at: { type: Date, default: Date.now },
   updated_at: { type: Date, default: Date.now },
@@ -191,6 +179,8 @@ const planSchema = new Schema({
   text: { type: String, default: "", maxlength: PLAN_TEXT_MAX },
   slot: { type: String, enum: PLAN_SLOTS, default: "" },
   servings: { type: Number, min: 0.25, max: 1000, default: null },
+  // When its ingredients were bought (its shopping list was finished), so it is not offered to shop for again.
+  bought_at: { type: Date, default: null },
   created_by: { type: String },
   created_at: { type: Date, default: Date.now },
 });

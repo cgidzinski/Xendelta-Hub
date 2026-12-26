@@ -1,4 +1,3 @@
-import { TimersButton } from "./timers/TimerButtons";
 import PageContainer from "../../../components/ui/PageContainer";
 import { useState } from "react";
 import {
@@ -171,7 +170,6 @@ export default function ItemDetail() {
                   "@media print": { display: "none" },
                 }}
               >
-                <TimersButton compact />
                 <Tooltip title={item.favorite ? "Unfavorite" : "Favorite (just for you)"}>
                   <IconButton
                     onClick={() => favorite.mutate({ id: item._id, on: !item.favorite })}

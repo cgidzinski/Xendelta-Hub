@@ -1,4 +1,5 @@
-import { TimersButton } from "./timers/TimerButtons";
+import { NewTimerButton } from "./timers/TimerButtons";
+import { useTimers } from "./timers/TimerProvider";
 import PageContainer from "../../../components/ui/PageContainer";
 import { useEffect, useMemo, useRef, useState } from "react";
 import {
@@ -97,6 +98,8 @@ export default function XenKitchen() {
   const navigate = useNavigate();
   const { enqueueSnackbar } = useSnackbar();
   const confirm = useConfirm();
+  // Anything pinned to the bottom sits above the timer bar while there is one.
+  const pinnedBottom = useTimers().barShown ? 92 : 24;
 
   // Filters live in the URL so a filtered view can be bookmarked or shared between tabs;
   // the sort falls back to whatever you picked last.
@@ -267,7 +270,7 @@ export default function XenKitchen() {
           </Stack>
         </Box>
         <Stack direction="row" spacing={1} alignItems="center" sx={{ flexShrink: 0 }}>
-          <TimersButton compact />
+          <NewTimerButton />
           {canAdd && (
             <Button
               variant="contained"
@@ -541,7 +544,7 @@ export default function XenKitchen() {
             position: "fixed",
             left: "50%",
             transform: "translateX(-50%) !important",
-            bottom: 24,
+            bottom: pinnedBottom,
             zIndex: 1200,
             px: 2,
             py: 1,
@@ -584,7 +587,7 @@ export default function XenKitchen() {
         sx={{
           position: "fixed",
           right: 20,
-          bottom: 24,
+          bottom: pinnedBottom,
           display: { xs: selecting || !canAdd ? "none" : "flex", sm: "none" },
         }}
       >

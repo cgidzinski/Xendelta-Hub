@@ -8,19 +8,6 @@ export const planGroupSx = {
   borderRadius: 2,
 } as const;
 
-/** The square that stands for a meal: tinted for a recipe. */
-export const mealTileSx = {
-  width: 44,
-  height: 44,
-  flexShrink: 0,
-  borderRadius: 2,
-  display: "flex",
-  alignItems: "center",
-  justifyContent: "center",
-  color: "primary.main",
-  bgcolor: (theme: Theme) => alpha(theme.palette.primary.main, 0.16),
-} as const;
-
 /** The bar that keeps a page's main action in reach at the bottom of the screen. */
 export const bottomBarSx = {
   position: "sticky",
