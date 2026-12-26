@@ -1,5 +1,6 @@
 // Channels: the conversations that belong to a community. This file has no dependency on chat/service.ts (which imports it
 // for the unread badge), so it only talks to the models and the policy.
+import type { Id } from "../utils/objectId";
 import { removeChannelFiles } from "../chat/files";
 import { Types } from "mongoose";
 import { ChannelState } from "../models/channelState";
@@ -23,8 +24,11 @@ export const channelOverrides = (channel: { overrides?: ArrayLike<unknown> | nul
   }));
 
 /** Whether the person may see this channel at all (and so may be told it exists). */
-export const canSeeChannel = (community: CommunityDocument, channel: ConversationDocument, userId: string) =>
-  hasPermission(community, userId, "readMessages", channelOverrides(channel));
+export const canSeeChannel = (
+  community: CommunityDocument,
+  channel: Pick<ConversationDocument, "overrides">,
+  userId: string,
+) => hasPermission(community, userId, "readMessages", channelOverrides(channel));
 
 /** A channel of this community. A channel of another community, or a DM, is a 404 whatever its id. */
 export async function loadChannel(community: CommunityDocument, channelId: string): Promise<ConversationDocument> {
@@ -130,7 +134,7 @@ export async function createChannel(community: CommunityDocument, input: NewChan
 }
 
 /** Delete a channel with its messages and everyone's read state for it. */
-export async function deleteChannel(channelId: unknown): Promise<void> {
+export async function deleteChannel(channelId: Id): Promise<void> {
   await removeChannelFiles([channelId]);
   await Message.deleteMany({ conversationId: channelId }).exec();
   await ChannelState.deleteMany({ conversationId: channelId }).exec();

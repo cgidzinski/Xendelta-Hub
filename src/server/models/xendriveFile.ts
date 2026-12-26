@@ -35,9 +35,8 @@ xendriveFileSchema.index({ owner_id: 1, folder_id: 1 });
 xendriveFileSchema.plugin(softDeletePlugin);
 
 // Every file has a share token ready, so turning its link on is instant. It does nothing until shareEnabled.
-xendriveFileSchema.pre("save", function (next) {
+xendriveFileSchema.pre("save", function () {
   if (!this.shareToken) this.shareToken = randomToken(16);
-  next();
 });
 
 export type XenDriveFileAttrs = InferSchemaType<typeof xendriveFileSchema>;

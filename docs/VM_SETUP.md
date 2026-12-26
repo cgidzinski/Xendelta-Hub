@@ -51,7 +51,7 @@ sudo apt-get install -y nodejs
 Verify installation:
 
 ```bash
-node -v  # Should show v20.x.x
+node -v  # Should show v20.19 or later
 npm -v
 ```
 
@@ -87,6 +87,7 @@ Add the following configuration (replace with your actual values):
 PORT=3000
 
 # Database Configuration
+# MongoDB server 4.4 or later
 MONGODB_URI=mongodb://localhost:27017/xendelta-hub
 # Or for MongoDB Atlas:
 # MONGODB_URI=mongodb+srv://username:password@cluster.mongodb.net/xendelta-hub

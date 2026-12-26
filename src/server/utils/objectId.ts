@@ -1,3 +1,5 @@
+import type { Types } from "mongoose";
+
 // Ownership checks compare two ids that reach the handler in different shapes: `req.user._id`
 // is a mongoose ObjectId (the JWT strategy loads a full document), a document's ref field is
 // an ObjectId, a populated ref is a whole document, and anything off the wire is a string.
@@ -39,3 +41,6 @@ export function isSameId(a: unknown, b: unknown): boolean {
   if (left === null) return false;
   return left === toHexId(b);
 }
+
+/** A document's id, as Mongoose gives it or as text. A query takes either. */
+export type Id = Types.ObjectId | string;

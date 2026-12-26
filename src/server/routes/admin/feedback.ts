@@ -33,7 +33,7 @@ export function registerAdminFeedbackRoutes(app: express.Application) {
   app.get("/api/admin/feedback", ...admin, validateQuery(adminFeedbackQuerySchema), async (req, res) => {
     const { status, page = 1, pageSize = 25 } = adminFeedbackQuerySchema.parse(req.query);
     // The default view is what still needs a decision; Resolved, Dismissed and Archived have their own filters.
-    const filter = status ? { status } : { status: { $in: ["new", "seen"] } };
+    const filter = status ? { status } : { status: { $in: ["new" as const, "seen" as const] } };
     const [total, rows, newCount] = await Promise.all([
       Feedback.countDocuments(filter),
       Feedback.find(filter)

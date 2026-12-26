@@ -1,14 +1,15 @@
 import { Types } from "mongoose";
 import { FileRecord } from "../models/fileRecord";
 import { XenDriveFile, withRecord, type XenDriveFileDocument } from "../models/xendriveFile";
+import type { Id } from "../utils/objectId";
 
 /**
  * A stored private file as the app makes it: a FileRecord, plus a XenDrive item (same id) unless an app stored it
  * (`source`). Returns the XenDrive item (the record when an app stored it, typed alike for brevity). Bytes are not stored.
  */
 export async function createDriveFile(attrs: {
-  owner_id: unknown;
-  folder_id?: unknown;
+  owner_id: Id;
+  folder_id?: Id | null;
   name: string;
   storage_path: string;
   mimeType: string;

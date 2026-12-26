@@ -128,7 +128,10 @@ describe("XenNote page and notebook sharing", () => {
       const people = { userIds: [guest.user.id], role: "viewer" };
       expect((await call("post", `/notebooks/${book.id}/members`, owner).send(people)).status).toBe(200);
 
-      const notifications = await mongoose.model("Notification").find({ userId: guest.user.id }).lean();
+      const notifications = await mongoose
+        .model<{ link?: string }>("Notification")
+        .find({ userId: guest.user.id })
+        .lean();
       const links = [`/internal/xennote/b/${book.id}`];
       expect(notifications).toHaveLength(1);
       expect(notifications.map((item) => item.link)).toEqual(expect.arrayContaining(links));

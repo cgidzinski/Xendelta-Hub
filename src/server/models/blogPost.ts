@@ -18,9 +18,8 @@ const blogPostSchema = new Schema({
 });
 
 // Update updatedAt before saving
-blogPostSchema.pre("save", function (next) {
+blogPostSchema.pre("save", function () {
   this.updatedAt = new Date();
-  next();
 });
 
 export type BlogPostAttrs = InferSchemaType<typeof blogPostSchema>;

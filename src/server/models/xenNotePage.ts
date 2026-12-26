@@ -32,9 +32,8 @@ sectionSchema.index(
   { unique: true, partialFilterExpression: { kind: { $in: ["journal", "templates"] } } },
 );
 sectionSchema.plugin(softDeletePlugin);
-sectionSchema.pre("save", function (next) {
+sectionSchema.pre("save", function () {
   this.updated_at = new Date();
-  next();
 });
 
 const pageSchema = new Schema({
@@ -155,9 +154,8 @@ pageSchema.index(
   { weights: { title: 10, tags: 5, search_text: 1 }, name: "page_text" },
 );
 pageSchema.plugin(softDeletePlugin);
-pageSchema.pre("save", function (next) {
+pageSchema.pre("save", function () {
   this.updated_at = new Date();
-  next();
 });
 
 // A page's text. `doc` is ProseMirror JSON, at most MAX_PAGE_DOC_BYTES, checked on every save

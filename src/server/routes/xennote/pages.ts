@@ -31,6 +31,7 @@ import {
 } from "./pageAccess";
 import type { NotebookDoc } from "./shared";
 import type { MemberRole } from "../../utils/membership";
+import type { Id } from "../../utils/objectId";
 
 // Pages: create, read, rename and recolour, save the text, move, star and delete. A page's text is its own document
 // (XenNotePageBody); the page row holds only what lists need plus what is worked out from the text on each save.
@@ -78,7 +79,7 @@ export async function pageDetail(page: PageDoc, notebook: NotebookDoc, role: Mem
   };
 }
 
-const siblingsOf = async (sectionId: unknown, except?: unknown) => {
+const siblingsOf = async (sectionId: Id, except?: Id) => {
   const rows = await XenNotePage.find({ section_id: sectionId }, "order").lean();
   return rows.filter((r) => String(r._id) !== String(except)).map((r) => ({ id: String(r._id), order: r.order }));
 };
@@ -231,7 +232,9 @@ export function registerPageRoutes(app: any) {
       };
       const reminder = at ? { user_id: uid, at: new Date(at), notified_at: null } : null;
       const update = reminder ? { $concatArrays: [remaining, [reminder]] } : remaining;
-      const changed = await XenNotePage.updateOne({ _id: page._id }, [{ $set: { reminders: update } }]);
+      const changed = await XenNotePage.updateOne({ _id: page._id }, [{ $set: { reminders: update } }], {
+        updatePipeline: true,
+      });
       if (!changed.matchedCount) throw new AppError(404, "Page not found");
       res.json({ status: true, data: { reminder: reminder ? { at: reminder.at, sent: false } : null } });
     },

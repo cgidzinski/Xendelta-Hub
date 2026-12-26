@@ -40,9 +40,8 @@ paintSchema.index({ owner: 1, key: 1 }, { unique: true });
 paintSchema.index({ owner: 1, brand: 1, name: 1 });
 paintSchema.index({ owner: 1, catalogueKey: 1 });
 
-paintSchema.pre("save", function (next) {
+paintSchema.pre("save", function () {
   this.updatedAt = new Date();
-  next();
 });
 
 export type PaintAttrs = InferSchemaType<typeof paintSchema>;

@@ -9,7 +9,7 @@ import type { GemAccount } from "./ledger";
 
 const storedAccount = (account: GemAccount) =>
   account.type === "house"
-    ? { "account.type": "house", "account.id": null }
+    ? { "account.type": "house" as const, "account.id": null }
     : { "account.type": account.type, "account.id": new Types.ObjectId(account.id) };
 
 /**

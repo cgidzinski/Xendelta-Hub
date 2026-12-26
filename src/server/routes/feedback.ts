@@ -26,7 +26,7 @@ module.exports = function (app: express.Application) {
   app.post("/api/feedback", authenticateToken, perPersonPerHour, validate(sendFeedbackSchema), async (req, res) => {
     const user = await loadCaller(req);
     const { message } = req.body;
-    await Feedback.create({ user_id: String(user._id), username: user.username, message });
+    await Feedback.create({ user_id: String(user._id), username: user.username as string, message });
     await notifyAdmins({
       title: `Feedback from ${user.username}`,
       message: snippet(message),

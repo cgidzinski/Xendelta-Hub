@@ -33,7 +33,11 @@ const serializeStorageFile = (file: FileRecordDocument | any) => ({
 });
 
 /** What apps stored (everything private that isn't a file uploaded straight to XenDrive). */
-const appFiles = (userId: string) => ({ bucket: "private", uploadedBy: userId, "space.app": { $ne: "xendrive" } });
+const appFiles = (userId: string) => ({
+  bucket: "private" as const,
+  uploadedBy: userId,
+  "space.app": { $ne: "xendrive" },
+});
 
 /** One of the caller's app-stored files, or a 404 (a stranger's file looks the same as a missing one). */
 async function ownAppFile(fileId: string, userId: string) {
