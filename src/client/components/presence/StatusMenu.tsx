@@ -50,7 +50,7 @@ const expiresAt = (minutes: number | null): string | null => {
   return new Date(Date.now() + minutes * 60_000).toISOString();
 };
 
-/** The row in the side menu that shows how you look to others, and opens the status picker. */
+/** The row above your chats that shows how you look to others, and opens the status picker. */
 export default function StatusMenu() {
   const { me } = usePresence();
   const set = useSetPresence();

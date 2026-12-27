@@ -1,8 +1,5 @@
 import { alpha } from "@mui/material/styles";
 import HomeIcon from "@mui/icons-material/Home";
-import PeopleOutlineIcon from "@mui/icons-material/PeopleOutline";
-import InventoryIcon from "@mui/icons-material/Inventory2Outlined";
-import ReceiptLongOutlinedIcon from "@mui/icons-material/ReceiptLongOutlined";
 import SecurityIcon from "@mui/icons-material/Security";
 import { APPS_REGISTRY, AppRegistryItem, resolvePinnedApps } from "../../constants/apps";
 import IconButton from "@mui/material/IconButton";
@@ -60,46 +57,6 @@ export default function Root() {
       path: "/internal",
       isSelected: (pathname) => pathname === "/internal" || pathname === "/internal/",
     },
-    {
-      key: "people",
-      label: "People",
-      icon: <PeopleOutlineIcon />,
-      path: "/internal/people",
-      isSelected: (pathname) => pathname.startsWith("/internal/people"),
-    },
-    // {
-    //   key: "blog",
-    //   label: "Blog",
-    //   icon: <ArticleIcon />,
-    //   path: "/internal/blog",
-    //   isSelected: (pathname) => pathname.startsWith("/internal/blog"),
-    // },
-    {
-      key: "inventory",
-      label: "Inventory",
-      icon: <InventoryIcon />,
-      path: "/internal/inventory",
-      isSelected: (pathname) => pathname.startsWith("/internal/inventory"),
-    },
-    {
-      key: "billing",
-      label: "Billing",
-      icon: <ReceiptLongOutlinedIcon />,
-      path: "/internal/billing",
-      isSelected: (pathname) => pathname.startsWith("/internal/billing"),
-    },
-    ...(pinnedNavItems.length > 0 || allAppNavItems.length > 0
-      ? [
-          {
-            key: "apps-divider",
-            label: "",
-            icon: null,
-            path: "",
-            isSelected: () => false,
-            type: "divider" as const,
-          },
-        ]
-      : []),
     ...pinnedSection,
     ...(allAppNavItems.length > 0
       ? [
@@ -126,7 +83,6 @@ export default function Root() {
       scrollableNavItems={allAppNavItems}
       showNotifications={true}
       showMessages={true}
-      showGems={true}
     >
       {isAdmin && (
         <Link to="/admin" style={{ color: "inherit", display: "flex", marginLeft: 4 }}>

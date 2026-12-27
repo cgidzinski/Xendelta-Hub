@@ -84,9 +84,14 @@ const CHAT_FEATURES: string[] = [
   "Time someone out of your community for a minute up to a week: they can still read, but can't post, react or talk until it ends.",
   "See your community's monthly bill in its settings, along with its fund and who chipped in.",
   "Chip in gems to your community's fund so it can cover the files it stores and its voice channels.",
+  "See who is online, idle or busy, and set your own status, with a line that can clear itself.",
 ];
 
 const CHAT_TIPS: Tip[] = [
+  {
+    text: "Try Do not disturb in your status (above your chats) to silence push notifications while you focus.",
+    link: "/internal/messages",
+  },
   {
     text: "Try the round tiles on the left of Chat: the top one is your direct messages, and each community below it has its own channels. Use the invite button to ask people to join.",
     link: "/internal/communities",
@@ -187,7 +192,6 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       "Press Ctrl+K (or the search button) to jump to any app or page, or to find a person, note, notebook, file, recipe, routine, expense or budget item.",
       "Jump back into the apps you opened lately from Home.",
       ...(CHAT_ENABLED ? CHAT_FEATURES : []),
-      "See who is online, idle or busy, and set your own status, with a line that can clear itself.",
       CHAT_ENABLED
         ? "Find the people you share groups, books and notebooks with, and message them."
         : "Find the people you share groups, books and notebooks with.",
@@ -212,14 +216,14 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
         link: "/internal",
       },
       {
-        text: "Try Do not disturb in your status (in the side menu) to silence push notifications while you focus.",
-      },
-      {
         text: "Install XenSuite on your phone from your browser's menu to get it as an app, with reminders as notifications.",
         link: "/internal/settings/notifications",
       },
       { text: "Use your phone's Share button to send a link, some text or a photo straight to XenSuite." },
-      { text: "Try Billing in the side menu to see what you've used so far this month.", link: "/internal/billing" },
+      {
+        text: "Press your name at the top of the side menu and choose Billing to see what you've used so far this month.",
+        link: "/internal/billing",
+      },
       {
         text: "Open Billing and scroll to the bottom to see what costs gems, and how much of it is free.",
         link: "/internal/billing",
