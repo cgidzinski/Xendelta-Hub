@@ -47,7 +47,8 @@ export const COST_CENTERS = [
     // there is no downloads center (#370).
     costRate: 15,
     // More than the usual margin: what is paid beyond the free allowance also covers the people who stay inside it.
-    price: 25,
+    // Gems are sold in Canadian dollars and R2 is paid in US dollars, so 35 gems is about 2.5 US cents against a cost of 1.5.
+    price: 35,
     payer: "account",
     status: "metered",
     provider: "cloud_storage",
@@ -145,9 +146,9 @@ export const GIFT_NOTE_MAX = 140;
 export const BILLING_MARGIN = 1.25;
 
 /** Gems a person can use each month without paying (50 GB of storage). Taken off the whole bill; it doesn't roll over. */
-export const PERSON_FREE_TIER_GEMS = 1250;
+export const PERSON_FREE_TIER_GEMS = 1750;
 /** Gems a community can use each month without paying (200 GB of storage). */
-export const COMMUNITY_FREE_TIER_GEMS = 5000;
+export const COMMUNITY_FREE_TIER_GEMS = 7000;
 
 /** Share of the free tier at which the account is warned. */
 export const FREE_TIER_WARNING_SHARE = 0.8;

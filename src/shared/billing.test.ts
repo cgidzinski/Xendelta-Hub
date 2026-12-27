@@ -43,8 +43,8 @@ describe("the registry", () => {
     ]);
     expect(everythingFree()).toBe(false);
     expect(communitiesBilled()).toBe(true);
-    // 15 gems per GB-month at cost ($0.015), 25 billed.
-    expect(billedRate(COST_CENTERS.find((c) => c.id === "storage")!)).toBe(25);
+    // 15 gems per GB-month at cost ($0.015), 35 billed.
+    expect(billedRate(COST_CENTERS.find((c) => c.id === "storage")!)).toBe(35);
     expect(billedRate(COST_CENTERS.find((c) => c.id === "calls")!)).toBe(62.5); // $0.05 per GB
     expect(billedRate(COST_CENTERS.find((c) => c.id === "recipe_scans")!)).toBe(5);
     expect(billedRate(COST_CENTERS.find((c) => c.id === "receipt_scans")!)).toBe(5);
@@ -92,9 +92,9 @@ describe("statementOf", () => {
     expect(s.amountDue).toBe(0);
   });
 
-  it("prices storage by GB-month: 5 GB for 30 days is 125 gems", () => {
+  it("prices storage by GB-month: 5 GB for 30 days is 175 gems", () => {
     const s = statementOf([{ center: "storage", units: 5_000_000_000 * 30 }], 300);
-    expect(s.lines[0]).toMatchObject({ center: "storage", gems: 125, rate: 25 });
+    expect(s.lines[0]).toMatchObject({ center: "storage", gems: 175, rate: 35 });
     expect(s.amountDue).toBe(0); // inside the free tier
   });
 
@@ -105,9 +105,9 @@ describe("statementOf", () => {
       const due = (gb: number, free: number) =>
         statementOf([{ center: "storage", units: gb * GB * days }], free, BILLING_MARGIN, days).amountDue;
       expect(due(50, PERSON_FREE_TIER_GEMS), month).toBe(0);
-      expect(due(51, PERSON_FREE_TIER_GEMS), month).toBe(25);
+      expect(due(51, PERSON_FREE_TIER_GEMS), month).toBe(35);
       expect(due(200, COMMUNITY_FREE_TIER_GEMS), month).toBe(0);
-      expect(due(201, COMMUNITY_FREE_TIER_GEMS), month).toBe(25);
+      expect(due(201, COMMUNITY_FREE_TIER_GEMS), month).toBe(35);
     }
   });
 
