@@ -17,7 +17,7 @@ export default function ContactAdminDialog({ open, gems, price, onClose }: Conta
       onClose={onClose}
       maxWidth="xs"
       sheet
-      title="Contact an admin to buy gems"
+      title="E-transfer the admin to buy gems"
       actions={
         <Button variant="contained" onClick={onClose}>
           Got it
@@ -25,8 +25,8 @@ export default function ContactAdminDialog({ open, gems, price, onClose }: Conta
       }
     >
       <Typography variant="body2" color="text.secondary">
-        You can&apos;t pay for gems online yet. Contact an admin and tell them you&apos;d like {gems.toLocaleString()}{" "}
-        gems for {price}. Once you&apos;ve paid them, they&apos;ll add the gems to your account.
+        E-transfer {price} to the admin for {gems.toLocaleString()} gems, and put your username in the message.
+        They&apos;ll add the gems to your account once it arrives.
       </Typography>
     </ResponsiveDialog>
   );

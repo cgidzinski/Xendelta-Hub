@@ -97,7 +97,7 @@ describe("buying gems", () => {
         expect(shop.body.data.payments.available).toBe(false);
         const refused = await buyItem(token, { itemId: GEM_PACKS[1].id });
         expect(refused.status).toBe(503);
-        expect(refused.body.message).toMatch(/contact an admin/i);
+        expect(refused.body.message).toMatch(/e-transfer the admin/i);
         expect((await buyItem(admin.token, { itemId: GEM_PACKS[1].id })).status).toBe(503);
       }
     }

@@ -62,7 +62,7 @@ interface GemHeroProps {
 
 /**
  * The top of the Shop: the gem packs on the left, what you would have and the pay button on the right. The packs can
- * be picked to compare them. Paying online is switched off for now, so the buy button says to contact an admin. To turn it
+ * be picked to compare them. Paying online is switched off for now, so the buy button says to e-transfer the admin. To turn it
  * on, pass `onBuy` and send the picked pack to it.
  */
 export default function GemHero({ packs, balance }: GemHeroProps) {
@@ -76,7 +76,7 @@ export default function GemHero({ packs, balance }: GemHeroProps) {
           Gems
         </Typography>
         <Typography variant="body2" color="text.secondary">
-          Contact an admin to buy gems.
+          E-transfer the admin to buy gems.
         </Typography>
       </Box>
     );
@@ -137,10 +137,10 @@ export default function GemHero({ packs, balance }: GemHeroProps) {
         </Typography>
         <Box sx={{ display: "flex", flexDirection: "column", gap: 0.75 }}>
           <Button variant="contained" size="large" onClick={() => setContacting(true)}>
-            Buy for {cost(selected)}
+            E-transfer the admin
           </Button>
           <Typography variant="caption" color="text.secondary" sx={{ textAlign: "center" }}>
-            Contact an admin to buy gems.
+            They add the gems once your {cost(selected)} arrives.
           </Typography>
         </Box>
       </Box>

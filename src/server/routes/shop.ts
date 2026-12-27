@@ -109,7 +109,7 @@ async function buyWithMoney(req: express.Request, res: express.Response, shopIte
   const caller = await loadCaller(req);
   const provider = getPaymentProvider();
   if (!provider || !canUseProvider(provider, isAdmin(caller.roles))) {
-    throw new AppError(503, "You can't pay online yet. Contact an admin to buy gems.");
+    throw new AppError(503, "You can't pay online yet. E-transfer the admin to buy gems.");
   }
   const { priceCents, currency, grantsGems } = shopItem;
   if (priceCents === undefined || !currency || !grantsGems) throw new AppError(500, "Item is not for sale");
