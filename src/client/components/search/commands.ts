@@ -7,6 +7,7 @@ import PeopleOutlineIcon from "@mui/icons-material/PeopleOutline";
 import ReceiptOutlinedIcon from "@mui/icons-material/ReceiptOutlined";
 import StorefrontOutlinedIcon from "@mui/icons-material/StorefrontOutlined";
 import FeedbackOutlinedIcon from "@mui/icons-material/FeedbackOutlined";
+import { CHAT_ENABLED } from "@shared/features";
 import { APPS_REGISTRY } from "../../constants/apps";
 
 // "Go to" commands for the palette: every app, and the hub's own pages. Matching is by words, so "split exp" finds
@@ -22,13 +23,17 @@ export interface Command {
 
 export const COMMANDS: Command[] = [
   { id: "home", label: "Home", path: "/internal", icon: HomeOutlinedIcon },
-  {
-    id: "chat",
-    label: "Chat",
-    keywords: "messages dm direct conversations communities",
-    path: "/internal/chat",
-    icon: ChatBubbleOutlineIcon,
-  },
+  ...(CHAT_ENABLED
+    ? [
+        {
+          id: "chat",
+          label: "Chat",
+          keywords: "messages dm direct conversations communities",
+          path: "/internal/chat",
+          icon: ChatBubbleOutlineIcon,
+        },
+      ]
+    : []),
   {
     id: "notifications",
     label: "Notifications",

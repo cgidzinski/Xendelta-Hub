@@ -80,6 +80,7 @@ export default function DriveTrash() {
         <>
           <Typography variant="body2" color="text.secondary" sx={{ mb: 1.5 }}>
             Files are removed for good 30 days after you delete them. Until then they still count toward your storage.
+            Empty the Trash to stop paying for them.
           </Typography>
           <Box
             component="ul"

@@ -2,6 +2,8 @@
 // feature list; the tips appear when the Home activity feed is empty. Written for people who are new here, not for developers: say what you can DO.
 // A new sub-app must add an entry here (a test fails otherwise); see docs/adding-a-sub-app.md.
 
+import { CHAT_ENABLED } from "./features";
+
 export const GUIDE_APPS = [
   "hub",
   "recipaint",
@@ -37,6 +39,144 @@ export interface AppGuideEntry {
   tips: Tip[];
 }
 
+/** What chat, communities and calls can do. Listed only while they are switched on (features.ts). */
+const CHAT_FEATURES: string[] = [
+  "Chat one to one or in groups, with photos, files, replies and reactions.",
+  "Mention someone with @ so they are told even if they muted the chat, and see which channels name you.",
+  "Start a voice or video call in a chat or group. Share your screen, choose your microphone, speaker and camera, or lower camera quality to save data.",
+  "Blur the room behind you on camera, or put a plain background or a picture of your own there instead.",
+  "Add voice channels to a community: drop in to talk (with video or a shared screen), see who is there, and keep talking while you browse the app.",
+  "Choose how many people fit in a voice channel at once, and how clear it sounds.",
+  "Deafen yourself in a call with one button, which silences everyone and turns your microphone off.",
+  "Turn noise suppression, echo cancellation and automatic volume for your microphone on or off during a call.",
+  "Turn on a stronger noise filter in a call to take out typing, fans and other background noise before anyone hears it.",
+  "Make one person in a call louder or quieter, or mute them, just for yourself.",
+  "Hear a short sound when someone joins or leaves your call, or switch it off.",
+  "Turn your microphone or the whole call up or down, and test your microphone with a bar that moves as you talk.",
+  "Send your voice only when you talk louder than a line you set on the microphone bar, or use push to talk with a key you choose or a Talk button you hold.",
+  "Share your screen with its sound, so everyone hears the video or game you are showing (in Chrome or Edge on a computer).",
+  "Block someone so neither of you can message or invite the other, with their messages folded away in chats you share. Unblock them from Settings.",
+  "Mute a chat or channel for 15 minutes, an hour, eight hours, a day, or until you unmute it.",
+  "Mark a message as unread to come back to it, or mark every channel in a community as read at once.",
+  "Slow a busy channel down with a wait between each person's messages.",
+  "See what an edited message said before by pressing its edited mark.",
+  "Forward a message to other chats, with the original sender named.",
+  "Create a poll with up to ten options, let people vote live, and close it when you are done.",
+  "Record a voice message, or hold the microphone on a phone and release to send. Play it with a waveform, speed control and slider.",
+  "Search for a GIF and send it in a chat.",
+  "Reply in a thread under a channel message to keep a side conversation out of the main chat, and follow a thread to hear about its replies.",
+  "Jump to your first unread message, to the message a reply quotes, or to a message someone shared a link to.",
+  "Save a message to your own saved list and jump back to it in its chat later.",
+  "Copy a link to any message so others can open the chat right at it.",
+  "Search your messages by words, sender, files, links or date, in one chat, one community or everywhere.",
+  "Pin an important message in a channel so everyone can find it again from the pin button at the top.",
+  "See a short preview of a web page when someone shares its link, and take it off your own message if you prefer.",
+  "Format a message with headings, bold, italic, strikethrough, quotes, lists and coloured code, or hide a spoiler until it is clicked.",
+  "Give a link your own words, and see where it really goes before it opens.",
+  "Pick any emoji for a message or a reaction, with search, skin tones and the ones you used lately.",
+  "Add your own emoji to a community or a group chat, and use them in messages and reactions.",
+  "Make a community for a group, with its own channels, roles and people, and invite hub users to join.",
+  "Make a channel private or read-only, and give people roles with the permissions you choose.",
+  "Go by a different name in each community, shown on your messages, in the member list and when people mention you. People you trust can change the names others use there.",
+  "Give a role every permission at once, in every channel, for the people who help you run your community.",
+  "Ban someone from your community with a reason, and see or lift bans in its settings.",
+  "Clean up a channel by picking several messages and deleting them together, or deleting someone's last messages at once.",
+  "Time someone out of your community for a minute up to a week: they can still read, but can't post, react or talk until it ends.",
+  "See your community's monthly bill in its settings, along with its fund and who chipped in.",
+  "Chip in gems to your community's fund so it can cover the files it stores and its voice channels.",
+];
+
+const CHAT_TIPS: Tip[] = [
+  {
+    text: "Try the round tiles on the left of Chat: the top one is your direct messages, and each community below it has its own channels. Use the invite button to ask people to join.",
+    link: "/internal/communities",
+  },
+  {
+    text: "Try the phone or camera button at the top of a chat to call someone. Minimise the call to keep using the app.",
+    link: "/internal/messages",
+  },
+  {
+    text: "In a call, open the settings button and choose Background to blur the room behind you or show a picture instead.",
+    link: "/internal/messages",
+  },
+  {
+    text: "Try Edit on a voice channel in your community's settings to cap how many people can join, or to make it sound clearer.",
+    link: "/internal/communities",
+  },
+  {
+    text: "In a call, open the settings button and say something to test your microphone: the bar moves when the others can hear you.",
+    link: "/internal/messages",
+  },
+  {
+    text: "Noisy room? In a call's settings, turn on Stronger noise filter, drag the sensitivity line just above the bar while you're quiet, or switch to push to talk and pick a key.",
+    link: "/internal/messages",
+  },
+  {
+    text: "Try Forward in a message's menu to share it with other chats at once.",
+    link: "/internal/messages",
+  },
+  {
+    text: "Try Create a poll from the paperclip menu to settle a question quickly.",
+    link: "/internal/messages",
+  },
+  {
+    text: "Hold the microphone on a phone and release to send, or tap it to record and send when you’re ready. Voice messages can be up to five minutes.",
+    link: "/internal/messages",
+  },
+  {
+    text: "Try Reply in thread in a channel message's menu to keep a side conversation tidy. The threads button lists them all.",
+    link: "/internal/messages",
+  },
+  {
+    text: "Try pressing a name in a community's member list to block that person. Settings, Privacy lists everyone you blocked.",
+    link: "/internal/settings/privacy",
+  },
+  {
+    text: "Try pressing your own name in a community's member list to pick the name you go by there.",
+    link: "/internal/communities",
+  },
+  {
+    text: "Try Save message in a message's menu to keep it for later. The bookmark button above your chats, or beside a community's name, opens everything you saved.",
+    link: "/internal/saved-messages",
+  },
+  {
+    text: "Someone getting heated in your community? Try Time out in their menu under Members in its settings to give everyone a break.",
+    link: "/internal/communities",
+  },
+  {
+    text: "Try Select messages in a channel message's menu to pick several and delete them in one go.",
+    link: "/internal/communities",
+  },
+  {
+    text: "Try pressing Tab to move through your chats and notifications, then Enter to open one.",
+    link: "/internal/messages",
+  },
+  {
+    text: "Try tapping a reply's quote to jump to the message it answers.",
+    link: "/internal/messages",
+  },
+  {
+    text: "Try the magnifying glass at the top of a chat to find an old message by who sent it or when.",
+    link: "/internal/messages",
+  },
+  {
+    text: "Try typing @ and a name in a message to mention someone. They are told even if they muted the chat.",
+    link: "/internal/messages",
+  },
+  {
+    text: "Try putting ** around words to make them bold, or || around words to hide them as a spoiler.",
+    link: "/internal/messages",
+  },
+  {
+    text: "Try typing a colon and a word, like :smile, in a message. Pick an emoji from the list that appears.",
+    link: "/internal/messages",
+  },
+  {
+    text: "Open Messages to chat with a person or a group, and send photos in the conversation.",
+    link: "/internal/messages",
+  },
+];
+
 export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
   hub: {
     about:
@@ -46,160 +186,33 @@ export const APP_GUIDE: Record<GuideApp, AppGuideEntry> = {
       "Pin the apps you use to the top of Home, with a count of what is waiting in each.",
       "Press Ctrl+K (or the search button) to jump to any app or page, or to find a person, note, notebook, file, recipe, routine, expense or budget item.",
       "Jump back into the apps you opened lately from Home.",
-      "Chat one to one or in groups, with photos, files, replies and reactions.",
-      "Mention someone with @ so they are told even if they muted the chat, and see which channels name you.",
-      "Start a voice or video call in a chat or group. Share your screen, choose your microphone, speaker and camera, or lower camera quality to save data.",
-      "Blur the room behind you on camera, or put a plain background or a picture of your own there instead.",
-      "Add voice channels to a community: drop in to talk (with video or a shared screen), see who is there, and keep talking while you browse the app.",
-      "Choose how many people fit in a voice channel at once, and how clear it sounds.",
-      "Deafen yourself in a call with one button, which silences everyone and turns your microphone off.",
-      "Turn noise suppression, echo cancellation and automatic volume for your microphone on or off during a call.",
-      "Turn on a stronger noise filter in a call to take out typing, fans and other background noise before anyone hears it.",
-      "Make one person in a call louder or quieter, or mute them, just for yourself.",
-      "Hear a short sound when someone joins or leaves your call, or switch it off.",
-      "Turn your microphone or the whole call up or down, and test your microphone with a bar that moves as you talk.",
-      "Send your voice only when you talk louder than a line you set on the microphone bar, or use push to talk with a key you choose or a Talk button you hold.",
-      "Share your screen with its sound, so everyone hears the video or game you are showing (in Chrome or Edge on a computer).",
-      "Block someone so neither of you can message or invite the other, with their messages folded away in chats you share. Unblock them from Settings.",
-      "Mute a chat or channel for 15 minutes, an hour, eight hours, a day, or until you unmute it.",
-      "Mark a message as unread to come back to it, or mark every channel in a community as read at once.",
-      "Slow a busy channel down with a wait between each person's messages.",
-      "See what an edited message said before by pressing its edited mark.",
-      "Forward a message to other chats, with the original sender named.",
-      "Create a poll with up to ten options, let people vote live, and close it when you are done.",
-      "Record a voice message, or hold the microphone on a phone and release to send. Play it with a waveform, speed control and slider.",
-      "Search for a GIF and send it in a chat.",
-      "Reply in a thread under a channel message to keep a side conversation out of the main chat, and follow a thread to hear about its replies.",
+      ...(CHAT_ENABLED ? CHAT_FEATURES : []),
       "See who is online, idle or busy, and set your own status, with a line that can clear itself.",
-      "Jump to your first unread message, to the message a reply quotes, or to a message someone shared a link to.",
-      "Save a message to your own saved list and jump back to it in its chat later.",
-      "Copy a link to any message so others can open the chat right at it.",
-      "Search your messages by words, sender, files, links or date, in one chat, one community or everywhere.",
-      "Pin an important message in a channel so everyone can find it again from the pin button at the top.",
-      "See a short preview of a web page when someone shares its link, and take it off your own message if you prefer.",
-      "Format a message with headings, bold, italic, strikethrough, quotes, lists and coloured code, or hide a spoiler until it is clicked.",
-      "Give a link your own words, and see where it really goes before it opens.",
-      "Pick any emoji for a message or a reaction, with search, skin tones and the ones you used lately.",
-      "Add your own emoji to a community or a group chat, and use them in messages and reactions.",
-      "Make a community for a group, with its own channels, roles and people, and invite hub users to join.",
-      "Make a channel private or read-only, and give people roles with the permissions you choose.",
-      "Go by a different name in each community, shown on your messages, in the member list and when people mention you. People you trust can change the names others use there.",
-      "Give a role every permission at once, in every channel, for the people who help you run your community.",
-      "Ban someone from your community with a reason, and see or lift bans in its settings.",
-      "Clean up a channel by picking several messages and deleting them together, or deleting someone's last messages at once.",
-      "Time someone out of your community for a minute up to a week: they can still read, but can't post, react or talk until it ends.",
-      "Find the people you share groups, books and notebooks with, and message them.",
+      CHAT_ENABLED
+        ? "Find the people you share groups, books and notebooks with, and message them."
+        : "Find the people you share groups, books and notebooks with.",
       "Get notifications on your phone or computer, and by email for the apps you choose.",
       "Choose for each app whether its notifications reach you in the app or by push, and turn on email for the apps you want it from.",
-      "See how many messages and notifications are waiting, mark them all read at once, and filter them by app or unread.",
-      "Move around with the Tab key and open chats, notifications, files, folders and expenses with Enter or Space.",
+      "See how many notifications are waiting, mark them all read at once, and filter them by app or unread.",
+      "Move around with the Tab key and open notifications, files, folders and expenses with Enter or Space.",
       "Send a link, some text or a photo from your phone's Share button, then save it as a note, a short link, a file or the start of an expense.",
       "Change the email on your account, confirmed with a link sent to the other address.",
       "Choose a light or dark look and your timezone.",
       "Create keys so your own scripts or smart-home tools can use your account.",
       "Send feedback to the people who run it, and earn gems when a bug you report is fixed or an idea you suggest is built.",
       "See what you've used each month and what it costs on your Billing page, with a free allowance every month.",
-      "See your community's monthly bill in its settings, along with its fund and who chipped in.",
       "Buy badges, avatar frames and name colours in the Shop, then wear them from your Inventory so everyone sees them.",
       "Give some of your gems to a friend from your Inventory or their profile, with a note if you like. It is a handy way to pay someone back.",
-      "Chip in gems to your community's fund so it can cover the files it stores and its voice channels.",
-      "Keep files, make calls and scan recipes and receipts with a free allowance every month. Beyond it they cost a few gems, and nothing is ever deleted if you run out.",
+      "Keep 50 GB of files, and scan recipes and receipts with a free allowance every month. Beyond it they cost a few gems, and nothing is ever deleted if you run out.",
     ],
     tips: [
+      ...(CHAT_ENABLED ? CHAT_TIPS : []),
       {
         text: "Press Edit next to Pinned apps on Home to pin the apps you use. They show up at the top with a count of what is waiting.",
         link: "/internal",
       },
       {
-        text: "Try the round tiles on the left of Chat: the top one is your direct messages, and each community below it has its own channels. Use the invite button to ask people to join.",
-        link: "/internal/communities",
-      },
-      {
-        text: "Try the phone or camera button at the top of a chat to call someone. Minimise the call to keep using the app.",
-        link: "/internal/messages",
-      },
-      {
-        text: "In a call, open the settings button and choose Background to blur the room behind you or show a picture instead.",
-        link: "/internal/messages",
-      },
-      {
-        text: "Try Edit on a voice channel in your community's settings to cap how many people can join, or to make it sound clearer.",
-        link: "/internal/communities",
-      },
-      {
-        text: "In a call, open the settings button and say something to test your microphone: the bar moves when the others can hear you.",
-        link: "/internal/messages",
-      },
-      {
-        text: "Noisy room? In a call's settings, turn on Stronger noise filter, drag the sensitivity line just above the bar while you're quiet, or switch to push to talk and pick a key.",
-        link: "/internal/messages",
-      },
-      {
-        text: "Try Forward in a message's menu to share it with other chats at once.",
-        link: "/internal/messages",
-      },
-      {
-        text: "Try Create a poll from the paperclip menu to settle a question quickly.",
-        link: "/internal/messages",
-      },
-      {
-        text: "Hold the microphone on a phone and release to send, or tap it to record and send when you’re ready. Voice messages can be up to five minutes.",
-        link: "/internal/messages",
-      },
-      {
-        text: "Try Reply in thread in a channel message's menu to keep a side conversation tidy. The threads button lists them all.",
-        link: "/internal/messages",
-      },
-      {
-        text: "Try pressing a name in a community's member list to block that person. Settings, Privacy lists everyone you blocked.",
-        link: "/internal/settings/privacy",
-      },
-      {
-        text: "Try pressing your own name in a community's member list to pick the name you go by there.",
-        link: "/internal/communities",
-      },
-      {
-        text: "Try Save message in a message's menu to keep it for later. The bookmark button above your chats, or beside a community's name, opens everything you saved.",
-        link: "/internal/saved-messages",
-      },
-      {
-        text: "Someone getting heated in your community? Try Time out in their menu under Members in its settings to give everyone a break.",
-        link: "/internal/communities",
-      },
-      {
-        text: "Try Select messages in a channel message's menu to pick several and delete them in one go.",
-        link: "/internal/communities",
-      },
-      {
         text: "Try Do not disturb in your status (in the side menu) to silence push notifications while you focus.",
-      },
-      {
-        text: "Try pressing Tab to move through your chats and notifications, then Enter to open one.",
-        link: "/internal/messages",
-      },
-      {
-        text: "Try tapping a reply's quote to jump to the message it answers.",
-        link: "/internal/messages",
-      },
-      {
-        text: "Try the magnifying glass at the top of a chat to find an old message by who sent it or when.",
-        link: "/internal/messages",
-      },
-      {
-        text: "Try typing @ and a name in a message to mention someone. They are told even if they muted the chat.",
-        link: "/internal/messages",
-      },
-      {
-        text: "Try putting ** around words to make them bold, or || around words to hide them as a spoiler.",
-        link: "/internal/messages",
-      },
-      {
-        text: "Try typing a colon and a word, like :smile, in a message. Pick an emoji from the list that appears.",
-        link: "/internal/messages",
-      },
-      {
-        text: "Open Messages to chat with a person or a group, and send photos in the conversation.",
-        link: "/internal/messages",
       },
       {
         text: "Install XenSuite on your phone from your browser's menu to get it as an app, with reminders as notifications.",

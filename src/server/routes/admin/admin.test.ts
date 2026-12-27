@@ -142,6 +142,44 @@ describe("users", () => {
     expect((await get(`/users/${new mongoose.Types.ObjectId()}`)).status).toBe(404);
   });
 
+  it("lists one person's files, largest first, without any way to open them", async () => {
+    const u = await createUser({ username: "files_user" });
+    const other = await createUser({ username: "files_other" });
+    const { createDriveFile } = await import("../../testing/files.js");
+    const base = { owner_id: u.user._id, mimeType: "image/png" };
+    await createDriveFile({ ...base, name: "small.png", storage_path: "f/small", size: 10 });
+    const big = await createDriveFile({ ...base, name: "big.png", storage_path: "f/big", size: 5000 });
+    await createDriveFile({
+      ...base,
+      name: "sent.png",
+      storage_path: "f/sent",
+      size: 100,
+      source: { app: "chat", ref: "c1" },
+    });
+    await createDriveFile({ ...base, owner_id: other.user._id, name: "theirs.png", storage_path: "f/o", size: 9000 });
+    await mongoose
+      .model("XenDriveFile")
+      .updateOne({ _id: big._id }, { $set: { name: "renamed.png", deleted_at: new Date() } });
+
+    const url = `/users/${id(u)}/files`;
+    const { data } = (await get(url)).body;
+    expect(data.total).toBe(3);
+    expect(data.items.map((f: any) => [f.name, f.size, f.inTrash])).toEqual([
+      ["renamed.png", 5000, true],
+      ["sent.png", 100, false],
+      ["small.png", 10, false],
+    ]);
+    expect(data.items[0].place).toBe("My Drive");
+    expect(data.items[1].place).not.toBe("My Drive");
+    expect(JSON.stringify(data)).not.toMatch(/f\/big|https?:/);
+
+    const second = (await get(`${url}?page=2&pageSize=2`)).body.data;
+    expect(second.items.map((f: any) => f.name)).toEqual(["small.png"]);
+
+    expect((await get(`/users/${new mongoose.Types.ObjectId()}/files`)).status).toBe(404);
+    expect((await request(t.app).get(`/api/admin${url}`).set(as(other.token))).status).toBe(403);
+  });
+
   it("audits role changes with before and after, and won't let you drop your own admin role", async () => {
     const u = await createUser({ username: "roles_user" });
     await send("put", `/users/${id(u)}`, { roles: ["user", "admin"] });

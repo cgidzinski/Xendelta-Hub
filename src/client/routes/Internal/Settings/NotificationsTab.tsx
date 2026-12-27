@@ -4,6 +4,7 @@ import SectionCard from "../../../components/ui/SectionCard";
 import { useUserProfile } from "../../../hooks/user/useUserProfile";
 import { usePushNotifications } from "../../../pwa/hooks/usePushNotifications";
 import { BRAND_NAME } from "@shared/brand";
+import { CHAT_ENABLED } from "@shared/features";
 import {
   NOTIFICATION_APPS,
   NOTIFICATION_WAYS,
@@ -11,6 +12,8 @@ import {
   type NotificationApp,
   type NotificationWay,
 } from "@shared/notificationApps";
+
+const APPS = NOTIFICATION_APPS.filter((a) => CHAT_ENABLED || a.key !== "communities");
 
 /** What the app is allowed to tell you about, and where it reaches you. */
 export default function NotificationsTab() {
@@ -101,7 +104,7 @@ export default function NotificationsTab() {
               {w.label}
             </Typography>
           ))}
-          {NOTIFICATION_APPS.map((a) => (
+          {APPS.map((a) => (
             <Box key={a.key} sx={{ display: "contents" }}>
               <Box sx={{ py: 1, minWidth: 0 }}>
                 <Typography variant="body2" sx={{ fontWeight: 600 }}>

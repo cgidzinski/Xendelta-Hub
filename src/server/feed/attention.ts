@@ -1,3 +1,4 @@
+import { CHAT_ENABLED } from "@shared/features";
 import type { AttentionCard, AttentionResponse, AttentionSeverity } from "@shared/feed";
 import type { AttentionContext, AttentionProvider } from "./providers/types";
 import { routineProvider } from "./providers/xenroutine";
@@ -14,8 +15,7 @@ export const PROVIDERS: AttentionProvider[] = [
   routineProvider,
   budgetProvider,
   splitProvider,
-  chatProvider,
-  mentionsProvider,
+  ...(CHAT_ENABLED ? [chatProvider, mentionsProvider] : []),
   formsProvider,
   kitchenProvider,
 ];

@@ -95,6 +95,18 @@ export interface AdminUserDetail extends AdminUserRow {
   badge?: string;
 }
 
+/** One stored file on a person's Files tab: what it is, never its contents or a link to them. */
+export interface AdminUserFile {
+  _id: string;
+  name: string;
+  mimeType: string;
+  size: number;
+  createdAt: string;
+  /** Where it is kept: "My Drive", or the app that stored it ("Chat"). */
+  place: string;
+  inTrash: boolean;
+}
+
 // ---------- overview, storage, money, system ----------
 
 export type AttentionSeverity = "error" | "warning";

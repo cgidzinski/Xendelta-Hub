@@ -1,5 +1,6 @@
 import { useMemo } from "react";
 import { useInfiniteQuery, useMutation, useQuery, useQueryClient } from "@tanstack/react-query";
+import { CHAT_ENABLED } from "@shared/features";
 import type { ChatGif } from "@shared/gif";
 import type {
   ChatAttachment,
@@ -151,7 +152,7 @@ export function useChatUnread() {
   const query = useQuery({
     queryKey: chatKeys.unread(),
     queryFn: async () => (await api.get<{ count: number }>("/api/chat/unread")).count,
-    enabled: isAuthenticated,
+    enabled: isAuthenticated && CHAT_ENABLED,
     staleTime: 30_000,
   });
   return { count: query.data ?? 0, isLoading: query.isLoading };

@@ -26,12 +26,12 @@ thinking is not lost. Only the "built" section exists in code today.
   packs are items in the `Gems` category with `grantsGems` and `addToInventory: false`, so buying one adds the gems
   and puts nothing in the inventory. Money-priced items go through the payment provider; gem-priced ones are paid from
   the balance.
-- **Buying gems.** `src/shared/monetization.ts` lists the packs (5,000 / 11,000 / 30,000 / 65,000 gems for $5 / $10 /
+- **Buying gems.** `src/shared/monetization.ts` lists the packs (5,000 / 10,500 / 27,000 / 55,000 gems for $5 / $10 /
   $25 / $50, so 1,000 gems to the dollar plus a bonus on the bigger packs). Gems were 200 to the dollar until #376,
   which multiplied packs and prices by 5 and reset everyone's gems and inventory (migration `1795200000000-gems-reset`). Checkout goes through a payment
   provider interface (`src/server/payments/`). Only a **dummy provider** exists: it takes no money and would credit
-  the gems at once, so **buying gems is switched off everywhere** (`getPaymentProvider()` returns null; the Shop shows
-  "Buying gems is not available yet"). Every purchase is recorded in `GemPurchase` (the audit trail of gems bought).
+  the gems at once, so **buying gems is switched off everywhere** (`getPaymentProvider()` returns null; the Shop's
+  buy button opens a dialog that says to e-transfer the admin, who adds the gems from the person's admin page). Every purchase is recorded in `GemPurchase` (the audit trail of gems bought).
   - To turn it back on, return a real provider from `getPaymentProvider()`. `PAYMENTS_PROVIDER` is currently ignored.
 - **Shop and Inventory** were redesigned on the shared UI components, and the Inventory link is back in the menu.
 - **Free XenDrive tier.** Replaced by gem billing (#362, `docs/billing.md`): there is no storage quota or 1 GB voucher any more,

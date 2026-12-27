@@ -19,6 +19,8 @@ import {
   COST_CENTERS,
   billingMonth,
   costOf,
+  daysInBillingMonth,
+  quantityOf,
   everythingFree,
   providerCostOf,
   type CostCenter,
@@ -75,6 +77,7 @@ async function billingReport(month: string): Promise<AdminBillingReport> {
   const unitsBy = (center: string, type: string) =>
     usage.find((u) => u._id.center === center && u._id.type === type)?.units ?? 0;
 
+  const days = daysInBillingMonth(month);
   const centerRows = centers.map((c) => {
     const people = unitsBy(c.id, "user");
     const communities = unitsBy(c.id, "community");
@@ -87,11 +90,11 @@ async function billingReport(month: string): Promise<AdminBillingReport> {
       status: c.status,
       provider: c.provider,
       units,
-      quantity: units / c.unitsPerDisplayUnit,
+      quantity: quantityOf(c, units, days),
       displayUnit: c.displayUnit,
-      billedPeople: costOf(c, people),
-      billedCommunities: costOf(c, communities),
-      costGems: providerCostOf(c, units),
+      billedPeople: costOf(c, people, BILLING_MARGIN, days),
+      billedCommunities: costOf(c, communities, BILLING_MARGIN, days),
+      costGems: providerCostOf(c, units, days),
     };
   });
 

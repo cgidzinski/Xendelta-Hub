@@ -1,4 +1,5 @@
 import { Box, Button, Stack, Typography } from "@mui/material";
+import { CHAT_ENABLED } from "@shared/features";
 import BlockIcon from "@mui/icons-material/Block";
 import SectionCard from "../../../components/ui/SectionCard";
 import EmptyState from "../../../components/ui/EmptyState";
@@ -16,7 +17,11 @@ export default function PrivacyTab() {
     <Stack spacing={2}>
       <SectionCard
         title="Blocked people"
-        description="People you blocked can't message you or invite you, and you can't message them. Their messages are folded away in chats you share. They aren't told."
+        description={
+          CHAT_ENABLED
+            ? "People you blocked can't message you or invite you, and you can't message them. Their messages are folded away in chats you share. They aren't told."
+            : "People you blocked can't invite you to things. They aren't told."
+        }
       >
         {isLoading ? (
           <ListSkeleton rows={2} height={48} gap={1} />
@@ -24,7 +29,11 @@ export default function PrivacyTab() {
           <EmptyState
             icon={<BlockIcon />}
             title="Nobody blocked"
-            description="Block someone from their profile, a member list or the top of a chat with them."
+            description={
+              CHAT_ENABLED
+                ? "Block someone from their profile, a member list or the top of a chat with them."
+                : "Block someone from their profile."
+            }
             sx={{ py: 2 }}
           />
         ) : (

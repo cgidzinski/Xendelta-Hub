@@ -68,6 +68,9 @@ describe("catalogue", () => {
       expect(Number.isInteger(p.priceCents) && p.priceCents > 0).toBe(true);
     }
     expect(new Set(GEM_PACKS.map((p) => p.id)).size).toBe(GEM_PACKS.length);
+    // Every bigger pack is a better deal, so "Best value" is true.
+    const perCent = GEM_PACKS.map((p) => p.gems / p.priceCents);
+    expect(perCent).toEqual([...new Set(perCent)].sort((a, b) => a - b));
   });
 });
 
@@ -92,7 +95,9 @@ describe("buying gems", () => {
 
         const shop = await request(t.app).get("/api/shop").set(auth(token));
         expect(shop.body.data.payments.available).toBe(false);
-        expect((await buyItem(token, { itemId: GEM_PACKS[1].id })).status).toBe(503);
+        const refused = await buyItem(token, { itemId: GEM_PACKS[1].id });
+        expect(refused.status).toBe(503);
+        expect(refused.body.message).toMatch(/e-transfer the admin/i);
         expect((await buyItem(admin.token, { itemId: GEM_PACKS[1].id })).status).toBe(503);
       }
     }

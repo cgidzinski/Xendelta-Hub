@@ -6,6 +6,7 @@ import { gemBonusPercent } from "@shared/monetization";
 import GemAmount from "../../../../components/GemAmount";
 import { cardSx } from "../../../../components/ui/surfaceStyles";
 import type { ShopItem } from "../../../../hooks/user/useShop";
+import ContactAdminDialog from "./ContactAdminDialog";
 
 const cost = (pack: ShopItem) =>
   formatMoney((pack.priceCents ?? 0) / 100, pack.currency ?? "USD", { symbol: "narrow" });
@@ -17,7 +18,7 @@ interface PackButtonProps {
   onSelect: () => void;
 }
 
-/** A pack you can pick to see what you would get. Paying is still switched off, so only the pay button is disabled. */
+/** A pack you can pick to see what you would get. */
 function PackButton({ pack, selected, onSelect }: PackButtonProps) {
   const bonus = bonusOf(pack);
   return (
@@ -61,11 +62,12 @@ interface GemHeroProps {
 
 /**
  * The top of the Shop: the gem packs on the left, what you would have and the pay button on the right. The packs can
- * be picked to compare them; buying is switched off for now, so the pay button is disabled and says so. To turn it on,
- * pass `onBuy` and send the picked pack to it.
+ * be picked to compare them. Paying online is switched off for now, so the buy button opens how to e-transfer the admin. To turn it
+ * on, pass `onBuy` and send the picked pack to it.
  */
 export default function GemHero({ packs, balance }: GemHeroProps) {
   const [pickedId, setPickedId] = useState<string | null>(null);
+  const [contacting, setContacting] = useState(false);
 
   if (packs.length === 0) {
     return (
@@ -134,14 +136,12 @@ export default function GemHero({ packs, balance }: GemHeroProps) {
           You would have {(balance + gems).toLocaleString()} gems.
         </Typography>
         <Box sx={{ display: "flex", flexDirection: "column", gap: 0.75 }}>
-          <Button variant="contained" size="large" disabled disableRipple>
-            Pay {cost(selected)}
+          <Button variant="contained" size="large" onClick={() => setContacting(true)}>
+            Buy for {cost(selected)}
           </Button>
-          <Typography variant="caption" color="text.secondary" sx={{ textAlign: "center" }}>
-            Buying gems isn&apos;t open yet.
-          </Typography>
         </Box>
       </Box>
+      <ContactAdminDialog open={contacting} gems={gems} price={cost(selected)} onClose={() => setContacting(false)} />
     </Box>
   );
 }

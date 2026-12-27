@@ -43,6 +43,7 @@ import { xenformsRoutes } from "./routes/Internal/XenForms/routes";
 import { NavBarProvider } from "./contexts/NavBarContext";
 import { AuthProvider } from "./contexts/AuthContext";
 import { SocketProvider } from "./contexts/SocketContext";
+import { CHAT_ENABLED } from "@shared/features";
 import { CallProvider } from "./contexts/CallContext";
 import CallOverlay from "./components/calls/CallOverlay";
 
@@ -225,15 +226,27 @@ const router = createBrowserRouter(
           <Route path="profile" element={<Navigate to="/internal/settings/account" replace />} />
           <Route path="people" element={<People />} />
           <Route path="people/:userId" element={<PersonProfile />} />
-          <Route path="chat" element={<ChatHome />} />
-          <Route path="messages" element={<Chat />} />
-          <Route path="saved-messages" element={<SavedMessages />} />
-          <Route path="messages/:conversationId" element={<Chat />} />
-          <Route path="communities" element={<Chat />} />
-          <Route path="communities/:communityId" element={<Chat />} />
-          <Route path="communities/:communityId/settings" element={<CommunitySettings />} />
-          <Route path="communities/:communityId/settings/:tab" element={<CommunitySettings />} />
-          <Route path="communities/:communityId/:channelId" element={<Chat />} />
+          {CHAT_ENABLED ? (
+            <>
+              <Route path="chat" element={<ChatHome />} />
+              <Route path="messages" element={<Chat />} />
+              <Route path="saved-messages" element={<SavedMessages />} />
+              <Route path="messages/:conversationId" element={<Chat />} />
+              <Route path="communities" element={<Chat />} />
+              <Route path="communities/:communityId" element={<Chat />} />
+              <Route path="communities/:communityId/settings" element={<CommunitySettings />} />
+              <Route path="communities/:communityId/settings/:tab" element={<CommunitySettings />} />
+              <Route path="communities/:communityId/:channelId" element={<Chat />} />
+            </>
+          ) : (
+            // Chat is hidden (shared/features.ts): old links and notifications land on Home.
+            <>
+              <Route path="chat/*" element={<Navigate to="/internal" replace />} />
+              <Route path="messages/*" element={<Navigate to="/internal" replace />} />
+              <Route path="saved-messages" element={<Navigate to="/internal" replace />} />
+              <Route path="communities/*" element={<Navigate to="/internal" replace />} />
+            </>
+          )}
           <Route path="notifications" element={<Notifications />} />
           {/* Where something shared into the app from another app (the manifest's share_target) is saved */}
           <Route path="share" element={<Share />} />

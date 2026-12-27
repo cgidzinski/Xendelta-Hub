@@ -6,6 +6,7 @@ import {
   PERSON_FREE_TIER_GEMS,
   billingMonth,
   ceilGems,
+  daysInBillingMonth,
   formatWholeGems,
   statementOf,
   type Statement,
@@ -36,7 +37,7 @@ const accountQuery = (account: BillableAccount) => ({
 
 /** This month so far for an account, as a statement (nothing is charged by reading it). */
 export async function currentStatement(account: BillableAccount, month = billingMonth()): Promise<Statement> {
-  return statementOf(await usageFor(account, month), freeTierFor(account));
+  return statementOf(await usageFor(account, month), freeTierFor(account), BILLING_MARGIN, daysInBillingMonth(month));
 }
 
 /** Whole gems owed from earlier months that couldn't be paid. */
@@ -156,7 +157,7 @@ async function settleStatement(statement: BillingStatementDocument): Promise<voi
 async function settleAccountMonth(account: BillableAccount, month: string): Promise<void> {
   let statement = await BillingStatement.findOne({ ...accountQuery(account), month }).exec();
   if (!statement) {
-    const s = statementOf(await usageFor(account, month), freeTierFor(account));
+    const s = await currentStatement(account, month);
     try {
       // Once per account and month relies on the unique index; wait for it on a fresh database.
       await BillingStatement.init();
