@@ -5,7 +5,7 @@
 | Section | Page | What it does |
 |---|---|---|
 | Overview | `/admin` | people, storage, gems bought, what needs attention, recent admin activity |
-| People | `/admin/users`, `/admin/users/:id` | find people (server-side search, filter, sort, paging); one page per person |
+| People | `/admin/users`, `/admin/users/:id` | find people (server-side search, filter, sort, paging); one page per person, with a Files tab listing what they stored (names and sizes, largest first; admins can't open the files) |
 | Content | `/admin/blog` | blog posts (unchanged) |
 | Money | `/admin/money` | gem purchases (read-only) and the shop catalogue |
 | Platform | `/admin/storage`, `/admin/messaging`, `/admin/system` | storage by app and largest drives; broadcasts; health, migrations, scheduled tasks, large documents, tools |
@@ -19,7 +19,7 @@
 - **Destructive actions need a typed word, checked on the server.** Deleting a person needs their username
   (`DELETE /api/admin/users/:id { confirm }`); deleting all chats needs `DELETE` (`DELETE /api/admin/chats { confirm }`).
   The dialog (`TypedConfirmDialog`) is a convenience; the server refuses without it.
-- **Gem adjustments are corrections, not gifts.** `POST /api/admin/users/:id/gems { amount, reason }`: the reason is
+- **Gem adjustments are corrections, or gems someone paid an admin for, not gifts.** `POST /api/admin/users/:id/gems { amount, reason }`: the reason is
   required, the balance can't go below zero, and it is audited. Free gems are a deliberate no (`docs/monetization.md`).
 - **No impersonation.** There is no "sign in as" anywhere.
 - Routes sit behind `authenticateToken` + `requireAdmin`. API keys can't reach `/api/admin` (`shared/apiKeys.ts`).

@@ -25,6 +25,7 @@ import { useAdminActions, useAdminAudit, useAdminUser } from "../../hooks/admin/
 import { formatFileSize } from "../../utils/fileUtils";
 import StatusChip from "./components/StatusChip";
 import TypedConfirmDialog from "./components/TypedConfirmDialog";
+import UserFiles from "./components/UserFiles";
 import { dateTime, shortDate } from "./adminFormat";
 import UserAvatar from "../../components/user/UserAvatar";
 
@@ -442,6 +443,7 @@ export default function UserDetail() {
 
       <Tabs value={tab} onChange={(_, v) => setTab(v)} sx={{ mb: 2, borderBottom: 1, borderColor: "divider" }}>
         <Tab label="Overview" />
+        <Tab label="Files" />
         <Tab label="Notify" />
         <Tab label="Activity" />
       </Tabs>
@@ -471,8 +473,9 @@ export default function UserDetail() {
           </Box>
         </Box>
       )}
-      {tab === 1 && <NotifyTab user={user} />}
-      {tab === 2 && (
+      {tab === 1 && <UserFiles key={user._id} userId={user._id} />}
+      {tab === 2 && <NotifyTab user={user} />}
+      {tab === 3 && (
         <Box sx={{ ...card, maxWidth: 720 }}>
           <ActivityList userId={user._id} />
         </Box>

@@ -14,6 +14,7 @@ export const adminKeys = {
   users: () => [...adminKeys.all, "users"] as const,
   userList: (params: UserListParams) => [...adminKeys.users(), "list", params] as const,
   user: (userId: string) => [...adminKeys.users(), "one", userId] as const,
+  userFiles: (userId: string, page: number) => [...adminKeys.user(userId), "files", page] as const,
   storage: () => [...adminKeys.all, "storage"] as const,
   money: (status: string, page: number) => [...adminKeys.all, "money", status, page] as const,
   billing: (month: string) => [...adminKeys.all, "billing", month] as const,

@@ -59,6 +59,7 @@ export const adminPurchasesQuerySchema = z.object({
 });
 
 export const adminStorageQuerySchema = z.object({});
+export const adminUserFilesQuerySchema = z.object({ page, pageSize });
 
 const channel = z.enum(["inapp", "socket", "push", "email"]);
 export const adminNotifySchema = z.object({

@@ -1,13 +1,22 @@
 import express = require("express");
 import { User } from "../../models/user";
 import { FileRecord } from "../../models/fileRecord";
+import { XenDriveFile } from "../../models/xendriveFile";
 import { XenDriveUploadSession } from "../../models/xendriveUploadSession";
 import { authenticateToken } from "../../middleware/auth";
 import { requireAdmin } from "../../middleware/admin";
-import { adminStorageQuerySchema, validateQuery } from "../../utils/validation";
+import {
+  adminStorageQuerySchema,
+  adminUserFilesQuerySchema,
+  adminUserIdParamSchema,
+  validateParams,
+  validateQuery,
+} from "../../utils/validation";
+import { AppError } from "../../utils/http";
+import { driveSourceApp } from "../../utils/driveSources";
 import { usageForAll } from "../../utils/xendriveUtils";
 import { storageByApp } from "../../utils/adminStats";
-import type { AdminStorageReport } from "@shared/admin";
+import type { AdminStorageReport, AdminUserFile, Paged } from "@shared/admin";
 
 const admin = [authenticateToken, requireAdmin];
 const ABANDONED_AFTER_MS = 60 * 60 * 1000;
@@ -56,4 +65,49 @@ export function registerAdminStorageRoutes(app: express.Application) {
     };
     res.json({ status: true, message: "", data: { report } });
   });
+
+  // One person's private files, largest first: names, sizes and where they are. Deliberately no link and no storage key,
+  // so an admin can see what takes up space without being able to open it.
+  app.get(
+    "/api/admin/users/:userId/files",
+    ...admin,
+    validateParams(adminUserIdParamSchema),
+    validateQuery(adminUserFilesQuerySchema),
+    async (req, res) => {
+      const { userId } = adminUserIdParamSchema.parse(req.params);
+      const { page = 1, pageSize = 25 } = adminUserFilesQuerySchema.parse(req.query);
+      if (!(await User.exists({ _id: userId }))) throw new AppError(404, "User not found");
+
+      const filter = { bucket: "private" as const, uploadedBy: userId };
+      const [total, records] = await Promise.all([
+        FileRecord.countDocuments(filter),
+        FileRecord.find(filter, "name mimeType size createdAt space")
+          .sort({ size: -1, _id: -1 })
+          .skip((page - 1) * pageSize)
+          .limit(pageSize)
+          .lean(),
+      ]);
+      // A XenDrive file's current name (it can be renamed) and whether it is in the Trash are on its XenDrive item.
+      const driveItems = await XenDriveFile.find({ _id: { $in: records.map((r) => r._id) } }, "name deleted_at")
+        .setOptions({ includeDeleted: true })
+        .lean();
+      const itemById = new Map(driveItems.map((i) => [String(i._id), i]));
+
+      const items: AdminUserFile[] = records.map((r) => {
+        const item = itemById.get(String(r._id));
+        const app = r.space.app;
+        return {
+          _id: String(r._id),
+          name: item?.name || r.name || "Unnamed file",
+          mimeType: r.mimeType,
+          size: r.size,
+          createdAt: r.createdAt.toISOString(),
+          place: app === "xendrive" ? "My Drive" : (driveSourceApp(app)?.label ?? app),
+          inTrash: !!item?.deleted_at,
+        };
+      });
+      const data: Paged<AdminUserFile> = { items, total, page, pageSize };
+      res.json({ status: true, message: "", data });
+    },
+  );
 }

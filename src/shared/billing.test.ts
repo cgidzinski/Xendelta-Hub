@@ -6,10 +6,14 @@ import {
   ceilGems,
   communitiesBilled,
   costOf,
+  daysInBillingMonth,
   everythingFree,
   formatGems,
   monthProgress,
   previousBillingMonth,
+  PERSON_FREE_TIER_GEMS,
+  COMMUNITY_FREE_TIER_GEMS,
+  BILLING_MARGIN,
   statementOf,
   type CostCenter,
 } from "./billing";
@@ -39,11 +43,11 @@ describe("the registry", () => {
     ]);
     expect(everythingFree()).toBe(false);
     expect(communitiesBilled()).toBe(true);
-    // 15 gems per GB-month at cost ($0.015), 18.75 billed.
-    expect(billedRate(COST_CENTERS.find((c) => c.id === "storage")!)).toBe(18.75);
+    // 15 gems per GB-month at cost ($0.015), 25 billed.
+    expect(billedRate(COST_CENTERS.find((c) => c.id === "storage")!)).toBe(25);
     expect(billedRate(COST_CENTERS.find((c) => c.id === "calls")!)).toBe(62.5); // $0.05 per GB
-    expect(billedRate(COST_CENTERS.find((c) => c.id === "recipe_scans")!)).toBe(2.5);
-    expect(billedRate(COST_CENTERS.find((c) => c.id === "receipt_scans")!)).toBe(2.5);
+    expect(billedRate(COST_CENTERS.find((c) => c.id === "recipe_scans")!)).toBe(5);
+    expect(billedRate(COST_CENTERS.find((c) => c.id === "receipt_scans")!)).toBe(5);
     for (const c of COST_CENTERS.filter((c) => c.payer === "house")) expect(billedRate(c)).toBe(0);
     expect(COST_CENTERS.some((c) => (c.id as string) === "downloads")).toBe(false);
   });
@@ -64,6 +68,12 @@ describe("rates", () => {
     expect(costOf(metered(), 500_000_000, 1.25)).toBe(6.25);
   });
 
+  it("uses a center's own price instead of the margin, but never bills a free or house center", () => {
+    expect(billedRate(metered({ price: 25 }), 1.25)).toBe(25);
+    expect(billedRate(metered({ price: 25, status: "free" }))).toBe(0);
+    expect(billedRate(metered({ price: 25, payer: "house" }))).toBe(0);
+  });
+
   it("knows when something is being charged", () => {
     expect(everythingFree([metered()])).toBe(false);
     expect(communitiesBilled([metered()])).toBe(true);
@@ -82,10 +92,27 @@ describe("statementOf", () => {
     expect(s.amountDue).toBe(0);
   });
 
-  it("prices storage by GB-month: 5 GB for 30 days is 93.75 gems", () => {
+  it("prices storage by GB-month: 5 GB for 30 days is 125 gems", () => {
     const s = statementOf([{ center: "storage", units: 5_000_000_000 * 30 }], 300);
-    expect(s.lines[0]).toMatchObject({ center: "storage", gems: 93.75, rate: 18.75 });
+    expect(s.lines[0]).toMatchObject({ center: "storage", gems: 125, rate: 25 });
     expect(s.amountDue).toBe(0); // inside the free tier
+  });
+
+  it("keeps 50 GB free for a person and 200 GB for a community, however long the month is", () => {
+    const GB = 1_000_000_000;
+    for (const month of ["2027-01", "2027-02", "2028-02", "2027-04"]) {
+      const days = daysInBillingMonth(month);
+      const due = (gb: number, free: number) =>
+        statementOf([{ center: "storage", units: gb * GB * days }], free, BILLING_MARGIN, days).amountDue;
+      expect(due(50, PERSON_FREE_TIER_GEMS), month).toBe(0);
+      expect(due(51, PERSON_FREE_TIER_GEMS), month).toBe(25);
+      expect(due(200, COMMUNITY_FREE_TIER_GEMS), month).toBe(0);
+      expect(due(201, COMMUNITY_FREE_TIER_GEMS), month).toBe(25);
+    }
+  });
+
+  it("does not stretch what isn't stored by the day", () => {
+    expect(statementOf([{ center: "recipe_scans", units: 3 }], 0, BILLING_MARGIN, 31).amountDue).toBe(15);
   });
 
   it("skips unknown and house centers", () => {
@@ -135,6 +162,7 @@ describe("months", () => {
   it("names months in UTC and steps back across a year", () => {
     expect(billingMonth(new Date(Date.UTC(2026, 10, 30, 23, 59)))).toBe("2026-11");
     expect(previousBillingMonth("2026-01")).toBe("2025-12");
+    expect(["2026-12", "2027-02", "2028-02", "2027-04"].map(daysInBillingMonth)).toEqual([31, 28, 29, 30]);
   });
 
   it("measures how far through the month we are", () => {

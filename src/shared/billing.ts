@@ -23,6 +23,8 @@ export interface CostCenter {
   unitsPerDisplayUnit: number;
   /** What one display unit costs us, in gems (before the margin). 0 while the center is free. */
   costRate: number;
+  /** What people pay per display unit, in gems, when it is set by hand. Without it they pay the cost plus the margin. */
+  price?: number;
   payer: CostCenterPayer;
   /** "free" until its discussion is done and it is switched on. */
   status: "free" | "metered";
@@ -44,6 +46,8 @@ export const COST_CENTERS = [
     // Cloudflare R2: $0.015 per GB-month = 15 gems at 1,000 gems to the dollar. Downloads and uploads are free on R2, so
     // there is no downloads center (#370).
     costRate: 15,
+    // More than the usual margin: what is paid beyond the free allowance also covers the people who stay inside it.
+    price: 25,
     payer: "account",
     status: "metered",
     provider: "cloud_storage",
@@ -70,6 +74,7 @@ export const COST_CENTERS = [
     unitsPerDisplayUnit: 1,
     // Workers AI vision (llama-4-scout): about two gems a scan at cost, before the margin: a photo or three on one recipe.
     costRate: 2,
+    price: 5,
     payer: "account",
     status: "metered",
     provider: "cloudflare_ai",
@@ -83,6 +88,7 @@ export const COST_CENTERS = [
     unitsPerDisplayUnit: 1,
     // The same Workers AI vision model as recipe scans, but one photo and a short answer: priced the same, to keep it simple.
     costRate: 2,
+    price: 5,
     payer: "account",
     status: "metered",
     provider: "cloudflare_ai",
@@ -132,15 +138,15 @@ export type CostCenterId = (typeof COST_CENTERS)[number]["id"];
 
 export const COST_CENTER_IDS = COST_CENTERS.map((c) => c.id) as CostCenterId[];
 
-/** What we charge on top of the cost rate, so the hub covers its costs. */
 /** The longest note that can go with a gift of gems. */
 export const GIFT_NOTE_MAX = 140;
 
+/** What we charge on top of the cost rate for a center without a price of its own, so the hub covers its costs. */
 export const BILLING_MARGIN = 1.25;
 
-/** Gems a person can use each month without paying. Taken off the whole bill; it doesn't roll over. */
-export const PERSON_FREE_TIER_GEMS = 2000;
-/** Gems a community can use each month without paying. */
+/** Gems a person can use each month without paying (50 GB of storage). Taken off the whole bill; it doesn't roll over. */
+export const PERSON_FREE_TIER_GEMS = 1250;
+/** Gems a community can use each month without paying (200 GB of storage). */
 export const COMMUNITY_FREE_TIER_GEMS = 5000;
 
 /** Share of the free tier at which the account is warned. */
@@ -162,20 +168,36 @@ export function communitiesBilled(centers: readonly CostCenter[] = COST_CENTERS)
   return centers.some((c) => c.payer === "account" && c.status === "metered" && c.costRate > 0);
 }
 
-/** What one display unit of a center is billed at, in gems: the cost rate times the margin. Free centers bill 0. */
+/** What one display unit of a center is billed at, in gems: its own price, or the cost rate times the margin. Free centers bill 0. */
 export function billedRate(center: CostCenter, margin = BILLING_MARGIN): number {
   if (center.status === "free" || center.payer === "house") return 0;
-  return center.costRate * margin;
+  return center.price ?? center.costRate * margin;
+}
+
+/** How many days a billing month ("2026-12") has. */
+export function daysInBillingMonth(month: string): number {
+  const [y, m] = month.split("-").map(Number);
+  return new Date(Date.UTC(y, m, 0)).getUTCDate();
+}
+
+/**
+ * Stored units in the display unit ("GB-month"). Storage is added up daily, so a GB kept all month is one GB-month however long the
+ * month is: pass the month's days. Without them a month is 30 days.
+ */
+export function quantityOf(center: CostCenter, units: number, days = DAYS_PER_MONTH): number {
+  const perUnit =
+    center.unit === "byte_day" ? (center.unitsPerDisplayUnit / DAYS_PER_MONTH) * days : center.unitsPerDisplayUnit;
+  return units / perUnit;
 }
 
 /** Gems (a fraction) for some stored units of a center. */
-export function costOf(center: CostCenter, units: number, margin = BILLING_MARGIN): number {
-  return (units / center.unitsPerDisplayUnit) * billedRate(center, margin);
+export function costOf(center: CostCenter, units: number, margin = BILLING_MARGIN, days = DAYS_PER_MONTH): number {
+  return quantityOf(center, units, days) * billedRate(center, margin);
 }
 
 /** What a center actually cost us for some units, in gems, before the margin (for the admin report). */
-export function providerCostOf(center: CostCenter, units: number): number {
-  return (units / center.unitsPerDisplayUnit) * center.costRate;
+export function providerCostOf(center: CostCenter, units: number, days = DAYS_PER_MONTH): number {
+  return quantityOf(center, units, days) * center.costRate;
 }
 
 export interface UsageLine {
@@ -209,7 +231,12 @@ export interface Statement {
 }
 
 /** Turn a month's usage into a bill. Only the account's own centers appear (house centers are never billed). */
-export function statementOf(usage: readonly UsageLine[], freeTierGems: number, margin = BILLING_MARGIN): Statement {
+export function statementOf(
+  usage: readonly UsageLine[],
+  freeTierGems: number,
+  margin = BILLING_MARGIN,
+  days = DAYS_PER_MONTH,
+): Statement {
   const units = new Map<CostCenterId, number>();
   for (const u of usage) {
     const center = costCenter(u.center);
@@ -224,10 +251,10 @@ export function statementOf(usage: readonly UsageLine[], freeTierGems: number, m
       center: center.id as CostCenterId,
       label: center.label,
       units: n,
-      quantity: n / center.unitsPerDisplayUnit,
+      quantity: quantityOf(center, n, days),
       displayUnit: center.displayUnit,
       rate: billedRate(center, margin),
-      gems: costOf(center, n, margin),
+      gems: costOf(center, n, margin, days),
     });
   }
   const usageGems = lines.reduce((sum, l) => sum + l.gems, 0);

@@ -22,6 +22,7 @@ import { useTitle } from "../../../hooks/useTitle";
 import { useProfile } from "../../../hooks/people/usePeople";
 import { useChatActions } from "../../../hooks/chat/useChat";
 import { useToggleBlock } from "../../../hooks/people/useBlocks";
+import { CHAT_ENABLED } from "@shared/features";
 import { APPS_REGISTRY } from "../../../constants/apps";
 import PageContainer from "../../../components/ui/PageContainer";
 import DetailHeader from "../../../components/ui/DetailHeader";
@@ -66,7 +67,8 @@ export default function PersonProfile() {
     );
   }
 
-  const { user, isSelf, sharedSpaces, blocked } = data;
+  const { user, isSelf, blocked } = data;
+  const sharedSpaces = data.sharedSpaces.filter((space) => CHAT_ENABLED || space.app !== "community");
 
   // One person and no name opens the chat you already have with them, or starts it.
   const message = async () => {
@@ -128,14 +130,16 @@ export default function PersonProfile() {
               <Button variant="outlined" startIcon={<GemIcon />} onClick={() => setGiving(true)}>
                 Give gems
               </Button>
-              <Button
-                variant="contained"
-                startIcon={<ChatBubbleOutlineIcon />}
-                onClick={message}
-                disabled={startChat.isPending}
-              >
-                Message
-              </Button>
+              {CHAT_ENABLED && (
+                <Button
+                  variant="contained"
+                  startIcon={<ChatBubbleOutlineIcon />}
+                  onClick={message}
+                  disabled={startChat.isPending}
+                >
+                  Message
+                </Button>
+              )}
             </>
           )
         }

@@ -53,10 +53,7 @@ export default function People() {
 
   return (
     <PageContainer width="narrow">
-      <PageHeader
-        title="People"
-        subtitle="Everyone you share a group, book or chat with. Search to find anyone else."
-      />
+      <PageHeader title="People" subtitle="Everyone you share something with. Search to find anyone else." />
 
       <TextField
         fullWidth
@@ -87,7 +84,7 @@ export default function People() {
           description={
             searching
               ? "Check the spelling. Search matches the start of a username."
-              : `People you add to groups and chats show up here. Type ${SEARCH_MIN_LENGTH} letters to find anyone.`
+              : `People you share something with show up here. Type ${SEARCH_MIN_LENGTH} letters to find anyone.`
           }
         />
       ) : (

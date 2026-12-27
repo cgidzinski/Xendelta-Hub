@@ -22,6 +22,7 @@ import {
   type BillingOverview,
   type PastStatement,
 } from "@shared/billing";
+import { CHAT_ENABLED } from "@shared/features";
 import SectionLabel from "../ui/SectionLabel";
 import EmptyState from "../ui/EmptyState";
 import { cardSx } from "../ui/surfaceStyles";
@@ -230,13 +231,21 @@ function HowBillingWorks({ overview, communityName }: { overview: BillingOvervie
     [
       "Files",
       `${gems(ratePer("storage"))} per GB a month`,
-      communityName ? "Channel files and emoji: the community" : "You, or the community for channel files",
+      communityName
+        ? "Channel files and emoji: the community"
+        : CHAT_ENABLED
+          ? "You, or the community for channel files"
+          : "You",
     ],
-    [
-      "Calls",
-      `${gems(ratePer("calls"))} per GB`,
-      communityName ? "Voice channels: the community" : "Shared evenly by everyone in the call",
-    ],
+    ...(CHAT_ENABLED
+      ? [
+          [
+            "Calls",
+            `${gems(ratePer("calls"))} per GB`,
+            communityName ? "Voice channels: the community" : "Shared evenly by everyone in the call",
+          ] as [string, string, string],
+        ]
+      : []),
     ["Recipe scans", `${gems(ratePer("recipe_scans"))} each`, communityName ? "The person scanning" : "You"],
     ["Receipt scans", `${gems(ratePer("receipt_scans"))} each`, communityName ? "The person scanning" : "You"],
     ["Free each month", formatWholeGems(overview.current.freeTierGems), "Doesn't roll over"],
@@ -270,7 +279,7 @@ function HowBillingWorks({ overview, communityName }: { overview: BillingOvervie
       </Table>
       <Typography variant="body2" color="text.secondary" sx={{ px: 2.5, py: 1.75 }}>
         Charged on the 1st of next month beyond the free allowance, from {communityName ? "the fund" : "your gems"}. If
-        it runs out, new uploads, calls and scans pause. Nothing is deleted.
+        it runs out, new uploads{CHAT_ENABLED ? ", calls" : ""} and scans pause. Nothing is deleted.
       </Typography>
     </Box>
   );

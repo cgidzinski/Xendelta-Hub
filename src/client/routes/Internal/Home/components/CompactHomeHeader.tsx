@@ -4,6 +4,7 @@ import { GEM_COLOR } from "../../../../theme";
 import MailOutlineIcon from "@mui/icons-material/MailOutline";
 import NotificationsNoneIcon from "@mui/icons-material/NotificationsNone";
 import { useUserProfile } from "../../../../hooks/user/useUserProfile";
+import { CHAT_ENABLED } from "@shared/features";
 import { useInbox } from "../../../../hooks/user/useInbox";
 import UserName from "../../../../components/user/UserName";
 import UserAvatar from "../../../../components/user/UserAvatar";
@@ -65,11 +66,13 @@ export default function CompactHomeHeader() {
           value={profile?.gems ?? 0}
           active={false}
         />
-        <StatItem
-          icon={<MailOutlineIcon sx={{ fontSize: 16 }} />}
-          value={conversationsUnread}
-          active={conversationsUnread > 0}
-        />
+        {CHAT_ENABLED && (
+          <StatItem
+            icon={<MailOutlineIcon sx={{ fontSize: 16 }} />}
+            value={conversationsUnread}
+            active={conversationsUnread > 0}
+          />
+        )}
         <StatItem
           icon={<NotificationsNoneIcon sx={{ fontSize: 16 }} />}
           value={notificationsUnread}

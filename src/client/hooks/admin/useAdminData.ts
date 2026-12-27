@@ -7,6 +7,7 @@ import type {
   AdminStorageReport,
   AdminSystemReport,
   AdminUserDetail,
+  AdminUserFile,
   AdminUserRow,
   AuditAction,
   AuditCategory,
@@ -47,6 +48,14 @@ export const useAdminUser = (userId: string | undefined) =>
     queryFn: async () => (await api.get<{ user: AdminUserDetail }>(`/api/admin/users/${userId}`)).user,
     enabled: !!userId,
     retry: false,
+  });
+
+/** One person's stored files, largest first (names and sizes only). */
+export const useAdminUserFiles = (userId: string, page: number) =>
+  useQuery({
+    queryKey: adminKeys.userFiles(userId, page),
+    queryFn: () => api.get<Paged<AdminUserFile>>(`/api/admin/users/${userId}/files`, { params: { page } }),
+    placeholderData: keepPreviousData,
   });
 
 export const useAdminStorage = () =>

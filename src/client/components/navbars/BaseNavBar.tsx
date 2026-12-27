@@ -39,6 +39,7 @@ import { useNavBarSocket } from "../../hooks/useNavBarSocket";
 import NotificationModal from "../notifications/NotificationModal";
 import LoadingSpinner from "../LoadingSpinner";
 import { BRAND_NAME } from "@shared/brand";
+import { CHAT_ENABLED } from "@shared/features";
 import { clickableRowProps } from "../../utils/keyboard";
 import { rememberRecentApp } from "../../utils/recentApps";
 
@@ -354,7 +355,7 @@ export default function BaseNavBar({
               >
                 <SearchIcon />
               </IconButton>
-              {showMessages && (
+              {showMessages && CHAT_ENABLED && (
                 <IconButton
                   color="inherit"
                   aria-label="Chat"

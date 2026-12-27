@@ -49,7 +49,7 @@ To move gems, call `transfer({ from, to, amount, kind, idempotencyKey })` with `
 ## Cost centers (`src/shared/billing.ts`)
 
 `COST_CENTERS` lists everything that costs money, each with its unit, rate, who pays and its status. A center starts free (`status: "free"`, `costRate: 0`); its discussion issue decides the rate and switches it to `metered`.
-**Storage is metered** (15 gems per GB-month at cost, 18.75 billed) and billing is always on: months are charged and uploads
+**Storage is metered** (15 gems per GB-month at cost, 25 billed) and billing is always on: months are charged and uploads
 are blocked past the free allowance. There is no switch; raise the free allowance in `src/shared/billing.ts` to be gentler.
 Downloads and uploads are free on R2, so there is no downloads center.
 
@@ -63,13 +63,16 @@ Downloads and uploads are free on R2, so there is no downloads center.
 | `backups` | byte-days | GB-month | house | #373 |
 | `email` | emails | email | house | #373 |
 
-- **Billed rate** = `costRate × BILLING_MARGIN`. House centers are never billed; they are recorded so the admin report
+- **Billed rate** = the center's own `price` when it has one (storage 25, scans 5), else `costRate × BILLING_MARGIN` (calls). Storage and
+  scans are priced above the usual margin so that what is paid beyond the free allowance also covers the people who stay inside it. House centers are never billed; they are recorded so the admin report
   shows what they cost.
-- **Free tier:** `PERSON_FREE_TIER_GEMS` / `COMMUNITY_FREE_TIER_GEMS` (2,000 and 5,000 gems, worth $2 and $5 at 1,000 gems to the dollar) a month, taken off the whole bill. No roll-over.
+- **Free tier:** `PERSON_FREE_TIER_GEMS` / `COMMUNITY_FREE_TIER_GEMS` (1,250 and 5,000 gems, worth $1.25 and $5 at 1,000 gems to the dollar) a month, taken off the whole bill. No roll-over.
 - **Rounding:** usage is stored in whole units and gems are worked out from them as fractions. A bill's lines show
   one decimal, rounded up (`formatGems`: "0.4 gems", "less than 0.1 gems"). The amount due is the month's total
   beyond the free tier, rounded up to a whole gem **once** (`ceilGems`), so the lines still add up to it.
-- Months are calendar months in UTC (`billingMonth`).
+- Months are calendar months in UTC (`billingMonth`). A GB kept all month is one GB-month whether the month has 28 days or 31.
+- A statement uses the rates and allowances in the code **when it is settled**, so deploy a price change after the month before has
+  settled (the hourly job, on the 1st UTC), or it applies to that month too.
 
 ## The usage meter (`src/server/billing/usage.ts`)
 
@@ -104,21 +107,21 @@ when it is the community). Anyone who can still pay is never interrupted.
 
 ### Recipe scans (`routes/xenkitchen.ts`, #372)
 
-A scan is **2.5 gems** (the recipe import dialog says so before you read a photo) (2 at cost, a few photos of one recipe) on the month's bill, counted once the model has run whether or
+A scan is **5 gems** (the recipe import dialog says so before you read a photo) (2 at cost, a few photos of one recipe) on the month's bill, counted once the model has run whether or
 not it found a recipe. It is refused first (402) when the free allowance is used up and the gems can't cover it.
 
 ### Receipt scans (`routes/xensplit.ts`, #396)
 
 `POST /api/xensplit/scan-receipt` reads one photo of a receipt into lines, tax, tip and total (`readReceiptFromImage` in
-`ai/vision.ts`, parsed by `utils/receiptImport.ts`). It is billed exactly like a recipe scan: **2.5 gems**, counted once the
+`ai/vision.ts`, parsed by `utils/receiptImport.ts`). It is billed exactly like a recipe scan: **5 gems**, counted once the
 model has run whether or not it found any lines, and refused first (402) when the allowance is used up. Nothing is saved: the
 expense form shows the lines for a person to assign (`ReceiptScanDialog`, `receiptSplit.ts`). XenBudget uses the same
 route: `ReceiptFillDialog` reads one photo and fills an item's description (the shop), amount (the total) and date.
 
 ### Free allowance
 
-`PERSON_FREE_TIER_GEMS` is 2,000 a month (about 100 GB-months of storage) and `COMMUNITY_FREE_TIER_GEMS` 5,000, generous on purpose
-while the hub is small: most accounts will never reach it. Change them in `src/shared/billing.ts`.
+`PERSON_FREE_TIER_GEMS` is 1,250 a month (50 GB of storage) and `COMMUNITY_FREE_TIER_GEMS` 5,000 (200 GB): most accounts will never
+reach it. Change them in `src/shared/billing.ts`.
 
 ### Public uploads (#373)
 
