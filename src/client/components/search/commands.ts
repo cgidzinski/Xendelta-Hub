@@ -6,6 +6,7 @@ import SettingsOutlinedIcon from "@mui/icons-material/SettingsOutlined";
 import PeopleOutlineIcon from "@mui/icons-material/PeopleOutline";
 import ReceiptOutlinedIcon from "@mui/icons-material/ReceiptOutlined";
 import StorefrontOutlinedIcon from "@mui/icons-material/StorefrontOutlined";
+import Inventory2OutlinedIcon from "@mui/icons-material/Inventory2Outlined";
 import FeedbackOutlinedIcon from "@mui/icons-material/FeedbackOutlined";
 import { CHAT_ENABLED } from "@shared/features";
 import { APPS_REGISTRY } from "../../constants/apps";
@@ -70,9 +71,16 @@ export const COMMANDS: Command[] = [
     icon: ReceiptOutlinedIcon,
   },
   {
+    id: "inventory",
+    label: "Inventory",
+    keywords: "badges frames colours wear give gems",
+    path: "/internal/inventory",
+    icon: Inventory2OutlinedIcon,
+  },
+  {
     id: "shop",
     label: "Shop",
-    keywords: "buy gems badges frames inventory",
+    keywords: "buy gems badges frames",
     path: "/internal/shop",
     icon: StorefrontOutlinedIcon,
   },

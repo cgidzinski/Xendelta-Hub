@@ -29,6 +29,7 @@ Sub-apps with a left sidebar (XenDrive, XenNote) spread `railPanelSx`, `railItem
   literals in pages. Exceptions: third-party brand marks
   (`AuthButton`), the files listed in `designLint.test.ts`.
 - Cards are outlined, never raised. Do not pass `elevation` to `Paper`/`Card`; menus and snackbars keep theirs.
+  Menus and popovers also get an outline and a lighter dark-mode fill from the theme; don't set those per menu.
 - One page title per page, via `PageHeader` (h5, `component="h1"`).
 - Pick radii from `RADIUS`; do not invent values.
 - Fonts: Roboto ships with the app. Use `FONT_SANS` / `FONT_MONO` from `theme/index.ts`, never a hand-written

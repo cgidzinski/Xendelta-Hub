@@ -2,7 +2,16 @@ import { describe, it, expect } from "vitest";
 import { existsSync, readFileSync } from "node:fs";
 import { join } from "node:path";
 import { decomposeColor } from "@mui/material/styles";
-import { createAppTheme, FONT_MONO, FONT_SANS, GEM_COLOR, PAGE_MAX_WIDTH, RADIUS, type ThemeMode } from "./index";
+import {
+  createAppTheme,
+  FONT_MONO,
+  FONT_SANS,
+  GEM_COLOR,
+  PAGE_MAX_WIDTH,
+  RADIUS,
+  RAISED,
+  type ThemeMode,
+} from "./index";
 import { CHART_COLORS } from "../components/ui/chartColors";
 
 // docs/design-system/tokens.json is the design system people mock new screens from. The theme is the source of
@@ -47,6 +56,7 @@ describe.each<ThemeMode>(["dark", "light"])("design system tokens match the %s t
   const expected: Record<string, string> = {
     "bg-default": p.background.default,
     "bg-paper": p.background.paper,
+    "bg-raised": RAISED[mode],
     "text-primary": p.text.primary,
     "text-secondary": p.text.secondary,
     "text-disabled": p.text.disabled,

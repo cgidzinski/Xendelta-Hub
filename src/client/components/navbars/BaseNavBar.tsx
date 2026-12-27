@@ -30,8 +30,7 @@ import DeleteSweepIcon from "@mui/icons-material/DeleteSweep";
 import { formatDistance } from "date-fns";
 import { useNavigate, useLocation } from "react-router-dom";
 import { useState, useRef, useEffect } from "react";
-import ProfileListItem from "../ProfileListItem";
-import GemBalance from "../GemBalance";
+import AccountMenu from "./AccountMenu";
 import { useUserProfile } from "../../hooks/user/useUserProfile";
 import { useChatUnread } from "../../hooks/chat/useChat";
 import { useUserNotifications, Notification } from "../../hooks/user/useUserNotifications";
@@ -69,8 +68,6 @@ interface BaseNavBarProps {
   messagesPath?: string;
   drawerHeaderPath?: string;
   drawerHeaderText?: string;
-  showProfile?: boolean;
-  showGems?: boolean;
   children?: React.ReactNode;
 }
 
@@ -86,8 +83,6 @@ export default function BaseNavBar({
   messagesPath = "/internal/chat",
   drawerHeaderPath = "/internal",
   drawerHeaderText = BRAND_NAME,
-  showProfile = true,
-  showGems = true,
   children,
 }: BaseNavBarProps) {
   const navigate = useNavigate();
@@ -266,36 +261,7 @@ export default function BaseNavBar({
             </Typography>
           </Box>
 
-          {(showGems || showProfile) && (
-            <Box sx={{ flexShrink: 0 }}>
-              <List sx={{ py: 0 }}>
-                {showProfile && (
-                  <ProfileListItem
-                    profile={profile}
-                    isSelected={location.pathname.startsWith("/internal/settings")}
-                    onNavigate={() => {
-                      if (isMobile && isNavBarOpen) {
-                        onToggleNavBar();
-                      }
-                      navigate("/internal/settings/account");
-                    }}
-                  />
-                )}
-                {showGems && (
-                  <GemBalance
-                    gems={profile?.gems}
-                    onNavigate={() => {
-                      if (isMobile && isNavBarOpen) {
-                        onToggleNavBar();
-                      }
-                      navigate("/internal/shop");
-                    }}
-                  />
-                )}
-              </List>
-              <Divider variant="middle" sx={{ my: 1 }} />
-            </Box>
-          )}
+          <AccountMenu profile={profile} isMobile={isMobile} onNavigate={handleNavItemClick} />
 
           <Box sx={{ flex: 1, overflowY: "auto", minHeight: 0 }}>
             <List>{navItems.map(renderNavItem)}</List>
