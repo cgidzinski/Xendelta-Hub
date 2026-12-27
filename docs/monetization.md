@@ -31,7 +31,7 @@ thinking is not lost. Only the "built" section exists in code today.
   which multiplied packs and prices by 5 and reset everyone's gems and inventory (migration `1795200000000-gems-reset`). Checkout goes through a payment
   provider interface (`src/server/payments/`). Only a **dummy provider** exists: it takes no money and would credit
   the gems at once, so **buying gems is switched off everywhere** (`getPaymentProvider()` returns null; the Shop's
-  buy button says to e-transfer the admin, who adds the gems from the person's admin page). Every purchase is recorded in `GemPurchase` (the audit trail of gems bought).
+  buy button opens a dialog that says to e-transfer the admin, who adds the gems from the person's admin page). Every purchase is recorded in `GemPurchase` (the audit trail of gems bought).
   - To turn it back on, return a real provider from `getPaymentProvider()`. `PAYMENTS_PROVIDER` is currently ignored.
 - **Shop and Inventory** were redesigned on the shared UI components, and the Inventory link is back in the menu.
 - **Free XenDrive tier.** Replaced by gem billing (#362, `docs/billing.md`): there is no storage quota or 1 GB voucher any more,
