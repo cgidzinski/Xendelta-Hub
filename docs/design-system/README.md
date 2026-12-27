@@ -32,7 +32,8 @@ so a new app looks like it was always part of the hub.
 - Cards are **outlined, never raised**: 1px `divider` border, `radius-lg` (8px), no shadow, no `elevation`.
 - The border is the elevation system. Don't add shadows, coloured left-edge bars or tinted card fills to set
   things apart; use spacing, a `SectionLabel`, or a divider.
-- Menus, popovers and snackbars keep MUI's shadow; they float over content.
+- Menus and popovers float over content: `bg-raised` fill, 1px `divider` border and MUI's shadow, all from the theme.
+  Snackbars keep MUI's shadow.
 - Photos with buttons on top use `overlay-scrim` behind the icon button.
 
 ### Shape

@@ -55,6 +55,8 @@ const BRAND = {
  * - input outlines and switch tracks: MUI's are ~2:1; a control's edge needs 3:1.
  */
 const INPUT_OUTLINE = { dark: "rgba(255, 255, 255, 0.4)", light: "rgba(0, 0, 0, 0.45)" } as const;
+/** What floats over a page (menus, popovers). Dark paper is the page's own colour and a shadow does not show on it. */
+export const RAISED = { dark: "#1e1e1e", light: "#ffffff" } as const;
 const SWITCH_TRACK_OPACITY = { dark: 0.4, light: 0.5 } as const;
 
 /**
@@ -139,6 +141,12 @@ export function createAppTheme(mode: ThemeMode): Theme {
         // MUI lightens dark-mode Paper by elevation via a background image. The app's
         // surfaces are distinguished by border, not elevation, so it only muddies them.
         styleOverrides: { root: { backgroundImage: "none" } },
+      },
+      // Menus and popovers (a Menu is a Popover): an outline and a step lighter in dark mode, so they stand off the page.
+      MuiPopover: {
+        styleOverrides: {
+          paper: ({ theme }) => ({ backgroundColor: RAISED[mode], border: `1px solid ${theme.palette.divider}` }),
+        },
       },
       // Dialogs: 10px corners, square when full screen on mobile. Width stays per dialog.
       MuiDialog: {

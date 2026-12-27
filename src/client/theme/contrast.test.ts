@@ -1,7 +1,7 @@
 import { describe, it, expect } from "vitest";
 import { decomposeColor } from "@mui/material/styles";
 import { flatten, ratio } from "./contrast";
-import { createAppTheme, type ThemeMode } from "./index";
+import { createAppTheme, RAISED, type ThemeMode } from "./index";
 
 // WCAG 2.2 AA: 4.5:1 for text, 3:1 for a control's edge.
 
@@ -10,7 +10,7 @@ const MODES: ThemeMode[] = ["dark", "light"];
 describe.each(MODES)("%s theme contrast", (mode) => {
   const theme = createAppTheme(mode);
   const p = theme.palette;
-  const grounds = { page: p.background.default, card: p.background.paper };
+  const grounds = { page: p.background.default, card: p.background.paper, menu: RAISED[mode] };
 
   it.each(Object.entries(grounds))("text levels pass 4.5:1 on the %s ground", (_name, ground) => {
     expect(ratio(p.text.primary, ground)).toBeGreaterThanOrEqual(4.5);
@@ -19,9 +19,10 @@ describe.each(MODES)("%s theme contrast", (mode) => {
     expect(ratio(p.text.disabled, ground)).toBeGreaterThanOrEqual(4.5);
   });
 
-  it("brand and state colours pass 4.5:1 as text on cards", () => {
+  it("brand and state colours pass 4.5:1 as text on cards and menus", () => {
     for (const c of [p.primary.main, p.error.main, p.warning.main, p.info.main, p.success.main]) {
       expect(ratio(c, grounds.card), c).toBeGreaterThanOrEqual(4.5);
+      expect(ratio(c, grounds.menu), c).toBeGreaterThanOrEqual(4.5);
     }
   });
 
