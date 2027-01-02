@@ -33,10 +33,13 @@ interface Props {
 }
 
 const tileWidths: Record<TileSize, number> = { small: 68, medium: 88, large: 120 };
-const iconWidths: Record<TileSize, number> = { small: 24, medium: 30, large: 38 };
+/** A small tile is only its icon, so that is larger than it would be over a title. */
+const iconWidths: Record<TileSize, number> = { small: 32, medium: 30, large: 38 };
 const GAP = 8;
 /** Any smaller and a link is hard to tap. */
 const MIN_TILE = 48;
+/** The narrowest tile with room for a title's second line. A circle has less room at the bottom. */
+const TWO_LINE_TILE = { square: 64, circle: 84 } as const;
 
 /** The icons on a link that is being edited: on its top edge, clear of the website's own icon. */
 const badgeSx = {
@@ -61,7 +64,8 @@ export default function QuickLinks({
   onMove,
   onReceiver,
 }: Props) {
-  const { items, columns, tileSize, labels, shape } = group;
+  const { items, columns, tileSize, shape } = group;
+  const labels = group.labels && tileSize !== "small";
   const slots = linkRows(group) * columns;
   const grid = useRef<HTMLDivElement>(null);
   const [announcement, setAnnouncement] = useState("");
@@ -128,6 +132,7 @@ export default function QuickLinks({
     position: "relative",
     minWidth: 0,
     aspectRatio: "1",
+    containerType: "inline-size",
     border: "1px solid",
     borderColor: "divider",
     borderRadius,
@@ -135,13 +140,32 @@ export default function QuickLinks({
     color: "text.primary",
     backdropFilter: CARD_BLUR,
   } as const;
+  const labelSx = {
+    maxWidth: "100%",
+    display: "-webkit-box",
+    WebkitBoxOrient: "vertical",
+    WebkitLineClamp: 1,
+    overflow: "hidden",
+    overflowWrap: "anywhere",
+    textAlign: "center",
+    lineHeight: 1.2,
+    flexShrink: 0,
+    [`@container (min-width: ${TWO_LINE_TILE[shape === "circle" ? "circle" : "square"]}px)`]: { WebkitLineClamp: 2 },
+  } as const;
   const markedSx = { outline: "2px solid", outlineColor: "primary.main" } as const;
 
   const face = (link: QuickLink): ReactNode => (
     <>
-      <LinkIconImage site={link.url} url={link.iconUrl} size={iconWidths[tileSize]} />
+      <LinkIconImage
+        key={`${link.url} ${link.iconUrl}`}
+        site={link.url}
+        label={link.label}
+        url={link.iconUrl}
+        own={link.ownIcon}
+        size={iconWidths[tileSize]}
+      />
       {labels && (
-        <Typography variant="caption" sx={{ maxWidth: "100%" }} noWrap>
+        <Typography variant="caption" sx={labelSx}>
           {link.label}
         </Typography>
       )}

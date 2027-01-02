@@ -72,7 +72,7 @@ const widget = z.discriminatedUnion("type", [
     font: z.enum(CLOCK_FONTS),
     weight: z.literal(CLOCK_WEIGHTS),
   }),
-  widgetOf("search", { engine: z.string(), newTab: z.boolean() }),
+  widgetOf("search", { engine: z.string(), newTab: z.boolean(), wide: z.boolean() }),
   widgetOf("links", {
     title,
     items: z

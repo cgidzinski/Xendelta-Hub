@@ -12,13 +12,15 @@ interface Props {
   /** Undefined until the page has loaded. */
   engine?: SearchEngine;
   newTab: boolean;
+  /** Takes the full width of its area. */
+  wide: boolean;
   /** The page's first search box: the one that is ready to type in, and that "/" jumps to. */
   first: boolean;
   /** Being edited, not used. */
   inactive: boolean;
 }
 
-export default function SearchWidget({ engine, newTab, first, inactive }: Props) {
+export default function SearchWidget({ engine, newTab, wide, first, inactive }: Props) {
   const [query, setQuery] = useState("");
   const input = useRef<HTMLInputElement>(null);
 
@@ -52,7 +54,12 @@ export default function SearchWidget({ engine, newTab, first, inactive }: Props)
   const label = engine ? `Search with ${engine.name}` : "Search the web";
 
   return (
-    <Box component="form" role="search" onSubmit={submit} sx={{ maxWidth: 550, mx: "auto", width: "100%" }}>
+    <Box
+      component="form"
+      role="search"
+      onSubmit={submit}
+      sx={{ maxWidth: wide ? "none" : 550, mx: "auto", width: "100%" }}
+    >
       <TextField
         fullWidth
         type="search"

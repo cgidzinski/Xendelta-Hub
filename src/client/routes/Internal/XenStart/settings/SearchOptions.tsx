@@ -35,6 +35,11 @@ export default function SearchOptions({ search, engines, edit }: Props) {
         checked={search.newTab}
         onChange={(newTab) => edit((config) => editWidget(config, search, { newTab }))}
       />
+      <SwitchField
+        label="Stretch to full width"
+        checked={search.wide}
+        onChange={(wide) => edit((config) => editWidget(config, search, { wide }))}
+      />
       <Group title="Your search engines">
         {engines.length > 0 && (
           <List dense disablePadding aria-label="Your search engines">

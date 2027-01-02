@@ -6,6 +6,7 @@ import { newWidget, type WidgetLayout, type WidgetOf } from "@shared/xenstart";
 import { findEngine } from "@shared/xenstartSearch";
 import { DEFAULT_STYLE } from "@shared/xenstartStyle";
 import { createAppTheme } from "../../../theme";
+import LinkIconImage from "./links/LinkIconImage";
 import QuickLinks from "./links/QuickLinks";
 import SearchWidget from "./widgets/SearchWidget";
 import Clock from "./widgets/Clock";
@@ -47,17 +48,40 @@ describe("quick links", () => {
     expect(quickLinks({}, true)).toContain('aria-label="Edit Docs"');
   });
 
-  it("still names a link whose title is hidden", () => {
-    const html = quickLinks({ labels: false, shape: "circle" });
-    expect(html).toContain('aria-label="Docs"');
-    expect(html).not.toContain(">Docs<");
+  it("still names a link whose title is hidden, as it always is on a small tile", () => {
+    expect(quickLinks()).toContain(">Docs<");
+    for (const group of [{ labels: false, shape: "circle" }, { tileSize: "small" }] as const) {
+      const html = quickLinks(group);
+      expect(html).toContain('aria-label="Docs"');
+      expect(html).not.toContain(">Docs<");
+    }
   });
 });
 
 it("the search box names its engine", () => {
-  const html = render(<SearchWidget engine={findEngine([], "kagi")} newTab={false} first inactive={false} />);
+  const html = render(
+    <SearchWidget engine={findEngine([], "kagi")} newTab={false} wide={false} first inactive={false} />,
+  );
   expect(html).toContain('placeholder="Search with Kagi"');
   expect(html).not.toContain("<button");
+});
+
+it("the search box stretches only when asked to", () => {
+  const box = (wide: boolean) =>
+    render(<SearchWidget engine={findEngine([], "kagi")} newTab={false} wide={wide} first inactive={false} />);
+  expect(box(false)).toContain("max-width:550px");
+  expect(box(true)).not.toContain("max-width:550px");
+});
+
+it("a link's icon is the chosen one, else one that ships with the app, else the website's", () => {
+  const src = (props: ComponentProps<typeof LinkIconImage>) =>
+    /src="([^"]+)"/.exec(render(<LinkIconImage {...props} />))?.[1];
+  const site = "http://homeassistant.local:8123/";
+  const url = "https://example.com/icon.png";
+  expect(src({ site, url, own: true })).toBe(url);
+  expect(src({ site, url })).toBe("/site-icons/home-assistant.webp");
+  expect(src({ site: "https://example.com", url })).toBe(url);
+  expect(src({ site: "https://example.com" })).toBe("https://example.com/favicon.ico");
 });
 
 describe("the clock", () => {

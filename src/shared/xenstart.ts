@@ -74,8 +74,8 @@ interface WidgetSettings {
     font: ClockFont;
     weight: ClockWeight;
   };
-  /** `engine` is the id of a built-in engine or one in the page's `engines`. */
-  search: { engine: string; newTab: boolean };
+  /** `engine` is the id of a built-in engine or one in the page's `engines`. `wide` takes the full width of its area. */
+  search: { engine: string; newTab: boolean; wide: boolean };
   /**
    * The grid is `columns` by `rows`: boxes that each hold one link or none. `labels` shows the links'
    * titles. A "rounded" tile takes the cards' corners.
@@ -111,7 +111,7 @@ const NEW_WIDGET: WidgetSettings = {
     font: "inherit",
     weight: 500,
   },
-  search: { engine: "google", newTab: false },
+  search: { engine: "google", newTab: false, wide: false },
   links: { title: "", items: [], columns: 6, rows: 1, tileSize: "medium", labels: true, shape: "rounded" },
   today: { title: "" },
   pinned: { title: "" },

@@ -11,6 +11,7 @@ import { api } from "../../../../config/api";
 import { xenstartKeys } from "../../../../hooks/xenstart/keys";
 import type { EditXenStart } from "../../../../hooks/xenstart/useXenStartEditor";
 import LinkIconImage from "../links/LinkIconImage";
+import { siteIcon } from "../links/siteIcons";
 import { LiveTextField } from "./fields";
 
 const BAD_ADDRESS = "Enter a website's address, like example.com.";
@@ -28,14 +29,19 @@ const lookup = (address: string) => ({
 /** The address of a link's icon, next to how it looks. */
 function IconField({
   text,
+  own,
   site,
+  label,
   error,
   disabled,
   onChange,
   onDone,
 }: {
   text: string;
+  /** The person chose it. */
+  own: boolean;
   site?: string;
+  label?: string;
   error: boolean;
   disabled?: boolean;
   onChange: (text: string) => void;
@@ -57,15 +63,22 @@ function IconField({
         error
           ? "Enter an image's address, like example.com/icon.png."
           : url && broken === url
-            ? "That image didn't load, so the website's usual icon is shown."
-            : "Leave it empty for the website's usual icon."
+            ? "That image didn't load, so the usual icon is shown."
+            : "Leave it empty for the usual icon."
       }
       slotProps={{
         htmlInput: addressInput,
         input: {
           startAdornment: (
             <InputAdornment position="start">
-              <LinkIconImage key={`${site} ${url}`} site={site} url={url} onBroken={() => setBroken(url)} />
+              <LinkIconImage
+                key={`${site} ${url}`}
+                site={site}
+                label={label}
+                url={url}
+                own={own}
+                onBroken={() => setBroken(url)}
+              />
             </InputAdornment>
           ),
         },
@@ -93,6 +106,9 @@ export function AddLink({ onAdd }: { onAdd: (link: Omit<QuickLink, "id" | "slot"
     return () => window.clearTimeout(timer);
   }, [address]);
   const site = useQuery({ ...lookup(address ?? ""), enabled: !!address && settled === address }).data;
+
+  const name = label ?? site?.label ?? (parsed ? defaultLinkLabel(parsed) : "");
+  const shipped = address && siteIcon(address, name);
 
   const submit = async (event: FormEvent) => {
     event.preventDefault();
@@ -133,13 +149,15 @@ export function AddLink({ onAdd }: { onAdd: (link: Omit<QuickLink, "id" | "slot"
         size="small"
         disabled={adding}
         label="Name"
-        value={label ?? site?.label ?? (parsed ? defaultLinkLabel(parsed) : "")}
+        value={name}
         onChange={(event) => setLabel(event.target.value)}
         slotProps={{ htmlInput: { maxLength: 80 } }}
       />
       <IconField
-        text={icon ?? site?.iconUrl ?? ""}
+        text={icon ?? (shipped ? "" : site?.iconUrl) ?? ""}
+        own={!!icon?.trim()}
         site={address}
+        label={name}
         disabled={adding}
         error={iconError}
         onChange={(text) => {
@@ -243,8 +261,11 @@ export function EditLink({ link, edit, onRemove }: EditProps) {
         }
       />
       <IconField
-        text={icon ?? link.iconUrl ?? ""}
+        // The address that was looked up would only confuse next to the icon that ships with the app.
+        text={icon ?? (!link.ownIcon && siteIcon(link.url, link.label) ? "" : link.iconUrl) ?? ""}
+        own={icon === undefined ? !!link.ownIcon : !!icon.trim()}
         site={link.url}
+        label={link.label}
         error={iconError}
         onChange={(text) => {
           setIcon(text);

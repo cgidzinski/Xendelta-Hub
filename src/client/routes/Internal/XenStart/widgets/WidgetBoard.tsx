@@ -1,5 +1,5 @@
 import { useEffect, useRef, useState, type PointerEvent, type ReactNode } from "react";
-import { alpha, Box, ButtonBase, Stack, Typography } from "@mui/material";
+import { alpha, Box, ButtonBase, Stack, Typography, useTheme } from "@mui/material";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
 import {
@@ -76,6 +76,9 @@ function DropSlot({ name }: { name: string }) {
   );
 }
 
+/** Between the side areas and the middle, in the theme's spacing. */
+const COLUMN_GAP = 2.5;
+
 /** "%" is of the window's height, without the browser's bars that come and go on a phone. */
 const cssHeight = ({ height, unit }: WidgetOf<"spacer">) => (unit === "%" ? `${height}svh` : height);
 
@@ -133,6 +136,7 @@ export default function WidgetBoard({
   onResize,
   renderWidget,
 }: Props) {
+  const theme = useTheme();
   const board = useRef<HTMLDivElement>(null);
   useEffect(() => {
     if (added) board.current?.querySelector(`[data-widget="${added}"]`)?.scrollIntoView({ block: "nearest" });
@@ -270,6 +274,16 @@ export default function WidgetBoard({
     );
   };
 
+  /**
+   * A stretched search box also takes the side areas that are empty. A side is half as wide as the middle (see the
+   * grid's columns), plus the gap between them.
+   */
+  const stretch = (widget: Widget, region: WidgetRegion) => {
+    if (widget.type !== "search" || !widget.wide || region === "left" || region === "right") return undefined;
+    const side = `calc(-50% - ${theme.spacing(COLUMN_GAP)})`;
+    return { ml: { md: layout.left.length ? 0 : side }, mr: { md: layout.right.length ? 0 : side } };
+  };
+
   const shown = (widget: Widget, region: WidgetRegion) =>
     widget.type === "spacer" ? (
       <Box
@@ -278,7 +292,7 @@ export default function WidgetBoard({
         sx={fillsArea(widget, region) ? { flex: "1 1 0" } : { flexShrink: 0, height: cssHeight(widget) }}
       />
     ) : (
-      <Box key={widget.id} sx={{ minWidth: 0, "&:empty": { display: "none" } }}>
+      <Box key={widget.id} sx={{ minWidth: 0, "&:empty": { display: "none" }, ...stretch(widget, region) }}>
         {renderWidget(widget, region)}
       </Box>
     );
@@ -291,7 +305,7 @@ export default function WidgetBoard({
         flexGrow: { md: 1 },
         alignItems: "stretch",
         rowGap: editing ? 1.5 : gap,
-        columnGap: editing ? 1.5 : 2.5,
+        columnGap: editing ? 1.5 : COLUMN_GAP,
         gridTemplateColumns: { xs: "minmax(0, 1fr)", md: "minmax(0, 1fr) minmax(0, 2fr) minmax(0, 1fr)" },
         gridTemplateAreas: { md: '"left top right" "left center right" "left bottom right"' },
         gridTemplateRows: { md: "auto 1fr auto" },
