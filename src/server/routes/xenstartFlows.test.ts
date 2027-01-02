@@ -105,7 +105,7 @@ describe("XenStart", () => {
         left: [newWidget("today", randomUUID(), { title: "Chores" }), newWidget("pinned", randomUUID())],
         right: [
           newWidget("search", randomUUID(), { engine: uuid, newTab: true, wide: true }),
-          newWidget("search", randomUUID(), { engine: "kagi" }),
+          newWidget("search", randomUUID(), { engine: "kagi", width: 1070 }),
           newWidget("spacer", randomUUID(), { fill: true }),
         ],
         bottom: [newWidget("activity", randomUUID())],
@@ -201,6 +201,7 @@ describe("XenStart", () => {
       "too many columns": only({ ...links, columns: 9 }),
       "no rows": only({ ...links, rows: 0 }),
       "no columns": only({ ...links, columns: 0 }),
+      "a search box wider than any page": only(newWidget("search", "search", { width: 1610 })),
       "an unknown engine": only(newWidget("search", "search", { engine: "altavista" })),
       "a removed engine": only(newWidget("search", "search", { engine: uuid })),
       "an engine without %s": engines({ ...engine, url: "https://docs.example.com/" }),
