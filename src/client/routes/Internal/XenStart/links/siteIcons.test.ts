@@ -1,6 +1,6 @@
 import { existsSync, readdirSync } from "fs";
 import { expect, it } from "vitest";
-import { SITE_ICONS, siteIcon } from "./siteIcons";
+import { SITE_ICONS, searchSiteIcons, siteIcon, siteIconName } from "./siteIcons";
 
 const named = (address: string, label?: string) => siteIcon(address, label)?.match(/([^/]+)\.webp$/)?.[1];
 
@@ -15,6 +15,8 @@ it("knows an app on the local network by its address, its name or its port", () 
   expect(named("http://192.168.1.5:32400/web", "192.168.1.5")).toBe("plex");
   expect(named("http://plex-server/")).toBe("plex");
   expect(named("http://nas.lan", "Transmission")).toBe("transmission");
+  expect(named("http://tower.local/Dashboard")).toBe("unraid");
+  expect(named("https://192-168-1-5.abc123.myunraid.net")).toBe("unraid");
   // What it is called says more than its port.
   expect(named("http://10.0.0.2:8989", "Radarr")).toBe("radarr");
 });
@@ -26,13 +28,33 @@ it("knows an app on someone's own domain only by its whole name", () => {
   expect(named("https://transmission.example.com")).toBeUndefined();
   expect(named("https://example.com:8123")).toBeUndefined();
   expect(named("https://10.example.com:8123")).toBeUndefined();
+  expect(named("https://tower.example.com")).toBeUndefined();
 });
 
-it("knows the websites that don't show the server their icon", () => {
+it("knows websites by their address", () => {
   expect(named("https://mail.google.com/mail/u/0/#inbox")).toBe("gmail");
   expect(named("https://docs.google.com/spreadsheets/d/1")).toBe("google-sheets");
   expect(named("https://docs.google.com/document/d/1")).toBe("google-docs");
   expect(named("https://www.npmjs.com/package/react")).toBe("npm");
   expect(named("https://mail.google.com.example.com")).toBeUndefined();
-  expect(named("https://www.google.com")).toBeUndefined();
+  expect(named("https://www.facebook.com")).toBe("facebook");
+  expect(named("https://m.facebook.com/groups")).toBe("facebook");
+  expect(named("https://www.amazon.co.uk")).toBe("amazon");
+  expect(named("https://open.spotify.com/")).toBe("spotify");
+  expect(named("https://x.com/home")).toBe("x");
+  expect(named("https://netflix.com")).toBe("netflix");
+  expect(named("https://facebook.example.com")).toBeUndefined();
+  expect(named("https://notfacebook.com")).toBeUndefined();
+});
+
+it("finds icons by the start of their name first, and by their other names", () => {
+  expect(searchSiteIcons("")).toBe(SITE_ICONS);
+  expect(searchSiteIcons("Home A")[0]).toBe("home-assistant");
+  expect(
+    searchSiteIcons("git")
+      .slice(0, 3)
+      .every((icon) => icon.startsWith("git")),
+  ).toBe(true);
+  expect(searchSiteIcons("no such thing")).toEqual([]);
+  expect(siteIconName("/site-icons/home-assistant.webp")).toBe("Home Assistant");
 });

@@ -90,7 +90,10 @@ describe("XenStart", () => {
           newWidget("spacer", randomUUID(), { height: 33, unit: "%" }),
           newWidget("links", randomUUID(), {
             title: "Work",
-            items: [{ ...link("First"), iconUrl: "https://example.com/icon.png", ownIcon: true }, link("Last", 5)],
+            items: [
+              { ...link("First"), iconUrl: "https://example.com/icon.png", ownIcon: true },
+              { ...link("Last", 5), iconUrl: "/site-icons/unraid.webp", ownIcon: true },
+            ],
             columns: 3,
             rows: 2,
             tileSize: "large",
@@ -179,6 +182,7 @@ describe("XenStart", () => {
     const spacer = newWidget("spacer", "spacer");
     const invalid = {
       "a script link": withLinks(initial, [link("A", 0, "javascript:alert(1)")]),
+      "an icon elsewhere on this site": withLinks(initial, [{ ...link("A"), iconUrl: "/site-icons/../api/x.webp" }]),
       "a link without a protocol": withLinks(initial, [link("A", 0, "example.com")]),
       "a link with credentials": withLinks(initial, [link("A", 0, "https://user:password@example.com")]),
       "two links in one box": withLinks(initial, [link("A", 3), link("B", 3)]),

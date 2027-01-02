@@ -48,6 +48,7 @@ export interface QuickLink {
   id: string;
   label: string;
   url: string;
+  /** An image's address, or an icon that ships with the app (isSiteIcon). */
   iconUrl?: string;
   /** The person chose the icon, so a new address for the link keeps it. */
   ownIcon?: boolean;
@@ -198,6 +199,9 @@ export function defaultLinkLabel(url: URL): string {
   const plain = more.length || !/^[a-z]{2,}$/i.test(ending ?? "") ? host : name[0].toUpperCase() + name.slice(1);
   return plain.slice(0, 80);
 }
+
+/** An icon that ships with the app, as a link that it was chosen for keeps it. */
+export const isSiteIcon = (value: string) => /^\/site-icons\/[a-z0-9-]+\.webp$/.test(value);
 
 /** Where a site's icon usually is, for pages that don't name one. */
 export const fallbackIconUrl = (url: URL | string) => new URL("/favicon.ico", url).href;
