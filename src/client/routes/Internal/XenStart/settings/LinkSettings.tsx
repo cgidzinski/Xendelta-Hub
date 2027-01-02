@@ -1,18 +1,26 @@
 import { useEffect, useRef, useState, type FormEvent } from "react";
 import { Button, InputAdornment, Stack, TextField } from "@mui/material";
+import AppsIcon from "@mui/icons-material/Apps";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import RefreshIcon from "@mui/icons-material/Refresh";
 import { useQuery, useQueryClient } from "@tanstack/react-query";
 import { useSnackbar } from "notistack";
-import { defaultLinkLabel, parseQuickLinkUrl, type BookmarkMetadata, type QuickLink } from "@shared/xenstart";
+import {
+  defaultLinkLabel,
+  isSiteIcon,
+  parseQuickLinkUrl,
+  type BookmarkMetadata,
+  type QuickLink,
+} from "@shared/xenstart";
 import { editLink } from "@shared/xenstartEdit";
 import { fullAddress } from "@shared/xenstartSearch";
 import { api } from "../../../../config/api";
 import { xenstartKeys } from "../../../../hooks/xenstart/keys";
 import type { EditXenStart } from "../../../../hooks/xenstart/useXenStartEditor";
 import LinkIconImage from "../links/LinkIconImage";
-import { siteIcon } from "../links/siteIcons";
+import { siteIcon, siteIconName } from "../links/siteIcons";
 import { LiveTextField } from "./fields";
+import IconPicker from "./IconPicker";
 
 const BAD_ADDRESS = "Enter a website's address, like example.com.";
 const addressInput = { inputMode: "url", maxLength: 2048 } as const;
@@ -26,7 +34,10 @@ const lookup = (address: string) => ({
   retry: false,
 });
 
-/** The address of a link's icon, next to how it looks. */
+/** What a link keeps for the icon in the field: an address, or one that ships with the app. Null when it is neither. */
+const fullIcon = (text: string) => (isSiteIcon(text) ? text : fullAddress(text));
+
+/** The address of a link's icon, next to how it looks, and a button to choose one that ships with the app. */
 function IconField({
   text,
   own,
@@ -36,7 +47,9 @@ function IconField({
   disabled,
   onChange,
   onDone,
+  onPick,
 }: {
+  /** An address as typed, or an icon that ships with the app. */
   text: string;
   /** The person chose it. */
   own: boolean;
@@ -46,44 +59,70 @@ function IconField({
   disabled?: boolean;
   onChange: (text: string) => void;
   onDone?: () => void;
+  /** An icon that ships with the app was chosen, or "" for the usual one. */
+  onPick: (icon: string) => void;
 }) {
-  const url = fullAddress(text) ?? undefined;
+  const url = fullIcon(text) ?? undefined;
+  const shipped = isSiteIcon(text);
   const [broken, setBroken] = useState<string>();
+  const [picking, setPicking] = useState(false);
   return (
-    <TextField
-      size="small"
-      disabled={disabled}
-      label="Icon address (optional)"
-      value={text}
-      onChange={(event) => onChange(event.target.value)}
-      onBlur={onDone}
-      onKeyDown={(event) => event.key === "Enter" && onDone?.()}
-      error={error}
-      helperText={
-        error
-          ? "Enter an image's address, like example.com/icon.png."
-          : url && broken === url
-            ? "That image didn't load, so the usual icon is shown."
-            : "Leave it empty for the usual icon."
-      }
-      slotProps={{
-        htmlInput: addressInput,
-        input: {
-          startAdornment: (
-            <InputAdornment position="start">
-              <LinkIconImage
-                key={`${site} ${url}`}
-                site={site}
-                label={label}
-                url={url}
-                own={own}
-                onBroken={() => setBroken(url)}
-              />
-            </InputAdornment>
-          ),
-        },
-      }}
-    />
+    <Stack spacing={1}>
+      <TextField
+        size="small"
+        disabled={disabled}
+        label="Icon address (optional)"
+        value={shipped ? "" : text}
+        onChange={(event) => onChange(event.target.value)}
+        onBlur={onDone}
+        onKeyDown={(event) => event.key === "Enter" && onDone?.()}
+        error={error}
+        helperText={
+          error
+            ? "Enter an image's address, like example.com/icon.png."
+            : url && broken === url
+              ? "That image didn't load, so the usual icon is shown."
+              : shipped
+                ? `Using the ${siteIconName(text)} icon.`
+                : "Leave it empty for the usual icon."
+        }
+        slotProps={{
+          htmlInput: addressInput,
+          input: {
+            startAdornment: (
+              <InputAdornment position="start">
+                <LinkIconImage
+                  key={`${site} ${url}`}
+                  site={site}
+                  label={label}
+                  url={url}
+                  own={own}
+                  onBroken={() => setBroken(url)}
+                />
+              </InputAdornment>
+            ),
+          },
+        }}
+      />
+      <Button
+        startIcon={<AppsIcon />}
+        disabled={disabled}
+        onClick={() => setPicking(true)}
+        sx={{ alignSelf: "flex-start" }}
+      >
+        Choose icon
+      </Button>
+      {picking && (
+        <IconPicker
+          selected={shipped ? text : undefined}
+          onClose={() => setPicking(false)}
+          onPick={(icon) => {
+            onPick(icon);
+            setPicking(false);
+          }}
+        />
+      )}
+    </Stack>
   );
 }
 
@@ -114,7 +153,7 @@ export function AddLink({ onAdd }: { onAdd: (link: Omit<QuickLink, "id" | "slot"
     event.preventDefault();
     if (adding) return;
     if (!parsed || !full) return setError(true);
-    const ownIcon = icon?.trim() ? fullAddress(icon) : undefined;
+    const ownIcon = icon?.trim() ? fullIcon(icon) : undefined;
     if (ownIcon === null) return setIconError(true);
     setUrl(full);
     setAdding(true);
@@ -162,6 +201,10 @@ export function AddLink({ onAdd }: { onAdd: (link: Omit<QuickLink, "id" | "slot"
         error={iconError}
         onChange={(text) => {
           setIcon(text);
+          setIconError(false);
+        }}
+        onPick={(picked) => {
+          setIcon(picked || undefined);
           setIconError(false);
         }}
       />
@@ -214,9 +257,9 @@ export function EditLink({ link, edit, onRemove }: EditProps) {
 
   const [icon, setIcon] = useState<string>();
   const [iconError, setIconError] = useState(false);
-  const applyIcon = () => {
+  const applyIcon = (icon?: string) => {
     if (icon === undefined) return;
-    const iconUrl = icon.trim() ? fullAddress(icon) : undefined;
+    const iconUrl = icon.trim() ? fullIcon(icon) : undefined;
     if (iconUrl === null) return setIconError(true);
     if (iconUrl !== link.iconUrl)
       edit((config) => editLink(config, link, { ...link, iconUrl, ownIcon: iconUrl ? true : undefined }));
@@ -271,7 +314,11 @@ export function EditLink({ link, edit, onRemove }: EditProps) {
           setIcon(text);
           setIconError(false);
         }}
-        onDone={applyIcon}
+        onDone={() => applyIcon(icon)}
+        onPick={(picked) => {
+          setIconError(false);
+          applyIcon(picked);
+        }}
       />
       <Button
         startIcon={<RefreshIcon />}

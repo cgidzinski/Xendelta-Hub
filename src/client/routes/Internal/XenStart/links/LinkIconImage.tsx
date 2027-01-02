@@ -1,7 +1,7 @@
 import { useState } from "react";
 import { Box } from "@mui/material";
 import LinkIcon from "@mui/icons-material/Link";
-import { fallbackIconUrl, parseQuickLinkUrl } from "@shared/xenstart";
+import { fallbackIconUrl, isSiteIcon, parseQuickLinkUrl } from "@shared/xenstart";
 import { RADIUS } from "../../../../theme";
 import { siteIcon } from "./siteIcons";
 
@@ -54,7 +54,7 @@ export default function LinkIconImage({ site, label, url, own = false, size = 20
   const [failed, setFailed] = useState<readonly string[]>([]);
   const iconSx = { width: size, height: size, maxWidth: "75%", objectFit: "contain" } as const;
   const parsed = parseQuickLinkUrl(site ?? "");
-  const found = parseQuickLinkUrl(url ?? "")?.href;
+  const found = url && isSiteIcon(url) ? url : parseQuickLinkUrl(url ?? "")?.href;
   const shipped = parsed && siteIcon(parsed.href, label);
   const src = [...(own ? [found, shipped] : [shipped, found]), parsed && fallbackIconUrl(parsed)].find(
     (icon) => icon && !failed.includes(icon),

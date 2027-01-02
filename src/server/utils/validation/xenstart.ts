@@ -3,6 +3,7 @@ import {
   BACKGROUND_FITS,
   CLOCK_FORMATS,
   CLOCK_SIZE,
+  isSiteIcon,
   isTimeZone,
   LINK_LIMIT,
   MAX_BACKGROUND_DIM,
@@ -36,7 +37,11 @@ const quickLink = z.object({
   id: z.uuid(),
   label: z.string().trim().min(1).max(80),
   url: z.string().trim().max(2048).refine(parseQuickLinkUrl, "Enter an HTTP or HTTPS website URL."),
-  iconUrl: z.string().max(2048).refine(parseQuickLinkUrl).optional(),
+  iconUrl: z
+    .string()
+    .max(2048)
+    .refine((value) => isSiteIcon(value) || parseQuickLinkUrl(value))
+    .optional(),
   ownIcon: z.boolean().optional(),
   slot: z
     .number()
