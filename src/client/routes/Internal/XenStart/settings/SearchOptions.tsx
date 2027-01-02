@@ -1,14 +1,14 @@
 import { useState } from "react";
-import { Button, IconButton, List, ListItem, ListItemText } from "@mui/material";
+import { Box, Button, IconButton, List, ListItem, ListItemText, Typography } from "@mui/material";
 import AddIcon from "@mui/icons-material/Add";
 import DeleteOutlineIcon from "@mui/icons-material/DeleteOutline";
 import EditOutlinedIcon from "@mui/icons-material/EditOutlined";
-import type { WidgetOf } from "@shared/xenstart";
+import { SEARCH_WIDTH, type WidgetOf } from "@shared/xenstart";
 import { findEngine, SEARCH_ENGINES, type SearchEngine } from "@shared/xenstartSearch";
 import { editWidget, findWidget, removeEngine, saveEngine } from "@shared/xenstartEdit";
 import type { EditXenStart } from "../../../../hooks/xenstart/useXenStartEditor";
 import EngineDialog from "./EngineDialog";
-import { Group, SelectField, SwitchField } from "./fields";
+import { Group, SelectField, SliderField, SwitchField } from "./fields";
 
 interface Props {
   search: WidgetOf<"search">;
@@ -36,10 +36,24 @@ export default function SearchOptions({ search, engines, edit }: Props) {
         onChange={(newTab) => edit((config) => editWidget(config, search, { newTab }))}
       />
       <SwitchField
-        label="Stretch to full width"
+        label="Full width"
         checked={search.wide}
         onChange={(wide) => edit((config) => editWidget(config, search, { wide }))}
       />
+      {!search.wide && (
+        <Box>
+          <SliderField
+            label="Width"
+            unit="px"
+            value={search.width}
+            {...SEARCH_WIDTH}
+            onChange={(width) => edit((config) => editWidget(config, search, { width }), { key: `${search.id}-width` })}
+          />
+          <Typography variant="caption" color="text.secondary">
+            If there isn't room for it, the box gets narrower to fit. There is less room while you edit.
+          </Typography>
+        </Box>
+      )}
       <Group title="Your search engines">
         {engines.length > 0 && (
           <List dense disablePadding aria-label="Your search engines">

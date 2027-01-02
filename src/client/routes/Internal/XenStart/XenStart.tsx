@@ -190,7 +190,7 @@ export default function XenStart() {
           <SearchWidget
             engine={config && findEngine(engines, widget.engine)}
             newTab={widget.newTab}
-            wide={widget.wide}
+            width={widget.wide ? undefined : widget.width}
             first={widget.id === firstSearch}
             inactive={editing}
           />

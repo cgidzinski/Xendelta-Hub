@@ -48,6 +48,7 @@ const widgetSchema = new Schema(
     // Search
     engine: String,
     newTab: Boolean,
+    width: Number,
     wide: Boolean,
     // Quick links. Without the default, every other widget would get an empty list.
     items: { type: [linkSchema], default: undefined },

@@ -60,17 +60,19 @@ describe("quick links", () => {
 
 it("the search box names its engine", () => {
   const html = render(
-    <SearchWidget engine={findEngine([], "kagi")} newTab={false} wide={false} first inactive={false} />,
+    <SearchWidget engine={findEngine([], "kagi")} newTab={false} width={550} first inactive={false} />,
   );
   expect(html).toContain('placeholder="Search with Kagi"');
   expect(html).not.toContain("<button");
 });
 
-it("the search box stretches only when asked to", () => {
-  const box = (wide: boolean) =>
-    render(<SearchWidget engine={findEngine([], "kagi")} newTab={false} wide={wide} first inactive={false} />);
-  expect(box(false)).toContain("max-width:550px");
-  expect(box(true)).not.toContain("max-width:550px");
+it("the search box has its own width, or stretches", () => {
+  const box = (width?: number) =>
+    render(<SearchWidget engine={findEngine([], "kagi")} newTab={false} width={width} first inactive={false} />);
+  expect(box(1070)).toContain("max-width:1070px");
+  expect(box()).toContain("max-width:none");
+  // With room at its sides, even on a page that has none.
+  expect(box()).toContain("padding-left:24px");
 });
 
 it("a link's icon is the chosen one, else one that ships with the app, else the website's", () => {

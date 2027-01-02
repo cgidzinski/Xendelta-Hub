@@ -30,6 +30,8 @@ export const MAX_TITLE = 40;
 export const CLOCK_FORMATS = ["locale", "12-hour", "24-hour"] as const;
 export type ClockFormat = (typeof CLOCK_FORMATS)[number];
 export const CLOCK_SIZE = { min: 24, max: 160, step: 4 } as const;
+/** In px. */
+export const SEARCH_WIDTH = { min: 200, max: 1600, step: 10 } as const;
 export const TILE_SIZES = ["small", "medium", "large"] as const;
 export type TileSize = (typeof TILE_SIZES)[number];
 export const MAX_LINK_COLUMNS = 8;
@@ -75,8 +77,11 @@ interface WidgetSettings {
     font: ClockFont;
     weight: ClockWeight;
   };
-  /** `engine` is the id of a built-in engine or one in the page's `engines`. `wide` takes the full width of its area. */
-  search: { engine: string; newTab: boolean; wide: boolean };
+  /**
+   * `engine` is the id of a built-in engine or one in the page's `engines`. `width` is in px, and
+   * shrinks to fit its area; `wide` takes the full width of the area instead.
+   */
+  search: { engine: string; newTab: boolean; width: number; wide: boolean };
   /**
    * The grid is `columns` by `rows`: boxes that each hold one link or none. `labels` shows the links'
    * titles. A "rounded" tile takes the cards' corners.
@@ -112,7 +117,7 @@ const NEW_WIDGET: WidgetSettings = {
     font: "inherit",
     weight: 500,
   },
-  search: { engine: "google", newTab: false, wide: false },
+  search: { engine: "google", newTab: false, width: 550, wide: false },
   links: { title: "", items: [], columns: 6, rows: 1, tileSize: "medium", labels: true, shape: "rounded" },
   today: { title: "" },
   pinned: { title: "" },

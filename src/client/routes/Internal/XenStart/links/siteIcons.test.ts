@@ -47,6 +47,18 @@ it("knows websites by their address", () => {
   expect(named("https://notfacebook.com")).toBeUndefined();
 });
 
+it("knows AI assistants by any of their addresses", () => {
+  expect(named("https://claude.ai/new")).toBe("claude-ai");
+  expect(named("https://platform.claude.com")).toBe("claude-ai");
+  expect(named("https://example.com", "Claude")).toBe("claude-ai");
+  expect(named("https://console.anthropic.com")).toBe("anthropic");
+  expect(named("https://chat.openai.com")).toBe("chatgpt");
+  expect(named("https://platform.openai.com")).toBe("openai");
+  expect(named("https://gemini.google.com/app")).toBe("google-gemini");
+  expect(named("https://chat.deepseek.com")).toBe("deepseek");
+  expect(named("http://192.168.1.5:11434")).toBe("ollama");
+});
+
 it("finds icons by the start of their name first, and by their other names", () => {
   expect(searchSiteIcons("")).toBe(SITE_ICONS);
   expect(searchSiteIcons("Home A")[0]).toBe("home-assistant");

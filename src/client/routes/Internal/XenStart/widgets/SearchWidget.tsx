@@ -8,26 +8,33 @@ import { CARD_BLUR } from "../pageStyle";
 const typing = (element: Element | null) =>
   element instanceof HTMLElement && (element.isContentEditable || element.matches("input, textarea, select"));
 
+/** Nothing has the focus, or only a search box without anything typed in it. */
+const focusIsFree = () => {
+  const { activeElement } = document;
+  if (!activeElement || activeElement === document.body) return true;
+  return activeElement instanceof HTMLInputElement && activeElement.type === "search" && !activeElement.value;
+};
+
 interface Props {
   /** Undefined until the page has loaded. */
   engine?: SearchEngine;
   newTab: boolean;
-  /** Takes the full width of its area. */
-  wide: boolean;
+  /** In px, where it fits. Undefined for the full width of its area. */
+  width?: number;
   /** The page's first search box: the one that is ready to type in, and that "/" jumps to. */
   first: boolean;
   /** Being edited, not used. */
   inactive: boolean;
 }
 
-export default function SearchWidget({ engine, newTab, wide, first, inactive }: Props) {
+export default function SearchWidget({ engine, newTab, width, first, inactive }: Props) {
   const [query, setQuery] = useState("");
   const input = useRef<HTMLInputElement>(null);
 
   useEffect(() => {
     // On a phone, focusing would open the keyboard over the page.
-    if (first && !inactive && document.activeElement === document.body && window.matchMedia("(pointer: fine)").matches)
-      input.current?.focus();
+    // The box shown while the page loads may have the focus already, and give it to the page's own first one.
+    if (first && !inactive && focusIsFree() && window.matchMedia("(pointer: fine)").matches) input.current?.focus();
     // Only when the page opens: neither moving widgets nor leaving edit mode should take the focus.
     // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []);
@@ -58,7 +65,7 @@ export default function SearchWidget({ engine, newTab, wide, first, inactive }: 
       component="form"
       role="search"
       onSubmit={submit}
-      sx={{ maxWidth: wide ? "none" : 550, mx: "auto", width: "100%" }}
+      sx={{ maxWidth: width ?? "none", mx: "auto", width: "100%", px: width ? 0 : { xs: 1.5, sm: 3 } }}
     >
       <TextField
         fullWidth
