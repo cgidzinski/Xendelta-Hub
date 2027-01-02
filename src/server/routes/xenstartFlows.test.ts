@@ -101,7 +101,7 @@ describe("XenStart", () => {
         ],
         left: [newWidget("today", randomUUID(), { title: "Chores" }), newWidget("pinned", randomUUID())],
         right: [
-          newWidget("search", randomUUID(), { engine: uuid, newTab: true }),
+          newWidget("search", randomUUID(), { engine: uuid, newTab: true, wide: true }),
           newWidget("search", randomUUID(), { engine: "kagi" }),
           newWidget("spacer", randomUUID(), { fill: true }),
         ],

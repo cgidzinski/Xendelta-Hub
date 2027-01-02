@@ -26,7 +26,7 @@ import SearchOptions from "./SearchOptions";
 
 const formatLabels = { locale: "Same as this device", "12-hour": "12-hour", "24-hour": "24-hour" };
 const weightLabels = { 300: "Light", 400: "Regular", 500: "Medium", 700: "Bold" };
-const sizeLabels = { small: "Small", medium: "Medium", large: "Large" };
+const sizeLabels = { small: "Small (icon only)", medium: "Medium", large: "Large" };
 const shapeLabels = { rounded: "Like the cards", square: "Square", circle: "Circle" };
 
 /** Changes some of a widget's settings. Only what changes with every step of a slider or key needs a `key`. */
@@ -180,7 +180,10 @@ function LinksOptions({ links, edit }: { links: WidgetOf<"links">; edit: EditXen
         labels={shapeLabels}
         onChange={(shape) => set({ shape })}
       />
-      <SwitchField label="Show link names" checked={links.labels} onChange={(labels) => set({ labels })} />
+      {/* Small tiles are only icons. */}
+      {links.tileSize !== "small" && (
+        <SwitchField label="Show link names" checked={links.labels} onChange={(labels) => set({ labels })} />
+      )}
     </>
   );
 }
